@@ -13,4 +13,4 @@ class AuthenticationUserChanged extends AuthenticationEvent {
   const AuthenticationUserChanged(this.user);
 }
 
-
+class AuthenticationPasswordRecoveryRequested extends AuthenticationEvent {}

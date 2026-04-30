@@ -17,4 +17,13 @@ class SignInRequired extends SignInEvent {
   List<Object> get props => [email, password];
 }
 
+class PasswordResetRequired extends SignInEvent {
+  final String email;
+
+  const PasswordResetRequired(this.email);
+
+  @override
+  List<Object> get props => [email];
+}
+
 class SignOutRequired extends SignInEvent {}

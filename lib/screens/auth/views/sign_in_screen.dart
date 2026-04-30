@@ -54,8 +54,24 @@ class _SignInScreenState extends State<SignInScreen> {
               } else if (state is SignInFailure) {
                 setState(() {
                   signInRequired = false;
-                  _errorMsg = 'Invalid email or password';
+                  _errorMsg = state.message ?? 'Invalid email or password';
                 });
+              } else if (state is PasswordResetSent) {
+                setState(() => signInRequired = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Password reset link sent to your email!'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              } else if (state is PasswordResetFailure) {
+                setState(() => signInRequired = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Error: ${state.message}'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
               }
             },
           ),
@@ -167,8 +183,67 @@ class _SignInScreenState extends State<SignInScreen> {
                           ],
                         ),
                       ),
-                        
-                        const SizedBox(height: 20),
+
+                      // Forgot Password button
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () {
+                            showDialog(
+                              context: context,
+                              builder: (dialogContext) {
+                                final resetEmailController =
+                                    TextEditingController(text: emailController.text);
+                                return AlertDialog(
+                                  title: const Text('Reset Password'),
+                                  content: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text(
+                                          'Enter your email address to receive a password reset link.'),
+                                      const SizedBox(height: 15),
+                                      TextField(
+                                        controller: resetEmailController,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Email Address',
+                                          hintText: 'name@example.com',
+                                        ),
+                                        keyboardType: TextInputType.emailAddress,
+                                      ),
+                                    ],
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogContext),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    ElevatedButton(
+                                      onPressed: () {
+                                        if (resetEmailController.text.isNotEmpty) {
+                                          context.read<SignInBloc>().add(
+                                              PasswordResetRequired(
+                                                  resetEmailController.text.trim()));
+                                          Navigator.pop(dialogContext);
+                                        }
+                                      },
+                                      child: const Text('Send Reset Link'),
+                                    ),
+                                  ],
+                                );
+                              },
+                            );
+                          },
+                          child: Text(
+                            "Forgot Password?",
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
                         // Sign In button or loading spinner
                         !signInRequired
                           ? SizedBox(

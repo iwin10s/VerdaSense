@@ -17,9 +17,20 @@ class SignInBloc extends Bloc<SignInEvent, SignInState> {
         await _userRepository.signIn(event.email, event.password);
         emit(SignInSuccess());
       } catch (e) {
-        emit(SignInFailure());
+        emit(const SignInFailure());
       }
     });
+
+    on<PasswordResetRequired>((event, emit) async {
+      emit(SignInProcess());
+      try {
+        await _userRepository.resetPassword(event.email);
+        emit(PasswordResetSent());
+      } catch (e) {
+        emit(PasswordResetFailure(e.toString()));
+      }
+    });
+
     on<SignOutRequired>((event, emit) async => await _userRepository.logOut());
   }
 }
