@@ -13,6 +13,9 @@ dependencies:
   rxdart: ^0.27.7
 
   supabase_flutter: ^2.10.3
+  
+  http: ^1.2.1
+  http_parser: ^4.0.0
 
 dev_dependencies:
   flutter_test:
