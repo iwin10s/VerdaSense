@@ -19,6 +19,27 @@ class SupabaseUsersRepo implements UserRepository{
     }
   }
 
+  @override
+  Future<void> resetPassword(String email) async {
+    try {
+      await _supabase.auth.resetPasswordForEmail(email);
+    } catch (e) {
+      log('Reset password error: $e');
+      rethrow;
+    }
+  }
+
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _supabase.auth.updateUser(UserAttributes(password: newPassword));
+    } catch (e) {
+      log('Update password error: $e');
+      rethrow;
+    }
+  }
+
 
   // Log out
   @override
@@ -72,6 +93,13 @@ class SupabaseUsersRepo implements UserRepository{
     }
   } 
   
+  @override
+  Stream<void> get onPasswordRecovery {
+    return _supabase.auth.onAuthStateChange
+        .where((event) => event.event == AuthChangeEvent.passwordRecovery)
+        .map((_) => null);
+  }
+
   @override
   Stream<MyUser?> get user {
     return _supabase.auth.onAuthStateChange.asyncMap((event) async {

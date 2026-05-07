@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
@@ -22,7 +23,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with RouteAware {
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -43,116 +43,151 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
   void didPopNext() {
     context.read<HomeBloc>().add(const HomeRefreshRequested());
   }
-  
-  
+
   @override
   Widget build(BuildContext context) {
-
-    final screenWidth = MediaQuery.of(context).size.width;
-
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, state) {
-
         // Refresh
+        // return RefreshIndicator(
+        //   onRefresh: () async {context.read<HomeBloc>().add(const HomeRefreshRequested());},
+        // return DualCornerGradientBackground(
+        // topRight: true,
+        // bottomLeft: true,
+        // circleSizeFraction: 0.6, // 25% of screen width
         return RefreshIndicator(
-          onRefresh: () async {context.read<HomeBloc>().add(const HomeRefreshRequested());},
+          onRefresh: () async {
+            context.read<HomeBloc>().add(const HomeRefreshRequested());
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _GreetingHeader(),
+                const SizedBox(height: 20),
+                const _SectionTitle(title: 'Overview'),
+                const SizedBox(height: 12),
 
-          child: 
-            SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _SectionTitle(title: 'Quick Actions'),
-                  const SizedBox(height: 12),
-
-                  GridView.count(
-                    shrinkWrap: true,
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: screenWidth < 400 ? 0.85 : 1.0,
-                    children: [
-                      _QuickActionCard(icon: Icons.cloud_upload, title: "Upload Wound Image", onTap: (){AppShell.of(context)?.switchTab(1);}),
-                      _QuickActionCard(icon: Icons.history, title: "View Past Records", onTap: (){Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PastRecordsScreen()));}),
-                      _QuickActionCard(
-                        icon: Icons.compare,
-                        title: "Access Latest Comparison Results",
-                        onTap: () async {
-                          final repo = context.read<WoundRepository>();
-                          
-                          // Get latest snapshot once
-                          final comparisons = await repo.getComparisons().first;
-
-                          if (comparisons.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("No comparison results available yet.")),
-                            );
-                            return;
-                          }
-
-                          // Sort by date (newest first)
-                          comparisons.sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
-                          final latest = comparisons.first;
-
-                          // Navigate to Comparison Bloc
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => BlocProvider(
-                                create: (ctx) => ComparisonBloc(
-                                  woundRepository: ctx.read<WoundRepository>(),
-                                )..add(ComparisonLoadFromHistory(latest)),
-                                child: const ComparisonResultsScreen(),
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
+                SizedBox(
+                  width: double.infinity,
+                  child: _QuickActionCard(
+                    icon: Icons.camera_alt,
+                    title: 'Capture Wound',
+                    onTap: () {
+                      AppShell.of(context)?.switchTab(1);
+                    },
                   ),
+                ),
 
-                  const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-                  _SectionHeader(title: 'View Past Records', onViewAll: () {Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PastRecordsScreen()));}),
-                  const SizedBox(height: 12),
-                  if (state.status == HomeStatus.loading && state.wounds.isEmpty)
-                    const _LoadingPanel(height: 140, label: 'Loading records...')
-                  else if (state.status == HomeStatus.failure)
-                    _PlaceholderPanel(height: 140, label: state.errorMessage ?? 'Failed to load records')
-                  else
-                    _RecordsPreview(records: state.wounds),
-                  const SizedBox(height: 24),
+                _SectionHeader(
+                  title: 'View Past Records',
+                  onViewAll: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PastRecordsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                if (state.status == HomeStatus.loading && state.wounds.isEmpty)
+                  const _LoadingPanel(height: 140, label: 'Loading records...')
+                else if (state.status == HomeStatus.failure)
+                  _PlaceholderPanel(
+                    height: 140,
+                    label: state.errorMessage ?? 'Failed to load records',
+                  )
+                else
+                  _RecordsPreview(records: state.wounds),
+                const SizedBox(height: 24),
 
-                  _SectionHeader(
-                    title: 'Recent Comparison Results',
-                    onViewAll: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const ComparisonHistoryScreen(),
-                        ),
+                _SectionHeader(
+                  title: 'Recent Comparison Results',
+                  onViewAll: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ComparisonHistoryScreen(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                StreamBuilder<List<WoundComparisonModel>>(
+                  stream: context.read<WoundRepository>().getComparisons(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const _LoadingPanel(
+                        height: 140,
+                        label: 'Loading comparison results...',
                       );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  StreamBuilder<List<WoundComparisonModel>>(
-                    stream: context.read<WoundRepository>().getComparisons(),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const _LoadingPanel(
-                          height: 140,
-                          label: 'Loading comparison results...',
-                        );
-                      }
+                    }
 
-                      final comparisons = snapshot.data ?? [];
-                      return _ComparisonsPreview(comparisons: comparisons);
-                    },
-                  ),
-                ],
-              ),
+                    final comparisons = snapshot.data ?? [];
+                    return _ComparisonsPreview(comparisons: comparisons);
+                  },
+                ),
+              ],
             ),
+          ),
         );
-        
+      },
+    );
+  }
+}
+
+class _GreetingHeader extends StatelessWidget {
+  const _GreetingHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<AuthenticationBloc, AuthenticationState>(
+      builder: (context, state) {
+        final name = state.user?.name.trim();
+        final displayName = name == null || name.isEmpty ? 'there' : name;
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          // decoration: BoxDecoration(
+          //   gradient: LinearGradient(
+          //     colors: [
+          //       Theme.of(context).colorScheme.primary.withOpacity(0.14),
+          //       Theme.of(context).colorScheme.primary.withOpacity(0.05),
+          //     ],
+          //     begin: Alignment.topLeft,
+          //     end: Alignment.bottomRight,
+          //   ),
+          //   borderRadius: BorderRadius.circular(16),
+          //   border: Border.all(
+          //     color: Theme.of(context).colorScheme.primary.withOpacity(0.12),
+          //   ),
+          // ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Welcome back,',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                displayName,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        );
       },
     );
   }
@@ -166,10 +201,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 18,
-      ),
+      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
     );
   }
 }
@@ -182,17 +214,15 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Arrange the widgets horizontally
-    return Row( 
-      mainAxisAlignment: MainAxisAlignment.spaceBetween, // spaces the children to opposite ends of the row (left: title, right: View All)
+    return Row(
+      mainAxisAlignment: MainAxisAlignment
+          .spaceBetween, // spaces the children to opposite ends of the row (left: title, right: View All)
       children: [
         Text(
           title,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 18,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
         ),
-        
+
         // Detects taps & triggers the callback
         GestureDetector(
           onTap: onViewAll,
@@ -210,29 +240,36 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+// TODO - put into widgets folder
 // Displays a small card with an icon and title (Quick Actions section)
 class _QuickActionCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final VoidCallback onTap;
-  const _QuickActionCard({required this.icon, required this.title, required this.onTap});
+  const _QuickActionCard({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
-    final backgroundColor = Theme.of(context).colorScheme.surface;
+    final color = Colors.black;
+    // final backgroundColor = Theme.of(context).colorScheme.surface;
     return Material(
-      color: backgroundColor,
+      color: Colors.white,
       elevation: 2,
       borderRadius: BorderRadius.circular(12),
-      
+
       // Makes the card tappable, showing a ripple animation when pressed
       child: InkWell(
-        borderRadius: BorderRadius.circular(12), // ensure the ripple stays within the rounded edges
+        borderRadius: BorderRadius.circular(
+          12,
+        ), // ensure the ripple stays within the rounded edges
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          
+          padding: const EdgeInsets.symmetric(vertical: 50, horizontal: 12),
+
           // Arrange icon and text vertically
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -243,8 +280,11 @@ class _QuickActionCard extends StatelessWidget {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-              )
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
         ),
@@ -274,10 +314,7 @@ class _PlaceholderPanel extends StatelessWidget {
         ],
       ),
       child: Center(
-        child: Text(
-          label,
-          style: TextStyle(color: Colors.grey.shade600),
-        ),
+        child: Text(label, style: TextStyle(color: Colors.grey.shade600)),
       ),
     );
   }
@@ -323,7 +360,7 @@ class _LoadingPanel extends StatelessWidget {
 
 // Horizontal scrolling list of record cards (View Past Records section)
 class _RecordsPreview extends StatelessWidget {
-  final List<dynamic> records; 
+  final List<dynamic> records;
   const _RecordsPreview({required this.records});
 
   @override
@@ -331,9 +368,10 @@ class _RecordsPreview extends StatelessWidget {
     if (records.isEmpty) {
       return const _PlaceholderPanel(height: 140, label: 'No records yet');
     }
-    
+
     return SizedBox(
-      height: 150, // Slightly increased height to accommodate labels comfortably
+      height:
+          150, // Slightly increased height to accommodate labels comfortably
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: records.length,
@@ -390,13 +428,19 @@ class _RecordsPreview extends StatelessWidget {
                                   placeholder: (context, url) => Container(
                                     color: Colors.grey.shade200,
                                     child: const Center(
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     ),
                                   ),
-                                  errorWidget: (context, url, error) => Container(
-                                    color: Colors.grey.shade200,
-                                    child: const Icon(Icons.broken_image, color: Colors.grey),
-                                  ),
+                                  errorWidget: (context, url, error) =>
+                                      Container(
+                                        color: Colors.grey.shade200,
+                                        child: const Icon(
+                                          Icons.broken_image,
+                                          color: Colors.grey,
+                                        ),
+                                      ),
                                 ),
                               ),
                             ),
@@ -406,7 +450,7 @@ class _RecordsPreview extends StatelessWidget {
                           padding: const EdgeInsets.all(8.0),
                           child: Align(
                             alignment: Alignment.bottomLeft,
-                             child: Text(
+                            child: Text(
                               'On ${_formatDate(record.createdAt)}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
@@ -432,7 +476,7 @@ class _RecordsPreview extends StatelessWidget {
   String _formatDate(DateTime date) {
     final now = DateTime.now();
     final difference = now.difference(date).inDays;
-    
+
     if (difference == 0) return 'Today';
     if (difference == 1) return 'Yesterday';
     if (difference < 7) return '$difference days ago';
@@ -452,7 +496,9 @@ class _ComparisonsPreview extends StatelessWidget {
     }
     return Column(
       children: [
-        for (final comparison in comparisons.take(3)) // limit to the first 3 comparisons
+        for (final comparison in comparisons.take(
+          3,
+        )) // limit to the first 3 comparisons
           InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () {

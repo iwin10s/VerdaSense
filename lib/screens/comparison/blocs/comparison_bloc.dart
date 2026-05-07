@@ -156,24 +156,15 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       final WoundImageModel baselineWound = isAOlder ? selectionA : selectionB;
       final WoundImageModel targetWound = isAOlder ? selectionB : selectionA;
 
-      // 2. Fetch fresh URLs for the chronologically ordered wounds
-      // This ensures we always have the correct URLs matching the wounds, 
-      // regardless of previous state
-      final urls = await Future.wait([
-        _woundRepository.getOverlayUrl(baselineWound.originalImageName),
-        _woundRepository.getOverlayUrl(targetWound.originalImageName),
-        _woundRepository.getMaskUrl(baselineWound.originalImageName),
-        _woundRepository.getMaskUrl(targetWound.originalImageName),
-        _woundRepository.getTissueUrl(baselineWound.originalImageName),
-        _woundRepository.getTissueUrl(targetWound.originalImageName),
-      ]);
+      // The model already contains pre-fetched signed URLs for overlay, mask, and tissue.
 
-      final baselineOverlayUrl = urls[0];
-      final targetOverlayUrl = urls[1];
-      final baselineMask = urls[2];
-      final targetMask = urls[3];
-      final baselineTissueUrl = urls[4];
-      final targetTissueUrl = urls[5];
+
+      final baselineOverlayUrl = baselineWound.overlayUrl;
+      final targetOverlayUrl = targetWound.overlayUrl;
+      final baselineMask = baselineWound.maskUrl;
+      final targetMask = targetWound.maskUrl;
+      final baselineTissueUrl = baselineWound.tissueUrl;
+      final targetTissueUrl = targetWound.tissueUrl;
 
       if (baselineMask == null || targetMask == null) {
         throw Exception('Missing segmentation masks for comparison');
@@ -353,15 +344,8 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       final previousWound = wounds.firstWhere((w) => w.originalImageName == comparison.woundAImageName);
       final currentWound = wounds.firstWhere((w) => w.originalImageName == comparison.woundBImageName);
 
-      // 2. Resolve all URLs for chronological comparison results
-      final urls = await Future.wait([
-        _woundRepository.getOverlayUrl(previousWound.originalImageName),
-        _woundRepository.getOverlayUrl(currentWound.originalImageName),
-        _woundRepository.getMaskUrl(previousWound.originalImageName),
-        _woundRepository.getMaskUrl(currentWound.originalImageName),
-        _woundRepository.getTissueUrl(previousWound.originalImageName),
-        _woundRepository.getTissueUrl(currentWound.originalImageName),
-      ]);
+      // The model already contains pre-fetched signed URLs for all image layers.
+
 
       emit(state.copyWith(
         status: ComparisonStatus.success,
@@ -371,12 +355,12 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         // Set chronological comparison results
         previousWound: previousWound,
         currentWound: currentWound,
-        previousWoundOverlayUrl: urls[0],
-        currentWoundOverlayUrl: urls[1],
-        previousWoundMaskUrl: urls[2],
-        currentWoundMaskUrl: urls[3],
-        previousWoundTissueUrl: urls[4],
-        currentWoundTissueUrl: urls[5],
+        previousWoundOverlayUrl: previousWound.overlayUrl,
+        currentWoundOverlayUrl: currentWound.overlayUrl,
+        previousWoundMaskUrl: previousWound.maskUrl,
+        currentWoundMaskUrl: currentWound.maskUrl,
+        previousWoundTissueUrl: previousWound.tissueUrl,
+        currentWoundTissueUrl: currentWound.tissueUrl,
         woundSizeChange: comparison.sizeChangePct,
         comparisonDate: comparison.createdAt,
       ));

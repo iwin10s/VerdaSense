@@ -5,6 +5,9 @@ import 'bbox.dart';
 class WoundImageModel {
   String userId;
   String imageUrl; // Signed URL for the original image
+  String? overlayUrl; // Signed URL for the overlay image
+  String? tissueUrl; // Signed URL for the tissue classification image
+  String? maskUrl; // Signed URL for the binary mask image
   String originalImageName; // Original filename (e.g., "1234567890.jpg")
   List<BoundingBoxModel> boxes;
   DateTime? createdAt;
@@ -12,6 +15,9 @@ class WoundImageModel {
   WoundImageModel({
     required this.userId,
     required this.imageUrl,
+    this.overlayUrl,
+    this.tissueUrl,
+    this.maskUrl,
     required this.originalImageName,
     required this.boxes,
     this.createdAt,

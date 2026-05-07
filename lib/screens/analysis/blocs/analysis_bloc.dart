@@ -17,6 +17,7 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
     on<AnalysisStarted>(_onStarted);
     on<AnalysisRefreshRequested>(_onRefresh);
     on<_AnalysisWoundsUpdated>(_onWoundsUpdated);
+    on<_AnalysisErrorOccurred>(_onErrorOccurred);
   }
 
   Future<void> _onStarted(AnalysisStarted event, Emitter<AnalysisState> emit) async {
@@ -32,10 +33,7 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
           add(_AnalysisWoundsUpdated(wounds));
         },
         onError: (error) {
-          emit(state.copyWith(
-            status: AnalysisStatus.failure,
-            errorMessage: error.toString(),
-          ));
+          add(_AnalysisErrorOccurred(error.toString()));
         },
       );
     } catch (e) {
@@ -67,81 +65,41 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
       return;
     }
 
-    // 1. Identify the data we need
     final latestWound = event.wounds.first;
-    // 'take(2)' safely handles lists with only 1 item too
     final recentWounds = event.wounds.take(2).toList(); 
 
-    // 2. Prepare all Future tasks (but don't await them yet!)
-    // We use a list to collect all the tasks we want to run in parallel.
-    final overlayFutures = <Future<MapEntry<String, String?>>>[];
-    final tissueFutures = <Future<MapEntry<String, String?>>>[];
-
-    for (final wound in recentWounds) {
-      // Add the task to fetch Overlay
-      overlayFutures.add(_fetchUrlSafe(
-        wound.originalImageName, 
-        () => _woundRepository.getOverlayUrl(wound.originalImageName)
-      ));
-
-      // Add the task to fetch Tissue
-      tissueFutures.add(_fetchUrlSafe(
-        wound.originalImageName, 
-        () => _woundRepository.getTissueUrl(wound.originalImageName)
-      ));
-    }
-
-    // 3. Execute ALL tasks in parallel
-    // This fires all 4 requests (max) simultaneously and waits for the slowest one.
-    final results = await Future.wait([
-      Future.wait(overlayFutures),
-      Future.wait(tissueFutures),
-    ]);
-
-    // 4. Process Results
-    final overlayEntries = results[0] as List<MapEntry<String, String?>>;
-    final tissueEntries = results[1] as List<MapEntry<String, String?>>;
-
-    // Build the Maps
+    // Build the Maps from the pre-populated models
     final recentWoundsOverlayUrls = <String, String>{};
     final recentWoundsTissueUrls = <String, String>{};
 
-    for (final entry in overlayEntries) {
-      if (entry.value != null) recentWoundsOverlayUrls[entry.key] = entry.value!;
+    for (final wound in recentWounds) {
+      if (wound.overlayUrl != null) {
+        recentWoundsOverlayUrls[wound.originalImageName] = wound.overlayUrl!;
+      }
+      if (wound.tissueUrl != null) {
+        recentWoundsTissueUrls[wound.originalImageName] = wound.tissueUrl!;
+      }
     }
-    for (final entry in tissueEntries) {
-      if (entry.value != null) recentWoundsTissueUrls[entry.key] = entry.value!;
-    }
-
-    // 5. Extract 'Latest' URLs directly from our new maps
-    // (Since latestWound is always the first item in recentWounds, we already fetched it!)
-    final latestOverlayUrl = recentWoundsOverlayUrls[latestWound.originalImageName];
-    final latestTissueUrl = recentWoundsTissueUrls[latestWound.originalImageName];
 
     emit(state.copyWith(
       status: AnalysisStatus.success,
       latestWound: latestWound,
-      latestOverlayUrl: latestOverlayUrl,
-      latestTissueUrl: latestTissueUrl,
+      latestOverlayUrl: latestWound.overlayUrl,
+      latestTissueUrl: latestWound.tissueUrl,
       recentWounds: recentWounds,
       recentWoundsOverlayUrls: recentWoundsOverlayUrls,
       recentWoundsTissueUrls: recentWoundsTissueUrls,
     ));
   }
 
-  /// Helper: Wraps the fetch in a try-catch so one failure doesn't crash the whole batch.
-  /// Returns a MapEntry linking the Image Name -> URL (or null).
-  Future<MapEntry<String, String?>> _fetchUrlSafe(
-    String key,
-    Future<String?> Function() fetcher,
-  ) async {
-    try {
-      final url = await fetcher();
-      return MapEntry(key, url);
-    } catch (e) {
-      // Log error if needed, but return null so the UI just shows a placeholder
-      return MapEntry(key, null);
-    }
+  void _onErrorOccurred(
+    _AnalysisErrorOccurred event,
+    Emitter<AnalysisState> emit,
+  ) {
+    emit(state.copyWith(
+      status: AnalysisStatus.failure,
+      errorMessage: event.error,
+    ));
   }
 
   @override
@@ -158,5 +116,14 @@ class _AnalysisWoundsUpdated extends AnalysisEvent {
 
   @override
   List<Object> get props => [wounds];
+}
+
+class _AnalysisErrorOccurred extends AnalysisEvent {
+  final String error;
+
+  const _AnalysisErrorOccurred(this.error);
+
+  @override
+  List<Object> get props => [error];
 }
 

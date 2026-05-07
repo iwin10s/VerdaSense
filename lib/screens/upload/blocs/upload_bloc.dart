@@ -93,39 +93,37 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   }
 
   Future<void> _onSaved(UploadSaved event, Emitter<UploadState> emit) async {
-    if (state.imageFile == null || event.boxes.isEmpty) {
-      emit(state.copyWith(
-        status: UploadStatus.error,
-        errorMessage: 'No image or bounding boxes to save',
-      ));
+    if (state.imageFile == null) {
+      emit(state.copyWith(status: UploadStatus.error, errorMessage: 'No image selected'));
+      return;
+    }
+    
+    if (event.boxes.isEmpty) {
+      emit(state.copyWith(status: UploadStatus.error, errorMessage: 'Please draw a bounding box around the wound'));
+      return;
+    }
+
+    if (state.uiImageWidth == null || state.uiImageHeight == null) {
+      emit(state.copyWith(status: UploadStatus.error, errorMessage: 'UI error: Image dimensions not captured.'));
       return;
     }
 
     emit(state.copyWith(status: UploadStatus.saving));
 
     try {
-      // Read image bytes once
       final imageBytes = await state.imageFile!.readAsBytes();
-
-      // Get original image resolution
       final decodedImage = await decodeImageFromList(imageBytes);
       final originalWidth = decodedImage.width.toDouble();
       final originalHeight = decodedImage.height.toDouble();
-
-      // Get UI image display size
-      final uiWidth = state.uiImageWidth;
-      final uiHeight = state.uiImageHeight;
-
-      // Convert UI -> original coordinates
+      
       final converted_boxes = convertUiBoxesToOriginal(
         uiBoxes: event.boxes,
-        uiWidth: uiWidth!,
-        uiHeight: uiHeight!,
+        uiWidth: state.uiImageWidth!,
+        uiHeight: state.uiImageHeight!,
         imageWidth: originalWidth,
         imageHeight: originalHeight,
       );
 
-      // Convert Rects to BoundingBoxModels for repository
       final boxes = converted_boxes
           .map((rect) => BoundingBoxModel(
                 x: rect.left,
@@ -135,19 +133,15 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
               ))
           .toList();
 
-      // Generate a consistent file name here
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final fileName = '$timestamp.jpg';
 
-      // Run inference first
-      // Will throw an Exception if confidence score less than threshold
       final inferenceResult = await woundRepository.getSegmentationMask(
         imageFile: state.imageFile!,
         imageName: fileName,
         boxes: boxes
       );
 
-      // Only if inference succeeds, upload the original image and results
       await woundRepository.saveWoundWithResults(
         originalImageFile: state.imageFile!,
         imageName: fileName,
@@ -156,12 +150,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
         pixelsPerCm: state.pixelsPerCm,
       );
 
-      log('Upload and Save completed successfully');
-
-      // Emit Success
+      log('UploadBloc: Successfully saved wound $fileName');
       emit(state.copyWith(status: UploadStatus.success));
 
-    } catch (e) {
+    } catch (e, st) {
+      log('UploadBloc Error: $e\n$st');
       emit(state.copyWith(status: UploadStatus.error, errorMessage: e.toString()));
     }
   }

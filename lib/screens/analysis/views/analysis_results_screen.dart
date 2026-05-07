@@ -19,6 +19,42 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
   Widget build(BuildContext context) {
     return BlocBuilder<AnalysisBloc, AnalysisState>(
       builder: (context, state) {
+        if (state.status == AnalysisStatus.failure) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline,
+                      color: Theme.of(context).colorScheme.error, size: 60),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Analysis Failed',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    state.errorMessage ?? 'An unknown error occurred',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      context
+                          .read<AnalysisBloc>()
+                          .add(const AnalysisRefreshRequested());
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
         return RefreshIndicator(
           onRefresh: () async {
             context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
@@ -144,6 +180,7 @@ class _ImageAnalysisSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    print('DEBUG: _ImageAnalysisSection overlayUrl: $overlayUrl');
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -209,7 +246,7 @@ class _ImageAnalysisSection extends StatelessWidget {
             ),
             errorWidget: (context, url, error) => Center(
               child: Text(
-                'Failed to load overlay image',
+                'Failed to load overlay image\n$error',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
@@ -330,7 +367,7 @@ class _TissueBreakdownSection extends StatelessWidget {
         ),
         errorWidget: (context, url, error) => Center(
           child: Text(
-            'Failed to load tissue image',
+            'Failed to load tissue image\n$error',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
@@ -523,8 +560,8 @@ class _ProgressHistoryItem extends StatelessWidget {
         ? dateFormat.format(wound.createdAt!)
         : 'Unknown date';
 
-    // Using a unique key (like wound ID) for Hero to prevent animation glitches
-    final String heroTag = 'history_$imageUrl';
+    // Use a unique key for Hero to prevent animation glitches
+    final String heroTag = 'history_${wound.createdAt?.millisecondsSinceEpoch}_$viewType';
 
     return GestureDetector(
       onTap: () {

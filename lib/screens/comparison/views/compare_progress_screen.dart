@@ -22,6 +22,7 @@ class _CompareProgressScreenState extends State<CompareProgressScreen> {
     return BlocBuilder<ComparisonBloc, ComparisonState>(
       builder: (context, state) {
         return Scaffold(
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: Stack(
               children: [

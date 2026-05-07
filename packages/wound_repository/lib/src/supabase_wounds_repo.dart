@@ -22,7 +22,8 @@ class SupabaseWoundsRepo implements WoundRepository {
 
   // Derived URLs
   String get _uploadUrl => "$_baseUrl/gradio_api/upload";
-  String get _segmentationApiUrl => "$_baseUrl/gradio_api/call/gradio_segmentation_api";
+  // API name confirmed via /gradio_api/info - space only exposes 'predict'
+  String get _segmentationApiUrl => "$_baseUrl/gradio_api/call/predict";
 
   SupabaseWoundsRepo(
     this._supabase, {
@@ -97,7 +98,12 @@ class SupabaseWoundsRepo implements WoundRepository {
   
   @override
   Stream<List<WoundImageModel>> getWounds() {
-    final userId = _supabase.auth.currentUser!.id;
+    final user = _supabase.auth.currentUser;
+    if (user == null) {
+      log('Warning: getWounds called with no user logged in.');
+      return Stream.value([]);
+    }
+    final userId = user.id;
     
     // Subscribe to realtime changes on the wounds table filtered by userId
     final realtime = _supabase
@@ -115,47 +121,42 @@ class SupabaseWoundsRepo implements WoundRepository {
 
       for (final rec in records) {
         try {
-
           final doc = Map<String, dynamic>.from(rec as Map);
           final entity = WoundImageEntity.fromDocument(doc);
 
           final imageName = entity.imageUrl;
-          final storagePath = '${entity.userId}/original_wound/$imageName';
+          
+          // Define paths
+          final originalPath = '${entity.userId}/original_wound/$imageName';
+          final overlayPath = '${entity.userId}/overlay_wound/${imageName}_overlay.webp';
+          final tissuePath = '${entity.userId}/tissue_classification/${imageName}_tissue.webp';
+          final maskPath = '${entity.userId}/segmentation_mask/${imageName}_mask.webp';
 
-          // try to create a signed URL (7 days)
-          String finalImageUrl;
+          // Fetch all 4 signed URLs in parallel
+          final urls = await Future.wait([
+            _supabase.storage.from(bucketName).createSignedUrl(originalPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(overlayPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(tissuePath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(maskPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+          ]);
 
-          try{
-            final signed = await _supabase.storage
-              .from(bucketName)
-              .createSignedUrl(storagePath, 60 * 60 * 24 +7);
+          final boxes = entity.boxes
+              .map((be) => BoundingBoxModel.fromEntity(be))
+              .toList();
 
-            finalImageUrl = signed;
+          final model = WoundImageModel(
+            userId: userId,
+            imageUrl: urls[0],
+            overlayUrl: urls[1].isNotEmpty ? urls[1] : null,
+            tissueUrl: urls[2].isNotEmpty ? urls[2] : null,
+            maskUrl: urls[3].isNotEmpty ? urls[3] : null,
+            originalImageName: imageName,
+            boxes: boxes,
+            createdAt: entity.createdAt,
+          );
 
-          } catch(e) {
-            log('createSignedUrl failed for $storagePath: $e');
-            finalImageUrl = '';
-          }
-        
-        // if the image url is empty, log for debugging
-        if (finalImageUrl.isEmpty) log('Warning: image url is empty for path: $storagePath');
-
-        final boxes = entity.boxes
-          .map((be) => BoundingBoxModel.fromEntity(be))
-          .toList();
-
-        // Build model with signed URL and preserve original filename
-        final model = WoundImageModel(
-          userId: userId,
-          imageUrl: finalImageUrl,
-          originalImageName: imageName, // Preserve original filename
-          boxes: boxes,
-          createdAt: entity.createdAt,
-        );
-
-        results.add(model);
-
-        } catch(e, st) {
+          results.add(model);
+        } catch (e, st) {
           log('Error parsing wound record: $e\n$st');
         }
       }
@@ -209,100 +210,122 @@ class SupabaseWoundsRepo implements WoundRepository {
         body: payload,
       );
 
+      // Check the response before trying to decode it as JSON
+      if (initialResponse.statusCode != 200) {
+        throw Exception('Segmentation API rejected request (Status ${initialResponse.statusCode}):\n${initialResponse.body}');
+      }
+
       final initialResult = jsonDecode(initialResponse.body);
       final eventID = initialResult['event_id'];
 
       if (eventID == null) {
-        log('Initial API call returned 200 but no event_id. Body: ${initialResponse.body}');
-        throw Exception('Failed to retrieve event ID for segmentation.');
+        throw Exception('Failed to retrieve event ID for segmentation. Body: ${initialResponse.body}');
       }
       
-      log('Initial Segmentation API response status: ${initialResponse.body}');
-      log('Event ID: $eventID');
+      // log('SupabaseWoundsRepo: Event ID received: $eventID. Listening for results...');
 
-      // Step 2: Get the result
-      String resultUrl = '$_segmentationApiUrl/$eventID';
-      final response = await http.get(Uri.parse(resultUrl));
+      // Step 3: Stream the SSE response
+      final sseClient = http.Client();
+      try {
+        final resultUrl = '$_segmentationApiUrl/$eventID';
+        final sseRequest = http.Request('GET', Uri.parse(resultUrl));
+        final sseStreamed = await sseClient.send(sseRequest);
 
-      if (response.statusCode == 200) {
-        log('Segmentation API response body: ${response.body}');
-
-        // response in Server-Sent Event (SSE) format
-        // event: <event_name>
-        // data: <JSON_STRING>
-        final body = response.body;
-
-        // Find the line starting with 'data:'
-        final dataLine = body
-            .split('\n')
-            .firstWhere((line) => line.trim().startsWith('data:'), orElse: () => '');
-
-        if (dataLine.isEmpty) {
-          throw Exception('No data found in response');
+        if (sseStreamed.statusCode != 200) {
+          final body = await sseStreamed.stream.bytesToString();
+          throw Exception('Segmentation SSE API failed (${sseStreamed.statusCode}): $body');
         }
 
-        // Remove 'data:' prefix and trim
-        final jsonString = dataLine.replaceFirst('data:', '').trim();
+        final buffer = StringBuffer();
+        List<dynamic>? result;
 
-        // Now decode JSON
-        final result = jsonDecode(jsonString) as List<dynamic>;
+        await for (final chunk in sseStreamed.stream.transform(utf8.decoder)) {
+          buffer.write(chunk);
+          final lines = buffer.toString().split('\n');
+          for (int i = lines.length - 1; i >= 0; i--) {
+            final line = lines[i].trim();
+            if (!line.startsWith('data:')) continue;
 
-        final result_0 = result[0];     // confidence scores
-        final result_1 = result[1];     // wound overlay
-        final result_2 = result[2];     // segmentation mask
-        final result_3 = result[3];     // kmeans overlay
+            final jsonString = line.replaceFirst('data:', '').trim();
+            if (jsonString == 'null' || jsonString.isEmpty) break;
 
-        // Handle non wound
+            try {
+              final parsed = jsonDecode(jsonString);
+              if (parsed is List && parsed.length >= 4) {
+                result = parsed;
+              }
+            } catch (_) {}
+            break; 
+          }
+          if (result != null) break;
+        }
+
+        if (result == null) {
+          // log('SupabaseWoundsRepo: SSE finished without "complete" event. Full body: ${buffer.toString()}');
+          throw Exception('No complete result found in Gradio SSE response.');
+        }
+
+        // log('SupabaseWoundsRepo: Step 3 - AI processing complete. Parsing URLs...');
+
+        final result_0 = result[0]; // confidence scores
+        final result_1 = result[1]; // wound overlay
+        final result_2 = result[2]; // segmentation mask
+        final result_3 = result[3]; // kmeans / tissue overlay
+
+        // Validate confidence
         bool hasValidWound = false;
         List<double> allScores = [];
-
         try {
           if (result_0 is Map && result_0.containsKey('confidences')) {
-
             final confidencesList = result_0['confidences'] as List<dynamic>;
-
-            // Iterate through all boxes to check their scores
             for (var item in confidencesList) {
               final score = (item['confidence'] as num).toDouble();
               allScores.add(score);
-
-              // If we find one valid wound, we mark the flag as true
-              if (score > 0.80) {
-                hasValidWound = true;
-              }
+              if (score > 0.80) hasValidWound = true;
             }
           }
         } catch (e) {
-          log('Error parsing confidence score: $e');
+          // log('SupabaseWoundsRepo: Error parsing confidence: $e');
         }
 
-        // If no valid wound was found in any of the boxes
         if (!hasValidWound) {
-          throw Exception(
-            'No wound detected. Confidence too low.'
-            '\nPlease check the uploaded image or try redrawing the bounding box.'
-          );
+          throw Exception('No wound detected (Confidence too low). Try adjusting the box.');
         }
 
-        // Fetch Result Bytes in Parallel
-        final futures = [
-          http.get(Uri.parse(result_1['url'])), // Overlay
-          http.get(Uri.parse(result_2['url'])), // Mask
-          http.get(Uri.parse(result_3['url'])), // Tissue
-        ];
+        // Extract paths and construct URLs
+        final overlayPath = result_1 is Map ? result_1['path'] as String? : null;
+        final maskPath    = result_2 is Map ? result_2['path'] as String? : null;
+        final tissuePath  = result_3 is Map ? result_3['path'] as String? : null;
         
-        final resps = await Future.wait(futures);
+        final overlayGradioUrl = result_1 is Map ? result_1['url'] as String? : null;
+        final maskGradioUrl    = result_2 is Map ? result_2['url'] as String? : null;
+        final tissueGradioUrl  = result_3 is Map ? result_3['url'] as String? : null;
+
+        if (overlayPath == null || maskPath == null || tissuePath == null) {
+          throw Exception('Gradio returned missing image paths.');
+        }
+
+        final overlayUrl = "$_baseUrl/file=$overlayPath";
+        final maskUrl    = "$_baseUrl/file=$maskPath";
+        final tissueUrl  = "$_baseUrl/file=$tissuePath";
+
+        // log('SupabaseWoundsRepo: Step 4 - Downloading result images...');
+        final resps = await Future.wait([
+          _fetchGradioImageWithRetry(overlayUrl, 'overlay', client: sseClient, backupUrl: overlayGradioUrl),
+          _fetchGradioImageWithRetry(maskUrl,    'mask',    client: sseClient, backupUrl: maskGradioUrl),
+          _fetchGradioImageWithRetry(tissueUrl,  'tissue',  client: sseClient, backupUrl: tissueGradioUrl),
+        ]);
+
+        // log('SupabaseWoundsRepo: All result images downloaded successfully.');
 
         return InferenceResult(
           overlayBytes: resps[0].bodyBytes,
           maskBytes: resps[1].bodyBytes,
           tissueBytes: resps[2].bodyBytes,
           scores: allScores,
-        );       
-      } else {
-        final errorBody = response.body;
-        log('Segmentation API Error ${response.statusCode}: $errorBody');
-        throw Exception('Segmentation API failed: $errorBody');
+        );
+      } finally {
+        sseClient.close(); // Always release the HTTP client
       }
     } catch (e, st) {
       log('Error fetching segmentation mask: $e\n$st');
@@ -317,13 +340,15 @@ class SupabaseWoundsRepo implements WoundRepository {
       final overlayFileName = '${imageName}_overlay.webp';
       final overlayPath = '$userId/overlay_wound/$overlayFileName';
 
+      // print('SupabaseWoundsRepo: Fetching overlay from path: $overlayPath');
+
       final signedUrl = await _supabase.storage
         .from(bucketName)
         .createSignedUrl(overlayPath, 60 * 60 * 24 * 7);
 
       return signedUrl;
-    } catch (e) {
-      log('Error getting overlay URL for $imageName: $e');
+    } catch (e, st) {
+      log('SupabaseWoundsRepo: Error getting overlay URL for $imageName: $e\n$st');
       return null;
     }
   }
@@ -335,13 +360,15 @@ class SupabaseWoundsRepo implements WoundRepository {
       final maskFileName = '${imageName}_mask.webp';
       final maskPath = '$userId/segmentation_mask/$maskFileName';
 
+      print('SupabaseWoundsRepo: Fetching mask from path: $maskPath');
+
       final signedUrl = await _supabase.storage
         .from(bucketName)
         .createSignedUrl(maskPath, 60 * 60 * 24 * 7);
 
       return signedUrl;
-    } catch (e) {
-      log('Error getting mask URL for $imageName: $e');
+    } catch (e, st) {
+      log('SupabaseWoundsRepo: Error getting mask URL for $imageName: $e\n$st');
       return null;
     }
   }
@@ -353,13 +380,15 @@ class SupabaseWoundsRepo implements WoundRepository {
       final tissueFileName = '${imageName}_tissue.webp';
       final tissuePath = '$userId/tissue_classification/$tissueFileName';
 
+      // print('SupabaseWoundsRepo: Fetching tissue from path: $tissuePath');
+
       final signedUrl = await _supabase.storage
         .from(bucketName)
         .createSignedUrl(tissuePath, 60 * 60 * 24 * 7);
 
       return signedUrl;
-    } catch (e) {
-      log('Error getting tissue URL for $imageName: $e');
+    } catch (e, st) {
+      log('SupabaseWoundsRepo: Error getting tissue URL for $imageName: $e\n$st');
       return null;
     }
   }
@@ -415,7 +444,12 @@ class SupabaseWoundsRepo implements WoundRepository {
 
   @override
   Stream<List<WoundComparisonModel>> getComparisons() {
-    final userId = _supabase.auth.currentUser!.id;
+    final user = _supabase.auth.currentUser;
+    if (user == null) {
+      log('Warning: getComparisons called with no user logged in.');
+      return Stream.value([]);
+    }
+    final userId = user.id;
 
     final realtime = _supabase
         .from('wound_comparisons')
@@ -423,13 +457,37 @@ class SupabaseWoundsRepo implements WoundRepository {
         .eq('user_id', userId)
         .order('created_at', ascending: false);
 
-    return realtime.map((records) {
+    return realtime.asyncMap((records) async {
       final List<WoundComparisonModel> results = [];
 
       for (final rec in records) {
         try {
           final doc = Map<String, dynamic>.from(rec as Map);
-          results.add(WoundComparisonModel.fromDocument(doc));
+          final model = WoundComparisonModel.fromDocument(doc);
+          
+          String? signedOverlayUrl;
+          if (model.overlayPath != null && model.overlayPath!.isNotEmpty) {
+            try {
+              signedOverlayUrl = await _supabase.storage
+                  .from(bucketName)
+                  .createSignedUrl(model.overlayPath!, 60 * 60 * 24 * 7);
+            } catch (e) {
+              log('SupabaseWoundsRepo: Error signing comparison overlay ${model.overlayPath}: $e');
+            }
+          }
+
+          results.add(WoundComparisonModel(
+            id: model.id,
+            userId: model.userId,
+            woundAImageName: model.woundAImageName,
+            woundBImageName: model.woundBImageName,
+            previousDate: model.previousDate,
+            currentDate: model.currentDate,
+            sizeChangePct: model.sizeChangePct,
+            overlayPath: model.overlayPath,
+            overlayUrl: signedOverlayUrl,
+            createdAt: model.createdAt,
+          ));
         } catch (e, st) {
           log('Error parsing comparison record: $e\n$st');
         }
@@ -471,18 +529,19 @@ class SupabaseWoundsRepo implements WoundRepository {
           final entity = WoundImageEntity.fromDocument(doc);
 
           final imageName = entity.imageUrl;
-          final storagePath = '${entity.userId}/original_wound/$imageName';
+          
+          final originalPath = '${entity.userId}/original_wound/$imageName';
+          final overlayPath = '${entity.userId}/overlay_wound/${imageName}_overlay.webp';
+          final tissuePath = '${entity.userId}/tissue_classification/${imageName}_tissue.webp';
+          final maskPath = '${entity.userId}/segmentation_mask/${imageName}_mask.webp';
 
-          String finalImageUrl;
-          try {
-            final signed = await _supabase.storage
-                .from(bucketName)
-                .createSignedUrl(storagePath, 60 * 60 * 24 * 7);
-            finalImageUrl = signed;
-          } catch (e) {
-            log('createSignedUrl failed for $storagePath: $e');
-            finalImageUrl = '';
-          }
+          // Fetch all in parallel
+          final urls = await Future.wait([
+            _supabase.storage.from(bucketName).createSignedUrl(originalPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(overlayPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(tissuePath, 60 * 60 * 24 * 7).catchError((_) => ''),
+            _supabase.storage.from(bucketName).createSignedUrl(maskPath, 60 * 60 * 24 * 7).catchError((_) => ''),
+          ]);
 
           final boxes = entity.boxes
               .map((be) => BoundingBoxModel.fromEntity(be))
@@ -490,7 +549,10 @@ class SupabaseWoundsRepo implements WoundRepository {
 
           final model = WoundImageModel(
             userId: userId,
-            imageUrl: finalImageUrl,
+            imageUrl: urls[0],
+            overlayUrl: urls[1].isNotEmpty ? urls[1] : null,
+            tissueUrl: urls[2].isNotEmpty ? urls[2] : null,
+            maskUrl: urls[3].isNotEmpty ? urls[3] : null,
             originalImageName: imageName,
             boxes: boxes,
             createdAt: entity.createdAt,
@@ -522,6 +584,75 @@ class SupabaseWoundsRepo implements WoundRepository {
     }
   }
 
+  /// Fetches an image from a Gradio file URL with retry logic.
+  ///
+  /// Pass [client] to reuse the same HTTP client that is holding the active
+  /// SSE connection — this keeps Gradio's temp files alive on the server while
+  /// we download them.  If [client] is null a one-shot request is made.
+  Future<http.Response> _fetchGradioImageWithRetry(
+    String url,
+    String label, {
+    int maxRetries = 3,
+    http.Client? client,
+    String? backupUrl,
+  }) async {
+    // We will try 3 different URL formats across the retries:
+    // 1. Our constructed URL (baseUrl/file=path)
+    // 2. The backup URL (if provided by Gradio)
+    // 3. A secondary construction (baseUrl/gradio_api/file=path)
+    
+    final List<String> urlsToTry = [url];
+    if (backupUrl != null) urlsToTry.add(backupUrl);
+    
+    // Try construction #3 (with /gradio_api/ prefix)
+    if (url.contains('/file=')) {
+      urlsToTry.add(url.replaceFirst('/file=', '/gradio_api/file='));
+    }
+
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        // Cycle through the available URL formats
+        final currentUrl = urlsToTry[(attempt - 1) % urlsToTry.length];
+        
+        log('SupabaseWoundsRepo: [$label] Attempt $attempt using URL: $currentUrl');
+
+        final http.Response resp;
+        if (client != null) {
+          resp = await client.get(Uri.parse(currentUrl));
+        } else {
+          resp = await http.get(Uri.parse(currentUrl));
+        }
+        
+        final contentType = resp.headers['content-type'] ?? '';
+
+        if (resp.statusCode == 200 && contentType.startsWith('image/')) {
+          log('SupabaseWoundsRepo: [$label] SUCCESS on attempt $attempt');
+          return resp;
+        }
+
+        // If it's not an image, it's likely an HTML 404/Error page
+        final bodySnippet = resp.body.length > 500 
+            ? '${resp.body.substring(0, 500)}...' 
+            : resp.body;
+        
+        log(
+          'SupabaseWoundsRepo: [$label] Attempt $attempt FAILED '
+          '(status=${resp.statusCode}, type=$contentType). '
+          'Body starts with: $bodySnippet',
+        );
+      } catch (e) {
+        log('SupabaseWoundsRepo: [$label] Network error on attempt $attempt: $e');
+      }
+
+      if (attempt < maxRetries) {
+        log('SupabaseWoundsRepo: [$label] Waiting ${attempt}s before next retry...');
+        await Future.delayed(Duration(seconds: attempt));
+      }
+    }
+
+    throw Exception('Failed to fetch $label image after $maxRetries attempts. Please check terminal logs for error bodies.');
+  }
+
   // Helper function to convert COCO (x,y,w,h) to Pascal VOC (x1, y1, x2, y2)
   List<List<double>> _convertToPascalVoc(List<BoundingBoxModel> boxes) {
     return boxes.map((box) {
@@ -534,23 +665,27 @@ class SupabaseWoundsRepo implements WoundRepository {
     }).toList();
   }
 
-  // Helper function that uploads file to Gradio /upload endpoint
   Future<String> _uploadToGradio(File file) async {
-    final request = http.MultipartRequest('POST', Uri.parse(_uploadUrl));
-    request.files.add(await http.MultipartFile.fromPath(
-      'files',
-      file.path,
-      contentType: MediaType('image', 'jpeg'),
-    ));
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse(_uploadUrl));
+      request.files.add(await http.MultipartFile.fromPath(
+        'files',
+        file.path,
+      ));
 
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
+      final response = await request.send();
+      final respBody = await response.stream.bytesToString();
 
-    if (response.statusCode != 200) {
-      throw Exception('Failed to upload to Gradio: ${response.body}');
+      if (response.statusCode == 200) {
+        final json = jsonDecode(respBody);
+        return json[0] as String;
+      } else {
+        log('SupabaseWoundsRepo: Gradio upload failed (${response.statusCode}): $respBody');
+        throw Exception('Gradio upload failed: $respBody');
+      }
+    } catch (e) {
+      log('SupabaseWoundsRepo: Error during Gradio upload: $e');
+      rethrow;
     }
-
-    final List<dynamic> jsonResponse = jsonDecode(response.body);
-    return jsonResponse[0] as String;
   }
 }

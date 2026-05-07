@@ -202,7 +202,7 @@ class _BoxPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (boxes.isEmpty) return;
-    final fillPaint = Paint()..color = Colors.blueAccent.withOpacity(0.3)..style = PaintingStyle.fill;
+    final fillPaint = Paint()..color = Colors.blueAccent.withValues(alpha: 0.3)..style = PaintingStyle.fill;
     final strokePaint = Paint()..color = Colors.blue.shade900..style = PaintingStyle.stroke..strokeWidth = 2;
     final delBg = Paint()..color = Colors.red..style = PaintingStyle.fill;
     final xStroke = Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round;

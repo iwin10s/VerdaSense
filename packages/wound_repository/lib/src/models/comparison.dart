@@ -7,6 +7,7 @@ class WoundComparisonModel {
   final DateTime? currentDate;
   final double sizeChangePct;
   final String? overlayPath;
+  final String? overlayUrl; // Signed URL for the comparison overlay
   final DateTime? createdAt;
 
   WoundComparisonModel({
@@ -18,6 +19,7 @@ class WoundComparisonModel {
     required this.currentDate,
     required this.sizeChangePct,
     required this.overlayPath,
+    this.overlayUrl,
     required this.createdAt,
   });
 
