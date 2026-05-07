@@ -45,7 +45,7 @@ class MyApp extends StatelessWidget {
           BlocProvider<AnalysisBloc>(
             create: (context) => AnalysisBloc(
               woundRepository: context.read<WoundRepository>(),
-            )..add(const AnalysisStarted()), // Start fetching data immediately
+            ),
           ),
         ],
         child: const MyAppView(),

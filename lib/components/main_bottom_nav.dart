@@ -8,20 +8,87 @@ class MainBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BottomNavigationBar(
-      currentIndex: currentIndex,
-      onTap: onTap,
-      type: BottomNavigationBarType.fixed,
-      showSelectedLabels: true,
-      showUnselectedLabels: true,
-      items: const [
-        BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-        BottomNavigationBarItem(icon: Icon(Icons.cloud_upload), label: 'Upload'),
-        BottomNavigationBarItem(icon: Icon(Icons.insights), label: 'Analysis'),
-        BottomNavigationBarItem(icon: Icon(Icons.compare_arrows), label: 'Compare'),
-      ],
+    const activeColor = Color.fromRGBO(165, 227, 255, 1);
+
+    final items = <_NavItem>[
+      const _NavItem(icon: Icons.home, label: 'Home'),
+      const _NavItem(icon: Icons.cloud_upload, label: 'Upload'),
+      const _NavItem(icon: Icons.insights, label: 'Analysis'),
+      const _NavItem(icon: Icons.compare_arrows, label: 'Compare'),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x22000000),
+              blurRadius: 24,
+              offset: Offset(0, 10),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(items.length, (index) {
+            final item = items[index];
+            final isActive = index == currentIndex;
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTap(index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeInOut,
+                width: isActive ? 110 : 50,
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: isActive ? activeColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Center(
+                  child: isActive
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(item.icon, color: Colors.black, size: 20),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Icon(item.icon, color: Colors.black, size: 22),
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
     );
   }
+}
+
+class _NavItem {
+  const _NavItem({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
 }
 
 

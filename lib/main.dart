@@ -16,7 +16,7 @@ void main() async {
   // Read inference backend base URL (for wound segmentation server)
   // Fallback to the current default if not provided.
   final inferenceBaseUrl =
-      dotenv.env["WOUND_SEGMENTATION_BASE_URL"] ?? "https://bp17-woundsegmenter.hf.space";
+      dotenv.env["WOUND_SEGMENTATION_BASE_URL"] ?? "https://wingteng-woundsegmenter.hf.space";
   
   // Initialize Supabase
   await Supabase.initialize(
