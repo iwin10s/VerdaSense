@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 class MyAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final String title;
+  final dynamic title;
   final bool centerTitle;
   final Color? backgroundColor;
   final Gradient? backgroundGradient;
   final Color? dividerColor;
-  final Widget? rightAction; // e.g., profile icon button
+  final List<Widget>? actions;
   final Widget? leading; // leftmost widget (e.g., profile/menu)
 
   const MyAppBar({
@@ -16,7 +16,7 @@ class MyAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.backgroundColor,
     this.backgroundGradient,
     this.dividerColor,
-    this.rightAction,
+    this.actions,
     this.leading,
   });
 
@@ -26,13 +26,13 @@ class MyAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: leading,
       scrolledUnderElevation: 0,
       // App Bar's title
-      title: Text(
-        title,
+      title: title is String ? Text(
+        title as String,
         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-      ),
+      ) : (title as dynamic), // Allow passing a Widget to title
       centerTitle: centerTitle,
       backgroundColor: Colors.transparent,
-      actions: rightAction != null ? [rightAction!] : null,
+      actions: actions,
 
       // divider line
       // bottom: PreferredSize(

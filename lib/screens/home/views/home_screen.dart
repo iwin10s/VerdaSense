@@ -149,40 +149,25 @@ class _GreetingHeader extends StatelessWidget {
         final name = state.user?.name.trim();
         final displayName = name == null || name.isEmpty ? 'there' : name;
 
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          // decoration: BoxDecoration(
-          //   gradient: LinearGradient(
-          //     colors: [
-          //       Theme.of(context).colorScheme.primary.withOpacity(0.14),
-          //       Theme.of(context).colorScheme.primary.withOpacity(0.05),
-          //     ],
-          //     begin: Alignment.topLeft,
-          //     end: Alignment.bottomRight,
-          //   ),
-          //   borderRadius: BorderRadius.circular(16),
-          //   border: Border.all(
-          //     color: Theme.of(context).colorScheme.primary.withOpacity(0.12),
-          //   ),
-          // ),
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Welcome back,',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                'Hello $displayName!',
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 4),
               Text(
-                displayName,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
+                'How are you feeling today?',
+                style: TextStyle(
+                  color: Colors.grey.shade600,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
@@ -358,9 +343,9 @@ class _LoadingPanel extends StatelessWidget {
   }
 }
 
-// Horizontal scrolling list of record cards (View Past Records section)
+// Horizontal scrolling list of wound folders (View Past Records section)
 class _RecordsPreview extends StatelessWidget {
-  final List<dynamic> records;
+  final List<WoundImageModel> records;
   const _RecordsPreview({required this.records});
 
   @override
@@ -369,118 +354,127 @@ class _RecordsPreview extends StatelessWidget {
       return const _PlaceholderPanel(height: 140, label: 'No records yet');
     }
 
+    // Group records by woundType
+    final groupedWounds = <String, List<WoundImageModel>>{};
+    for (final record in records) {
+      final type = record.woundType ?? 'Default Wound';
+      groupedWounds.putIfAbsent(type, () => []).add(record);
+    }
+
+    final woundTypes = groupedWounds.keys.toList();
+
     return SizedBox(
-      height:
-          150, // Slightly increased height to accommodate labels comfortably
+      height: 150,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: records.length,
+        itemCount: woundTypes.length,
         itemBuilder: (context, index) {
-          final record = records[index];
-          // Unique Hero tag for the home screen preview
-          final String heroTag = 'home_preview_${record.imageUrl}';
+          final type = woundTypes[index];
+          final folderRecords = groupedWounds[type]!;
+          final latestRecord = folderRecords.first; // Already sorted descending
 
-          return Container(
-            width: 160,
-            margin: EdgeInsets.only(right: index < records.length - 1 ? 12 : 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => FullScreenImageViewer(
-                                    imageUrl: record.imageUrl,
-                                    tag: heroTag,
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Hero(
-                              tag: heroTag,
-                              child: ClipRRect(
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(12),
-                                  topRight: Radius.circular(12),
-                                ),
-                                child: CachedNetworkImage(
-                                  imageUrl: record.imageUrl,
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  placeholder: (context, url) => Container(
-                                    color: Colors.grey.shade200,
-                                    child: const Center(
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+          return GestureDetector(
+            onTap: () {
+              // Navigate to PastRecordsScreen but filter by woundType
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PastRecordsScreen(initialWoundType: type),
+                ),
+              );
+            },
+            child: Container(
+              width: 160,
+              margin: EdgeInsets.only(right: index < woundTypes.length - 1 ? 12 : 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.05),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(12),
+                                topRight: Radius.circular(12),
+                              ),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  CachedNetworkImage(
+                                    imageUrl: latestRecord.imageUrl,
+                                    fit: BoxFit.cover,
+                                    placeholder: (context, url) => Container(
+                                      color: Colors.grey.shade200,
+                                      child: const Center(
+                                        child: CircularProgressIndicator(strokeWidth: 2),
                                       ),
                                     ),
+                                    errorWidget: (context, url, error) => Container(
+                                      color: Colors.grey.shade200,
+                                      child: const Icon(Icons.folder, color: Colors.grey),
+                                    ),
                                   ),
-                                  errorWidget: (context, url, error) =>
-                                      Container(
-                                        color: Colors.grey.shade200,
-                                        child: const Icon(
-                                          Icons.broken_image,
-                                          color: Colors.grey,
-                                        ),
-                                      ),
-                                ),
+                                  // Dark overlay for folder look
+                                  Container(
+                                    color: Colors.black.withOpacity(0.2),
+                                  ),
+                                  Center(
+                                    child: Icon(Icons.folder, color: Colors.white.withOpacity(0.8), size: 48),
+                                  )
+                                ],
                               ),
                             ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Align(
-                            alignment: Alignment.bottomLeft,
-                            child: Text(
-                              'On ${_formatDate(record.createdAt)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
+                          Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    type,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${folderRecords.length} records',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade600,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
-  }
-
-  String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date).inDays;
-
-    if (difference == 0) return 'Today';
-    if (difference == 1) return 'Yesterday';
-    if (difference < 7) return '$difference days ago';
-    return '${date.day}/${date.month}/${date.year}';
   }
 }
 
