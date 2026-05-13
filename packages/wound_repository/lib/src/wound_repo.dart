@@ -14,6 +14,7 @@ abstract class WoundRepository {
     required List<BoundingBoxModel> boxes,
     required InferenceResult inference,
     double? pixelsPerCm,
+    String? woundType,
   });
 
   // Stream of all wound images for a user

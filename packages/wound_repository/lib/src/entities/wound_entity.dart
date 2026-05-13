@@ -7,6 +7,7 @@ class WoundImageEntity {
   List<BoundingBoxEntity> boxes;
   final DateTime? createdAt;
   double? pixelsPerCm; // pixelsPerCm
+  String? woundType;
 
   WoundImageEntity({
     required this.userId,
@@ -14,6 +15,7 @@ class WoundImageEntity {
     required this.boxes,
     this.createdAt,
     this.pixelsPerCm,
+    this.woundType,
   });
 
   /// Convert entity to document/map for DB storage
@@ -25,6 +27,9 @@ class WoundImageEntity {
     };
     if (pixelsPerCm != null) {
       doc['pixelsPerCm'] = pixelsPerCm as Object;
+    }
+    if (woundType != null) {
+      doc['wound_type'] = woundType as Object;
     }
     return doc;
   }
@@ -56,6 +61,7 @@ class WoundImageEntity {
       pixelsPerCm: doc['pixelsPerCm'] != null 
           ? (doc['pixelsPerCm'] as num).toDouble() 
           : null,
+      woundType: doc['wound_type'] as String?,
     );
   }
 }

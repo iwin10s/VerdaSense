@@ -11,6 +11,7 @@ class WoundImageModel {
   String originalImageName; // Original filename (e.g., "1234567890.jpg")
   List<BoundingBoxModel> boxes;
   DateTime? createdAt;
+  String? woundType;
 
   WoundImageModel({
     required this.userId,
@@ -21,6 +22,7 @@ class WoundImageModel {
     required this.originalImageName,
     required this.boxes,
     this.createdAt,
+    this.woundType,
   });
 
   /// Convert model to entity for DB/storage
@@ -29,6 +31,7 @@ class WoundImageModel {
       userId: userId,
       imageUrl: originalImageName, // Use original filename for entity
       boxes: boxes.map((b) => b.toEntity()).toList(),
+      woundType: woundType,
     );
   }
 
@@ -44,6 +47,7 @@ class WoundImageModel {
       originalImageName: entity.imageUrl, // Preserve original filename
       boxes: entity.boxes.map((b) => BoundingBoxModel.fromEntity(b)).toList(),
       createdAt: entity.createdAt,
+      woundType: entity.woundType,
     );
   }
 

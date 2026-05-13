@@ -37,6 +37,7 @@ class SupabaseWoundsRepo implements WoundRepository {
     required List<BoundingBoxModel> boxes,
     required InferenceResult inference,
     double? pixelsPerCm,
+    String? woundType,
   }) async {
     try {
       final userId = _supabase.auth.currentUser!.id;
@@ -86,6 +87,7 @@ class SupabaseWoundsRepo implements WoundRepository {
         imageUrl: imageName, // We use the base name as the reference
         boxes: boxes.map((b) => b.toEntity()).toList(),
         pixelsPerCm: pixelsPerCm,
+        woundType: woundType ?? 'Default Wound', // Use 'Default Wound' if not provided
       );
       await _supabase.from('wounds').insert(woundEntity.toDocument());
       
@@ -153,6 +155,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             originalImageName: imageName,
             boxes: boxes,
             createdAt: entity.createdAt,
+            woundType: entity.woundType,
           );
 
           results.add(model);
@@ -556,6 +559,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             originalImageName: imageName,
             boxes: boxes,
             createdAt: entity.createdAt,
+            woundType: entity.woundType,
           );
 
           results.add(model);
