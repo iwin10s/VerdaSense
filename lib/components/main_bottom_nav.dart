@@ -15,6 +15,7 @@ class MainBottomNav extends StatelessWidget {
       const _NavItem(icon: Icons.cloud_upload, label: 'Upload'),
       const _NavItem(icon: Icons.insights, label: 'Analysis'),
       const _NavItem(icon: Icons.compare_arrows, label: 'Compare'),
+      const _NavItem(icon: Icons.person_outline, label: 'Profile'),
     ];
 
     return Padding(

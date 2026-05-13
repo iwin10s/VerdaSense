@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:user_repository/user_repository.dart';
 import 'package:home_repository/home_repository.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/blocs/theme_bloc/theme_bloc.dart';
@@ -18,6 +19,8 @@ import 'package:verdasense/screens/comparison/views/compare_progress_screen.dart
 import 'package:verdasense/theme/app_gradients.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/widgets/gradient_circle.dart';
+import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
+import 'package:verdasense/screens/profile/views/profile_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -76,6 +79,15 @@ class _AppShellState extends State<AppShell> {
           );
         },
       ),
+      Builder(
+        builder: (context) {
+          final user = context.read<AuthenticationBloc>().state.user;
+          return BlocProvider(
+            create: (_) => ProfileBloc()..add(ProfileStarted(user ?? MyUser.empty)),
+            child: const ProfileScreen(),
+          );
+        },
+      ),
     ];
   }
 
@@ -106,22 +118,77 @@ class _AppShellState extends State<AppShell> {
             ),
 
             Scaffold(
-              appBar: MyAppBar(
-                title: _titleForIndex(_index),
-
-                leading: Builder(
-                  builder: (context) => IconButton(
-                    icon: const Icon(Icons.person),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                  ),
-                ),
-              ),
               backgroundColor: Colors.transparent,
-              drawer: Drawer(
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                elevation: 16,
-                child: const _DrawerContent(),
-              ),
+              appBar: _index == 0
+                  ? MyAppBar(
+                      centerTitle: false,
+                      title: Padding(
+                        padding: const EdgeInsets.only(left: 8.0),
+                        child: Row(
+                          children: [
+                            Image.asset(
+                              'assets/icon/icon.png',
+                              height: 32,
+                              width: 32,
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'VerdaSense',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      actions: [
+                        Stack(
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.notifications_none_rounded,
+                                size: 28,
+                                color: Colors.black,
+                              ),
+                              onPressed: () {},
+                            ),
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: Colors.redAccent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 2),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () => switchTab(4),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.grey.shade200, width: 1),
+                            ),
+                            child: const CircleAvatar(
+                              radius: 18,
+                              backgroundImage: NetworkImage('https://i.pravatar.cc/150?img=47'),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                    )
+                  : MyAppBar(
+                      title: _titleForIndex(_index),
+                    ),
               body: IndexedStack(index: _index, children: _tabs),
               bottomNavigationBar: MainBottomNav(
                 currentIndex: _index,
@@ -144,6 +211,8 @@ class _AppShellState extends State<AppShell> {
         return 'Analysis Results';
       case 3:
         return 'Compare Progress';
+      case 4:
+        return 'Profile';
       default:
         return '';
     }
@@ -160,62 +229,10 @@ List<Gradient> _gradientForIndex(int i) {
       return [AppGradients.topRight];
     case 3:
       return [AppGradients.topRight, AppGradients.bottomLeft];
+    case 4:
+      return [AppGradients.topRight, AppGradients.bottomLeft];
     default:
       return [AppGradients.topRight, AppGradients.bottomLeft];
   }
 }
 
-class _DrawerContent extends StatelessWidget {
-  const _DrawerContent();
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: BlocBuilder<AuthenticationBloc, AuthenticationState>(
-        builder: (context, state) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person)),
-                title: Text(state.user?.name ?? ''),
-                subtitle: Text(state.user?.email ?? ''),
-              ),
-              const Divider(),
-              // BlocBuilder<ThemeBloc, ThemeState>(
-              //   builder: (context, themeState) {
-              //     return ListTile(
-              //       leading: Icon(
-              //         themeState.themeMode == ThemeMode.dark
-              //             ? Icons.light_mode
-              //             : Icons.dark_mode,
-              //       ),
-              //       title: Text(
-              //         themeState.themeMode == ThemeMode.dark
-              //             ? 'Light Mode'
-              //             : 'Dark Mode',
-              //       ),
-              //       onTap: () {
-              //         context.read<ThemeBloc>().add(const ThemeToggled());
-              //       },
-              //     );
-              //   },
-              // ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: const Text('Log out'),
-                onTap: () async {
-                  // Log out user and let BlocBuilder rebuild automatically
-                  await context
-                      .read<AuthenticationBloc>()
-                      .userRepository
-                      .logOut();
-                },
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
