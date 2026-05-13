@@ -6,6 +6,7 @@ import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
+import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/views/comparison_history_screen.dart';
 import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
@@ -46,95 +47,348 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<HomeBloc, HomeState>(
-      builder: (context, state) {
-        // Refresh
-        // return RefreshIndicator(
-        //   onRefresh: () async {context.read<HomeBloc>().add(const HomeRefreshRequested());},
-        // return DualCornerGradientBackground(
-        // topRight: true,
-        // bottomLeft: true,
-        // circleSizeFraction: 0.6, // 25% of screen width
-        return RefreshIndicator(
-          onRefresh: () async {
-            context.read<HomeBloc>().add(const HomeRefreshRequested());
-          },
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _GreetingHeader(),
-                const SizedBox(height: 20),
-                const _SectionTitle(title: 'Overview'),
-                const SizedBox(height: 12),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: _QuickActionCard(
-                    icon: Icons.camera_alt,
-                    title: 'Capture Wound',
-                    onTap: () {
-                      AppShell.of(context)?.switchTab(1);
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                _SectionHeader(
-                  title: 'View Past Records',
-                  onViewAll: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const PastRecordsScreen(),
+    return DefaultTabController(
+      length: 2,
+      child: BlocBuilder<HomeBloc, HomeState>(
+        builder: (context, homeState) {
+          return BlocBuilder<ComparisonBloc, ComparisonState>(
+            builder: (context, comparisonState) {
+              return RefreshIndicator(
+                onRefresh: () async {
+                  context.read<HomeBloc>().add(const HomeRefreshRequested());
+                  context.read<ComparisonBloc>().add(const ComparisonStarted());
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
+                    const _GreetingHeader(),
+                    const SizedBox(height: 16),
+                    
+                    // --- Custom TabBar ---
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              height: 50,
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(25),
+                              ),
+                              child: TabBar(
+                                labelColor: Colors.black,
+                                unselectedLabelColor: Colors.grey.shade600,
+                                indicatorSize: TabBarIndicatorSize.tab,
+                                indicator: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(25),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.05),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                dividerColor: Colors.transparent,
+                                labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                                tabs: const [
+                                  Tab(text: 'Overview'),
+                                  Tab(text: 'Comparison'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                if (state.status == HomeStatus.loading && state.wounds.isEmpty)
-                  const _LoadingPanel(height: 140, label: 'Loading records...')
-                else if (state.status == HomeStatus.failure)
-                  _PlaceholderPanel(
-                    height: 140,
-                    label: state.errorMessage ?? 'Failed to load records',
-                  )
-                else
-                  _RecordsPreview(records: state.wounds),
-                const SizedBox(height: 24),
+                    ),
+                    const SizedBox(height: 20),
 
-                _SectionHeader(
-                  title: 'Recent Comparison Results',
-                  onViewAll: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ComparisonHistoryScreen(),
+                    // --- Tab Views ---
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          // Tab 1: Overview
+                          SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const _SectionTitle(title: 'Quick Actions'),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: _QuickActionCard(
+                                    icon: Icons.camera_alt,
+                                    title: 'Capture Wound',
+                                    onTap: () {
+                                      AppShell.of(context)?.switchTab(1);
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                _SectionHeader(
+                                  title: 'View Past Records',
+                                  onViewAll: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const PastRecordsScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                if (homeState.status == HomeStatus.loading && homeState.wounds.isEmpty)
+                                  const _LoadingPanel(height: 140, label: 'Loading records...')
+                                else if (homeState.status == HomeStatus.failure)
+                                  _PlaceholderPanel(
+                                    height: 140,
+                                    label: homeState.errorMessage ?? 'Failed to load records',
+                                  )
+                                else
+                                  _RecordsPreview(records: homeState.wounds),
+                              ],
+                            ),
+                          ),
+
+                          // Tab 2: Comparison
+                          SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const _SectionTitle(title: 'Compare Wounds'),
+                                const SizedBox(height: 12),
+                                // Image A Selection
+                                _WoundSelectionCard(
+                                  label: 'Select Image A',
+                                  wound: comparisonState.woundA,
+                                  onTap: () => _showWoundSelectionDialog(
+                                    context,
+                                    (w) => context.read<ComparisonBloc>().add(ComparisonWoundASelected(w)),
+                                    comparisonState.woundB,
+                                  ),
+                                  onClear: () => context.read<ComparisonBloc>().add(const ComparisonWoundADeselected()),
+                                ),
+                                const SizedBox(height: 12),
+                                // Image B Selection
+                                _WoundSelectionCard(
+                                  label: 'Select Image B',
+                                  wound: comparisonState.woundB,
+                                  onTap: () => _showWoundSelectionDialog(
+                                    context,
+                                    (w) => context.read<ComparisonBloc>().add(ComparisonWoundBSelected(w)),
+                                    comparisonState.woundA,
+                                  ),
+                                  onClear: () => context.read<ComparisonBloc>().add(const ComparisonWoundBDeselected()),
+                                ),
+                                const SizedBox(height: 16),
+                                // Compare Button
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: ElevatedButton(
+                                    onPressed: (comparisonState.woundA != null && comparisonState.woundB != null)
+                                        ? () {
+                                            context.read<ComparisonBloc>().add(const ComparisonCompareRequested());
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => BlocProvider.value(
+                                                  value: context.read<ComparisonBloc>(),
+                                                  child: const ComparisonResultsScreen(),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        : null,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.black,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                                    ),
+                                    child: const Text('Compare Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                                const SizedBox(height: 32),
+                                
+                                _SectionHeader(
+                                  title: 'Recent Comparison Results',
+                                  onViewAll: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const ComparisonHistoryScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                StreamBuilder<List<WoundComparisonModel>>(
+                                  stream: context.read<WoundRepository>().getComparisons(),
+                                  builder: (context, snapshot) {
+                                    if (snapshot.connectionState == ConnectionState.waiting) {
+                                      return const _LoadingPanel(height: 140, label: 'Loading results...');
+                                    }
+                                    final comparisons = snapshot.data ?? [];
+                                    return _ComparisonsPreview(comparisons: comparisons);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                StreamBuilder<List<WoundComparisonModel>>(
-                  stream: context.read<WoundRepository>().getComparisons(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const _LoadingPanel(
-                        height: 140,
-                        label: 'Loading comparison results...',
-                      );
-                    }
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 
-                    final comparisons = snapshot.data ?? [];
-                    return _ComparisonsPreview(comparisons: comparisons);
-                  },
+  void _showWoundSelectionDialog(
+    BuildContext context,
+    Function(WoundImageModel) onWoundSelected,
+    WoundImageModel? excludeWound,
+  ) {
+    final comparisonBloc = context.read<ComparisonBloc>();
+    comparisonBloc.add(const ComparisonWoundsRefreshed());
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (modalContext) => DraggableScrollableSheet(
+        initialChildSize: 0.5,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (sheetContext, scrollController) {
+          return BlocBuilder<ComparisonBloc, ComparisonState>(
+            bloc: comparisonBloc,
+            builder: (context, state) {
+              final availableWounds = state.availableWounds
+                  .where((w) =>
+                      w.originalImageName != excludeWound?.originalImageName)
+                  .toList();
+
+              return Container(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withOpacity(0.3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Select a wound image',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    if (state.availableWounds.isEmpty &&
+                        state.status == ComparisonStatus.loading)
+                      const Expanded(
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (availableWounds.isEmpty)
+                      Expanded(
+                        child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.image_not_supported_outlined,
+                                  size: 48,
+                                  color: Theme.of(context).colorScheme.outline),
+                              const SizedBox(height: 16),
+                              const Text("No available wounds found."),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: ListView.builder(
+                          controller: scrollController,
+                          itemCount: availableWounds.length,
+                          itemBuilder: (context, index) {
+                            final wound = availableWounds[index];
+                            final dateFormat = DateFormat('MMM dd, yyyy');
+                            final dateString = wound.createdAt != null
+                                ? dateFormat.format(wound.createdAt!)
+                                : 'Unknown date';
+
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 8, horizontal: 4),
+                              leading: Container(
+                                width: 60,
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outline
+                                        .withOpacity(0.2),
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: wound.imageUrl.isNotEmpty
+                                    ? CachedNetworkImage(
+                                        key: ValueKey(wound.imageUrl),
+                                        imageUrl: wound.imageUrl,
+                                        fit: BoxFit.cover,
+                                        placeholder: (context, url) => const Center(
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        ),
+                                        errorWidget: (context, url, error) => Icon(
+                                          Icons.broken_image,
+                                          color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4),
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.image,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withOpacity(0.4),
+                                      ),
+                              ),
+                              title: const Text('Captured at'),
+                              subtitle: Text(dateString),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                onWoundSelected(wound);
+                                Navigator.of(context).pop();
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        );
-      },
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -150,7 +404,7 @@ class _GreetingHeader extends StatelessWidget {
         final displayName = name == null || name.isEmpty ? 'there' : name;
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -552,6 +806,101 @@ class _ComparisonsPreview extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _WoundSelectionCard extends StatelessWidget {
+  const _WoundSelectionCard({
+    required this.label,
+    this.wound,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final WoundImageModel? wound;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 220,
+      width: double.infinity,
+      child: Card(
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: Theme.of(context).colorScheme.outline.withOpacity(0.2),
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: wound == null
+                    ? _buildEmptyState(context)
+                    : _buildSelectedState(context),
+              ),
+              if (wound != null)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: onClear,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.add_photo_alternate_outlined, size: 48, color: Colors.grey.shade400),
+          const SizedBox(height: 12),
+          Text(label, style: TextStyle(fontWeight: FontWeight.w500, color: Colors.grey.shade400)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectedState(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Theme.of(context).colorScheme.outline.withOpacity(0.2)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: CachedNetworkImage(
+                imageUrl: wound!.imageUrl,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => const Center(child: CircularProgressIndicator()),
+                errorWidget: (context, url, error) => const Icon(Icons.broken_image),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
       ],
     );
   }

@@ -56,29 +56,27 @@ class _AppShellState extends State<AppShell> {
     _tabs = [
       Builder(
         builder: (context) {
-          return BlocProvider(
-            create: (_) => HomeBloc(
-              homeRepository: SupabaseHomeRepo(
-                woundRepository: context.read<WoundRepository>(),
+          return MultiBlocProvider(
+            providers: [
+              BlocProvider(
+                create: (_) => HomeBloc(
+                  homeRepository: SupabaseHomeRepo(
+                    woundRepository: context.read<WoundRepository>(),
+                  ),
+                )..add(const HomeStarted()),
               ),
-              // userId: userId,
-            )..add(const HomeStarted()),
+              BlocProvider(
+                create: (_) => ComparisonBloc(
+                  woundRepository: context.read<WoundRepository>(),
+                )..add(const ComparisonStarted()),
+              ),
+            ],
             child: const HomeScreen(),
           );
         },
       ),
       const UploadMainScreen(),
       const AnalysisResultsScreen(),
-      Builder(
-        builder: (context) {
-          return BlocProvider(
-            create: (_) =>
-                ComparisonBloc(woundRepository: context.read<WoundRepository>())
-                  ..add(const ComparisonStarted()),
-            child: const CompareProgressScreen(),
-          );
-        },
-      ),
       Builder(
         builder: (context) {
           final user = context.read<AuthenticationBloc>().state.user;
@@ -123,7 +121,7 @@ class _AppShellState extends State<AppShell> {
                   ? MyAppBar(
                       centerTitle: false,
                       title: Padding(
-                        padding: const EdgeInsets.only(left: 8.0),
+                        padding: const EdgeInsets.only(left: 16.0),
                         child: Row(
                           children: [
                             Image.asset(
@@ -171,7 +169,7 @@ class _AppShellState extends State<AppShell> {
                         ),
                         const SizedBox(width: 8),
                         GestureDetector(
-                          onTap: () => switchTab(4),
+                          onTap: () => switchTab(3),
                           child: Container(
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
@@ -210,8 +208,6 @@ class _AppShellState extends State<AppShell> {
       case 2:
         return 'Analysis Results';
       case 3:
-        return 'Compare Progress';
-      case 4:
         return 'Profile';
       default:
         return '';
@@ -228,8 +224,6 @@ List<Gradient> _gradientForIndex(int i) {
     case 2:
       return [AppGradients.topRight];
     case 3:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    case 4:
       return [AppGradients.topRight, AppGradients.bottomLeft];
     default:
       return [AppGradients.topRight, AppGradients.bottomLeft];
