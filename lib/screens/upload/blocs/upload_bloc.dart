@@ -25,6 +25,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     on<UploadReset>(_onReset);
     on<UploadUiImageSizeUpdated>(_onUploadUiImageSizeUpdated);
     on<UploadReferenceScaleSet>(_onUploadReferenceScaleSet);
+    on<UploadWoundTypeSet>(_onWoundTypeSet);
+  }
+
+  void _onWoundTypeSet(UploadWoundTypeSet event, Emitter<UploadState> emit) {
+    emit(state.copyWith(woundType: event.woundType));
   }
 
   void _onUploadReferenceScaleSet(UploadReferenceScaleSet event, Emitter<UploadState> emit) {
@@ -148,6 +153,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
         boxes: boxes,
         inference: inferenceResult,
         pixelsPerCm: state.pixelsPerCm,
+        woundType: state.woundType,
       );
 
       log('UploadBloc: Successfully saved wound $fileName');

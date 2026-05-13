@@ -74,3 +74,11 @@ class UploadReferenceScaleSet extends UploadEvent {
   final double pixelsPerCm;
   UploadReferenceScaleSet(this.pixelsPerCm);
 }
+
+class UploadWoundTypeSet extends UploadEvent {
+  final String woundType;
+  const UploadWoundTypeSet(this.woundType);
+
+  @override
+  List<Object?> get props => [woundType];
+}

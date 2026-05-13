@@ -8,7 +8,8 @@ import 'package:verdasense/screens/home/blocs/past_records_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 class PastRecordsScreen extends StatelessWidget {
-  const PastRecordsScreen({super.key});
+  final String? initialWoundType;
+  const PastRecordsScreen({super.key, this.initialWoundType});
 
   @override
   Widget build(BuildContext context) {
@@ -16,13 +17,14 @@ class PastRecordsScreen extends StatelessWidget {
       create: (context) => PastRecordsBloc(
         woundRepository: context.read<WoundRepository>(),
       )..add(const PastRecordsStarted()),
-      child: const _PastRecordsView(),
+      child: _PastRecordsView(woundType: initialWoundType),
     );
   }
 }
 
 class _PastRecordsView extends StatefulWidget {
-  const _PastRecordsView();
+  final String? woundType;
+  const _PastRecordsView({this.woundType});
 
   @override
   State<_PastRecordsView> createState() => _PastRecordsViewState();
@@ -47,7 +49,7 @@ class _PastRecordsViewState extends State<_PastRecordsView>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: MyAppBar(title: 'Past Records'),
+      appBar: MyAppBar(title: widget.woundType ?? 'Past Records'),
 
       body: Column(
         children: [
@@ -62,9 +64,9 @@ class _PastRecordsViewState extends State<_PastRecordsView>
           Expanded(
             child: TabBarView(
               controller: _tabController,
-              children: const [
-                _WoundImagesTab(),
-                _TissueSegmentationTab(),
+              children: [
+                _WoundImagesTab(woundType: widget.woundType),
+                _TissueSegmentationTab(woundType: widget.woundType),
               ],
             )
           )
@@ -75,7 +77,8 @@ class _PastRecordsViewState extends State<_PastRecordsView>
 }
 
 class _WoundImagesTab extends StatelessWidget {
-  const _WoundImagesTab();
+  final String? woundType;
+  const _WoundImagesTab({this.woundType});
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +111,11 @@ class _WoundImagesTab extends StatelessWidget {
           );
         }
 
-        if (state.wounds.isEmpty) {
+        final filteredWounds = woundType == null
+            ? state.wounds
+            : state.wounds.where((w) => (w.woundType ?? 'Default Wound') == woundType).toList();
+
+        if (filteredWounds.isEmpty) {
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -130,9 +137,9 @@ class _WoundImagesTab extends StatelessWidget {
 
         return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: state.wounds.length,
+          itemCount: filteredWounds.length,
           itemBuilder: (context, index) {
-            final wound = state.wounds[index];
+            final wound = filteredWounds[index];
             return _WoundRecordCard(wound: wound);
           },
         );
@@ -252,7 +259,8 @@ class _WoundRecordCard extends StatelessWidget {
 }
 
 class _TissueSegmentationTab extends StatelessWidget {
-  const _TissueSegmentationTab();
+  final String? woundType;
+  const _TissueSegmentationTab({this.woundType});
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +295,9 @@ class _TissueSegmentationTab extends StatelessWidget {
 
         // Filter wounds that have tissue classification images
         final woundsWithTissue = state.wounds.where((wound) {
-          return state.tissueUrls.containsKey(wound.originalImageName) &&
+          final typeMatch = woundType == null || (wound.woundType ?? 'Default Wound') == woundType;
+          return typeMatch &&
+                 state.tissueUrls.containsKey(wound.originalImageName) &&
                  state.tissueUrls[wound.originalImageName] != null &&
                  state.tissueUrls[wound.originalImageName]!.isNotEmpty;
         }).toList();

@@ -57,6 +57,23 @@ class _UploadMainView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
 
+          // Section: Wound Category
+          const Text('Wound Category (e.g. Leg Wound)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          const SizedBox(height: 8),
+          TextField(
+            decoration: InputDecoration(
+              hintText: 'Enter wound category (Default: Default Wound)',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+            onChanged: (val) {
+              context.read<UploadBloc>().add(UploadWoundTypeSet(val.trim().isEmpty ? 'Default Wound' : val.trim()));
+            },
+          ),
+          const SizedBox(height: 24),
+
           // Section 1 & 2: Actions
           Column(
             crossAxisAlignment: CrossAxisAlignment.center,
