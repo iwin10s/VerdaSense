@@ -15,6 +15,7 @@ class UploadState extends Equatable {
   final double? uiImageWidth;           // width of image in UI
   final double? uiImageHeight;          // Height of image in UI
   final double? pixelsPerCm;
+  final String? woundType;              // Category / label for the wound
 
   // final String? overlayUrl; 
   // final String? maskUrl;
@@ -29,6 +30,7 @@ class UploadState extends Equatable {
     this.uiImageWidth,
     this.uiImageHeight,
     this.pixelsPerCm,
+    this.woundType,
     // this.overlayUrl,
     // this.maskUrl,
   });
@@ -46,6 +48,7 @@ class UploadState extends Equatable {
     double? uiImageWidth,
     double? uiImageHeight,
     double? pixelsPerCm,
+    String? woundType,
     // String? overlayUrl,
     // String? maskUrl,
   }) {
@@ -59,13 +62,14 @@ class UploadState extends Equatable {
       uiImageWidth: uiImageWidth ?? this.uiImageWidth,
       uiImageHeight: uiImageHeight ?? this.uiImageHeight, 
       pixelsPerCm: pixelsPerCm ?? this.pixelsPerCm,
+      woundType: woundType ?? this.woundType,
       // overlayUrl: overlayUrl ?? this.overlayUrl, 
       // maskUrl: maskUrl ?? this.maskUrl,
     );
   }
 
   @override
-  List<Object?> get props => [source, imageFile?.path, boundingBoxes, status, errorMessage, savedRecordId, uiImageWidth, uiImageWidth, pixelsPerCm];
+  List<Object?> get props => [source, imageFile?.path, boundingBoxes, status, errorMessage, savedRecordId, uiImageWidth, uiImageHeight, pixelsPerCm, woundType];
 }
 
 
