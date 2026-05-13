@@ -82,3 +82,15 @@ class UploadWoundTypeSet extends UploadEvent {
   @override
   List<Object?> get props => [woundType];
 }
+
+class UploadCategoriesFetchRequested extends UploadEvent {
+  const UploadCategoriesFetchRequested();
+}
+
+class UploadCategoryAdded extends UploadEvent {
+  final String category;
+  const UploadCategoryAdded(this.category);
+
+  @override
+  List<Object?> get props => [category];
+}

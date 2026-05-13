@@ -26,6 +26,31 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     on<UploadUiImageSizeUpdated>(_onUploadUiImageSizeUpdated);
     on<UploadReferenceScaleSet>(_onUploadReferenceScaleSet);
     on<UploadWoundTypeSet>(_onWoundTypeSet);
+    on<UploadCategoriesFetchRequested>(_onCategoriesFetchRequested);
+    on<UploadCategoryAdded>(_onCategoryAdded);
+  }
+
+  Future<void> _onCategoriesFetchRequested(UploadCategoriesFetchRequested event, Emitter<UploadState> emit) async {
+    try {
+      final categories = await woundRepository.getWoundCategories();
+      emit(state.copyWith(categories: categories));
+      if (categories.isNotEmpty && state.woundType == null) {
+        emit(state.copyWith(woundType: categories.first));
+      }
+    } catch (e) {
+      log('Error fetching categories: $e');
+    }
+  }
+
+  void _onCategoryAdded(UploadCategoryAdded event, Emitter<UploadState> emit) {
+    final List<String> newCategories = List.from(state.categories);
+    if (!newCategories.contains(event.category)) {
+      newCategories.add(event.category);
+      newCategories.sort();
+      emit(state.copyWith(categories: newCategories, woundType: event.category));
+    } else {
+      emit(state.copyWith(woundType: event.category));
+    }
   }
 
   void _onWoundTypeSet(UploadWoundTypeSet event, Emitter<UploadState> emit) {

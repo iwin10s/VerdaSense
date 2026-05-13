@@ -66,4 +66,7 @@ abstract class WoundRepository {
 
   /// Get signed URL for a saved overlay mask from storage path
   Future<String?> getOverlayMaskUrl(String overlayPath);
+
+  /// Get unique wound categories used by the current user
+  Future<List<String>> getWoundCategories();
 }
