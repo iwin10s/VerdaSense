@@ -125,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                     icon: Icons.camera_alt,
                                     title: 'Capture Wound',
                                     onTap: () {
-                                      AppShell.of(context)?.switchTab(1);
+                                      AppShell.of(context)?.switchTab(2);
                                     },
                                   ),
                                 ),

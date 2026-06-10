@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:verdasense/components/action_card.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
@@ -68,8 +69,9 @@ class _UploadMainView extends StatelessWidget {
       final appShell = AppShell.of(context);
       Navigator.of(context).popUntil((route) => route.isFirst);
       if (appShell != null) {
-        appShell.switchTab(2);
+        appShell.switchTab(3);
         context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
+        context.read<DashboardBloc>().add(const DashboardRefreshRequested());
       }
     }
 

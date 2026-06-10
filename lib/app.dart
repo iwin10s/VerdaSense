@@ -6,7 +6,9 @@ import 'package:verdasense/app_view.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/blocs/theme_bloc/theme_bloc.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
+import 'package:appointment_repository/appointment_repository.dart';
 
 class MyApp extends StatelessWidget {
 
@@ -28,11 +30,13 @@ class MyApp extends StatelessWidget {
       supabaseClient,
       baseUrl: inferenceBaseUrl,
     );
+    final appointmentRepository = SupabaseAppointmentRepo(supabaseClient);
 
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<UserRepository>.value(value: userRepository),
         RepositoryProvider<WoundRepository>.value(value: woundsRepository),
+        RepositoryProvider<AppointmentRepository>.value(value: appointmentRepository),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -46,6 +50,11 @@ class MyApp extends StatelessWidget {
             create: (context) => AnalysisBloc(
               woundRepository: context.read<WoundRepository>(),
             ),
+          ),
+          BlocProvider<DashboardBloc>(
+            create: (context) => DashboardBloc(
+              woundRepository: context.read<WoundRepository>(),
+            )..add(const DashboardStarted()),
           ),
         ],
         child: const MyAppView(),
