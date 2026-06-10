@@ -12,6 +12,7 @@ class WoundImageModel {
   List<BoundingBoxModel> boxes;
   DateTime? createdAt;
   String? woundType;
+  double? pixelsPerCm;
 
   WoundImageModel({
     required this.userId,
@@ -23,6 +24,7 @@ class WoundImageModel {
     required this.boxes,
     this.createdAt,
     this.woundType,
+    this.pixelsPerCm,
   });
 
   /// Convert model to entity for DB/storage
@@ -48,6 +50,7 @@ class WoundImageModel {
       boxes: entity.boxes.map((b) => BoundingBoxModel.fromEntity(b)).toList(),
       createdAt: entity.createdAt,
       woundType: entity.woundType,
+      pixelsPerCm: entity.pixelsPerCm,
     );
   }
 

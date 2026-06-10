@@ -156,6 +156,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             boxes: boxes,
             createdAt: entity.createdAt,
             woundType: entity.woundType,
+            pixelsPerCm: entity.pixelsPerCm,
           );
 
           results.add(model);
@@ -166,7 +167,7 @@ class SupabaseWoundsRepo implements WoundRepository {
       return results;
     });
   }
-  
+
   @override
   Future<void> updateBoundingBoxes({required String woundId, required List<BoundingBoxModel> boxes}) {
     // TODO: implement updateBoundingBoxes
@@ -560,6 +561,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             boxes: boxes,
             createdAt: entity.createdAt,
             woundType: entity.woundType,
+            pixelsPerCm: entity.pixelsPerCm,
           );
 
           results.add(model);
@@ -690,6 +692,32 @@ class SupabaseWoundsRepo implements WoundRepository {
     } catch (e) {
       log('SupabaseWoundsRepo: Error during Gradio upload: $e');
       rethrow;
+    }
+  }
+
+  @override
+  Future<List<String>> getWoundCategories() async {
+    try {
+      final userId = _supabase.auth.currentUser?.id;
+      if (userId == null) return [];
+
+      final response = await _supabase
+          .from('wounds')
+          .select('wound_type')
+          .eq('user_id', userId);
+      
+      final List<dynamic> data = response as List<dynamic>;
+      final Set<String> categories = {};
+      for (var row in data) {
+        if (row['wound_type'] != null) {
+          categories.add(row['wound_type'] as String);
+        }
+      }
+      
+      return categories.toList()..sort();
+    } catch (e) {
+      log('SupabaseWoundsRepo: Error fetching wound categories: $e');
+      return [];
     }
   }
 }
