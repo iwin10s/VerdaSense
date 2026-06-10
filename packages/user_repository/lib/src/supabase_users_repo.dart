@@ -1,20 +1,58 @@
 import 'dart:developer';
+import 'dart:io';
 
+import 'package:rxdart/rxdart.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:user_repository/user_repository.dart';
 
 class SupabaseUsersRepo implements UserRepository{
   final SupabaseClient _supabase;
+  final BehaviorSubject<MyUser?> _userSubject = BehaviorSubject<MyUser?>();
 
-  SupabaseUsersRepo(this._supabase);
+  SupabaseUsersRepo(this._supabase) {
+    // Eagerly load the current session user so the BehaviorSubject
+    // has a value before AuthenticationBloc subscribes.
+    _loadCurrentUser();
+
+    // Listen for future auth state changes (sign-in, sign-out, token refresh).
+    _supabase.auth.onAuthStateChange.listen((event) async {
+      log('[SupabaseUsersRepo] Auth state change: ${event.event}');
+      await _loadCurrentUser();
+    });
+  }
+
+  Future<void> _loadCurrentUser() async {
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      _userSubject.add(MyUser.empty);
+      return;
+    }
+
+    final userId = session.user.id;
+    log('[SupabaseUsersRepo] Auth active for $userId. Fetching profile...');
+
+    try {
+      final response = await _supabase.from('users').select().eq('user_id', userId).maybeSingle();
+      if (response == null) {
+        _userSubject.add(MyUser.empty);
+        return;
+      }
+
+      final mappedUser = await _mapDocumentToUser(response);
+      log('[SupabaseUsersRepo] Loaded user: ${mappedUser.name}, profileUrl: ${mappedUser.profileImageUrl}');
+      _userSubject.add(mappedUser);
+    } catch (e) {
+      log('[SupabaseUsersRepo] Error fetching user profile: $e');
+      _userSubject.add(MyUser.empty);
+    }
+  }
   
-  // Sign in with email and password
   @override
   Future<void> signIn(String email, String password) async {
     try{
       await _supabase.auth.signInWithPassword(email: email, password: password);
     } catch (e) {
-      log(e.toString());
+      log('[SupabaseUsersRepo] SignIn error: $e');
       rethrow;
     }
   }
@@ -24,7 +62,7 @@ class SupabaseUsersRepo implements UserRepository{
     try {
       await _supabase.auth.resetPasswordForEmail(email);
     } catch (e) {
-      log('Reset password error: $e');
+      log('[SupabaseUsersRepo] Reset password error: $e');
       rethrow;
     }
   }
@@ -35,37 +73,75 @@ class SupabaseUsersRepo implements UserRepository{
     try {
       await _supabase.auth.updateUser(UserAttributes(password: newPassword));
     } catch (e) {
-      log('Update password error: $e');
+      log('[SupabaseUsersRepo] Update password error: $e');
       rethrow;
     }
   }
 
 
-  // Log out
   @override
   Future<void> logOut() async {
     await _supabase.auth.signOut();
-    log('[SupabaseUsersRepo] Signed out. Waiting for authStateChange...');
   }
   
   
+  String? _extractStoragePath(String? urlOrPath) {
+    if (urlOrPath == null) return null;
+    if (!urlOrPath.startsWith('http')) {
+      return urlOrPath; // Already a relative path
+    }
+
+    // Parse the relative path from the signed or public URL
+    // e.g. https://.../profile-picture/userId/profile_userId.jpg?token=...
+    const bucketMarker = '/profile-picture/';
+    final markerIndex = urlOrPath.indexOf(bucketMarker);
+    if (markerIndex == -1) {
+      return urlOrPath; // Default fallback (e.g. gravatar or external avatar)
+    }
+
+    var path = urlOrPath.substring(markerIndex + bucketMarker.length);
+    final questionMarkIndex = path.indexOf('?');
+    if (questionMarkIndex != -1) {
+      path = path.substring(0, questionMarkIndex);
+    }
+    return path;
+  }
+
   @override
   Future<void> setUserData(MyUser user) async {
     try {
+      final storagePath = _extractStoragePath(user.profileImageUrl);
+      log('[SupabaseUsersRepo] Attempting to upsert user data: ${user.userId}, profileImageUrl path: $storagePath');
+      
       await _supabase.from('users').upsert(
         {
           'user_id': user.userId,
           'email': user.email,
           'name': user.name,
+          'profile_image_url': storagePath,
+          'phone_number': user.phone,
+          'date_of_birth': user.dateOfBirth,
+          'clinic_location': user.clinicLocation,
         }
       );
+      log('[SupabaseUsersRepo] Successfully upserted user data');
+
+      final updatedUser = await _mapDocumentToUser({
+        'user_id': user.userId,
+        'email': user.email,
+        'name': user.name,
+        'profile_image_url': storagePath,
+        'phone_number': user.phone,
+        'date_of_birth': user.dateOfBirth,
+        'clinic_location': user.clinicLocation,
+      });
+      _userSubject.add(updatedUser);
     } catch (e) {
-      log('Set user data error: $e');
+      log('[SupabaseUsersRepo] Set user data error: $e');
       rethrow;
     }
   }
   
-  // Sign Up
   @override
   Future<MyUser> signUp(MyUser myUser, String password) async{
     try{
@@ -83,12 +159,10 @@ class SupabaseUsersRepo implements UserRepository{
       }
 
       myUser.userId = userId;
-
-      // Insert into users table
       await setUserData(myUser); 
       return myUser;
     } catch (e) {
-      log('SignUp error: $e');
+      log('[SupabaseUsersRepo] SignUp error: $e');
       rethrow;
     }
   } 
@@ -101,27 +175,44 @@ class SupabaseUsersRepo implements UserRepository{
   }
 
   @override
-  Stream<MyUser?> get user {
-    return _supabase.auth.onAuthStateChange.asyncMap((event) async {
-      final session = event.session;
-      if (session == null) return MyUser.empty;
+  Stream<MyUser?> get user => _userSubject.stream;
 
-      final userId = session.user.id;
-      log('[SupabaseUsersRepo] Auth session active. User ID: $userId');
-
-      // Retry up to 3 times with small delay
-      for (int i = 0; i < 3; i++) {
-        final response = await _supabase.from('users').select().eq('user_id', userId).maybeSingle();
-        if (response != null) {
-          log('[SupabaseUsersRepo] User data fetched: $response');
-          return MyUser.fromEntity(MyUserEntity.fromDocument(response));
-        }
-        await Future.delayed(const Duration(milliseconds: 500));
-      }
-
-      log('[SupabaseUsersRepo] User not yet created → returning MyUser.empty');
-      return MyUser.empty;
-    });
+  Future<MyUser> _mapDocumentToUser(Map<String, dynamic> doc) async {
+    final entity = MyUserEntity.fromDocument(doc);
+    
+    if (entity.profileImageUrl != null && !entity.profileImageUrl!.startsWith('http')) {
+       try {
+         final signedUrl = await _supabase.storage
+             .from('profile-picture')
+             .createSignedUrl(entity.profileImageUrl!, 60 * 60 * 24 * 7);
+         entity.profileImageUrl = signedUrl;
+       } catch (e) {
+         log('[SupabaseUsersRepo] Error signing profile URL: $e');
+       }
+    }
+    
+    return MyUser.fromEntity(entity);
   }
 
+  @override
+  Future<String> uploadProfilePhoto(File file, String userId) async {
+    try {
+      final fileExtension = file.path.split('.').last;
+      final fileName = 'profile_$userId.$fileExtension';
+      final path = '$userId/$fileName';
+
+      log('[SupabaseUsersRepo] Uploading photo to profile-picture/$path');
+      await _supabase.storage.from('profile-picture').upload(
+            path,
+            file,
+            fileOptions: const FileOptions(upsert: true),
+          );
+      log('[SupabaseUsersRepo] Photo uploaded successfully');
+
+      return path;
+    } catch (e) {
+      log('[SupabaseUsersRepo] Upload profile photo error: $e');
+      rethrow;
+    }
+  }
 }

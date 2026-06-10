@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'models/models.dart';
 
 abstract class UserRepository {
@@ -16,4 +17,6 @@ abstract class UserRepository {
   Future<void> updatePassword(String newPassword);
 
   Future<void> logOut();
+
+  Future<String> uploadProfilePhoto(File file, String userId);
 }
