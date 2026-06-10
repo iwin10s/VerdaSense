@@ -1,0 +1,16 @@
+name: appointment_repository
+description: A repository that handles appointment related data.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  equatable: ^2.0.5
+  supabase_flutter: ^2.5.4
+  uuid: ^4.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
