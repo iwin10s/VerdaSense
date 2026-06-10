@@ -1,0 +1,127 @@
+import 'dart:async';
+
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:wound_repository/wound_repository.dart';
+
+part 'dashboard_event.dart';
+part 'dashboard_state.dart';
+
+class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
+  final WoundRepository _woundRepository;
+  StreamSubscription<List<WoundImageModel>>? _woundSubscription;
+
+  DashboardBloc({required WoundRepository woundRepository})
+      : _woundRepository = woundRepository,
+        super(const DashboardState()) {
+    on<DashboardStarted>(_onStarted);
+    on<DashboardRefreshRequested>(_onRefresh);
+    on<DashboardWoundTypeSelected>(_onWoundTypeSelected);
+    on<_DashboardWoundsUpdated>(_onWoundsUpdated);
+  }
+
+  Future<void> _onStarted(
+    DashboardStarted event,
+    Emitter<DashboardState> emit,
+  ) async {
+    emit(const DashboardState(status: DashboardStatus.loading));
+
+    try {
+      await _woundSubscription?.cancel();
+      _woundSubscription = _woundRepository.getWounds().listen(
+        (wounds) => add(_DashboardWoundsUpdated(wounds)),
+        onError: (Object e) => emit(DashboardState(
+          status: DashboardStatus.failure,
+          errorMessage: e.toString(),
+        )),
+      );
+    } catch (e) {
+      emit(DashboardState(
+        status: DashboardStatus.failure,
+        errorMessage: e.toString(),
+      ));
+    }
+  }
+
+  Future<void> _onRefresh(
+    DashboardRefreshRequested event,
+    Emitter<DashboardState> emit,
+  ) async {
+    add(const DashboardStarted());
+  }
+
+  void _onWoundTypeSelected(
+    DashboardWoundTypeSelected event,
+    Emitter<DashboardState> emit,
+  ) {
+    emit(DashboardState(
+      status: state.status,
+      allWounds: state.allWounds,
+      woundTypes: state.woundTypes,
+      selectedWoundType: event.woundType,
+      filteredWounds: _filterAndSort(state.allWounds, event.woundType),
+    ));
+  }
+
+  void _onWoundsUpdated(
+    _DashboardWoundsUpdated event,
+    Emitter<DashboardState> emit,
+  ) {
+    final wounds = event.wounds;
+
+    final woundTypesSet = <String>{};
+    for (final w in wounds) {
+      woundTypesSet.add(w.woundType ?? 'Default Wound');
+    }
+    final woundTypes = woundTypesSet.toList()..sort();
+
+    String? selectedType = state.selectedWoundType;
+    if (selectedType != null && !woundTypes.contains(selectedType)) {
+      selectedType = woundTypes.isNotEmpty ? woundTypes.first : null;
+    }
+    if (selectedType == null && woundTypes.isNotEmpty) {
+      selectedType = woundTypes.first;
+    }
+
+    emit(DashboardState(
+      status: DashboardStatus.success,
+      allWounds: wounds,
+      filteredWounds: _filterAndSort(wounds, selectedType),
+      woundTypes: woundTypes,
+      selectedWoundType: selectedType,
+    ));
+  }
+
+  List<WoundImageModel> _filterAndSort(
+    List<WoundImageModel> wounds,
+    String? woundType,
+  ) {
+    final filtered = woundType == null
+        ? List<WoundImageModel>.from(wounds)
+        : wounds
+            .where((w) => (w.woundType ?? 'Default Wound') == woundType)
+            .toList();
+
+    filtered.sort((a, b) {
+      if (a.createdAt == null) return -1;
+      if (b.createdAt == null) return 1;
+      return a.createdAt!.compareTo(b.createdAt!);
+    });
+
+    return filtered;
+  }
+
+  @override
+  Future<void> close() {
+    _woundSubscription?.cancel();
+    return super.close();
+  }
+}
+
+class _DashboardWoundsUpdated extends DashboardEvent {
+  final List<WoundImageModel> wounds;
+  const _DashboardWoundsUpdated(this.wounds);
+
+  @override
+  List<Object?> get props => [wounds];
+}
