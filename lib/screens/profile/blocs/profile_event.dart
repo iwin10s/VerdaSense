@@ -21,16 +21,29 @@ class ProfileUpdated extends ProfileEvent {
   final String? email;
   final String? phone;
   final String? dateOfBirth;
-  final String? primaryFacility;
+  final String? clinicLocation;
+  final String? clinicName;
+  final String? clinicPhone;
 
   const ProfileUpdated({
     this.name,
     this.email,
     this.phone,
     this.dateOfBirth,
-    this.primaryFacility,
+    this.clinicLocation,
+    this.clinicName,
+    this.clinicPhone,
   });
 
   @override
-  List<Object?> get props => [name, email, phone, dateOfBirth, primaryFacility];
+  List<Object?> get props => [name, email, phone, dateOfBirth, clinicLocation, clinicName, clinicPhone];
+}
+
+class ProfilePhotoUpdated extends ProfileEvent {
+  final String path;
+
+  const ProfilePhotoUpdated(this.path);
+
+  @override
+  List<Object?> get props => [path];
 }

@@ -1,8 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
-
+import 'package:verdasense/screens/profile/widgets/clinic_autocomplete_text_field.dart';
+import 'package:intl/intl.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -18,24 +22,53 @@ class ProfileScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // Profile Avatar
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: Colors.white,
-                      child: const Icon(Icons.person, size: 50, color: Colors.grey),
-                    ),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
+                GestureDetector(
+                  onTap: () async {
+                    final ImagePicker picker = ImagePicker();
+                    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+                    if (image != null && context.mounted) {
+                      context.read<ProfileBloc>().add(ProfilePhotoUpdated(image.path));
+                    }
+                  },
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: CircleAvatar(
+                          radius: 50,
+                          backgroundColor: Colors.grey.shade200,
+                          backgroundImage: state.localImagePath != null
+                              ? FileImage(File(state.localImagePath!)) as ImageProvider
+                              : state.profileImageUrl != null
+                                  ? CachedNetworkImageProvider(state.profileImageUrl!) as ImageProvider
+                                  : null,
+                          child: (state.localImagePath == null && state.profileImageUrl == null)
+                              ? const Icon(Icons.person, size: 50, color: Colors.grey)
+                              : null,
+                        ),
                       ),
-                      padding: const EdgeInsets.all(6),
-                      child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
-                    ),
-                  ],
+                      Container(
+                        decoration: BoxDecoration(
+                          color: const Color.fromRGBO(165, 227, 255, 1),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        child: const Icon(Icons.camera_alt, size: 16, color: Colors.black87),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 
@@ -84,9 +117,10 @@ class ProfileScreen extends StatelessWidget {
                 _buildCard([
                   _buildListTile(
                     Icons.local_hospital_outlined,
-                    'Primary Facility',
-                    state.primaryFacility,
+                    'Clinic Location',
+                    state.clinicLocation.isNotEmpty ? state.clinicLocation : 'Tap to set location',
                     showArrow: true,
+                    onTap: () => _showClinicLocationDialog(context, state),
                   ),
                 ]),
                 const SizedBox(height: 24),
@@ -161,7 +195,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildListTile(IconData icon, String title, String? subtitle, {bool showArrow = false}) {
+  Widget _buildListTile(IconData icon, String title, String? subtitle, {bool showArrow = false, VoidCallback? onTap}) {
     return ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
@@ -178,6 +212,7 @@ class ProfileScreen extends StatelessWidget {
       subtitle: subtitle != null ? Text(subtitle, style: const TextStyle(color: Colors.black87, fontSize: 15)) : null,
       trailing: showArrow ? const Icon(Icons.chevron_right, color: Colors.grey) : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      onTap: onTap,
     );
   }
 
@@ -186,11 +221,8 @@ class ProfileScreen extends StatelessWidget {
   }
 
   void _showEditProfileDialog(BuildContext context, ProfileState state) {
-    final nameController = TextEditingController(text: state.name);
-    final emailController = TextEditingController(text: state.email);
     final phoneController = TextEditingController(text: state.phone);
     final dobController = TextEditingController(text: state.dateOfBirth);
-    final facilityController = TextEditingController(text: state.primaryFacility);
 
     final profileBloc = context.read<ProfileBloc>();
 
@@ -198,55 +230,205 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Edit Profile'),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Row(
+            children: [
+              Icon(Icons.edit_outlined, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 12),
+              const Text(
+                'Edit Profile',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+              ),
+            ],
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                ),
-                TextField(
-                  controller: emailController,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: phoneController,
-                  decoration: const InputDecoration(labelText: 'Phone'),
+                  decoration: _buildInputDecoration(context, 'Phone', Icons.phone_outlined),
+                  keyboardType: TextInputType.phone,
                 ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: dobController,
-                  decoration: const InputDecoration(labelText: 'Date of Birth'),
-                ),
-                TextField(
-                  controller: facilityController,
-                  decoration: const InputDecoration(labelText: 'Primary Facility'),
+                  readOnly: true,
+                  decoration: _buildInputDecoration(context, 'Date of Birth', Icons.calendar_today_outlined),
+                  onTap: () async {
+                    DateTime initialDate;
+                    try {
+                      initialDate = DateFormat('yyyy-MM-dd').parse(dobController.text);
+                    } catch (_) {
+                      try {
+                        initialDate = DateFormat('dd MMM yyyy').parse(dobController.text);
+                      } catch (_) {
+                        try {
+                          initialDate = DateFormat('MMM dd, yyyy').parse(dobController.text);
+                        } catch (_) {
+                          initialDate = DateTime(1990, 1, 1);
+                        }
+                      }
+                    }
+                    if (initialDate.isAfter(DateTime.now())) {
+                      initialDate = DateTime.now();
+                    }
+
+                    final DateTime? picked = await showDatePicker(
+                      context: context,
+                      initialDate: initialDate,
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      dobController.text = DateFormat('yyyy-MM-dd').format(picked);
+                    }
+                  },
                 ),
               ],
             ),
           ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.grey.shade600,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
             ElevatedButton(
               onPressed: () {
                 profileBloc.add(ProfileUpdated(
-                  name: nameController.text,
-                  email: emailController.text,
+                  name: state.name,
+                  email: state.email,
                   phone: phoneController.text,
                   dateOfBirth: dobController.text,
-                  primaryFacility: facilityController.text,
+                  clinicLocation: state.clinicLocation,
+                  clinicName: state.clinicName,
+                  clinicPhone: state.clinicPhone,
                 ));
                 Navigator.pop(context);
               },
-              child: const Text('Save'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         );
       },
+    );
+  }
+
+  void _showClinicLocationDialog(BuildContext context, ProfileState state) {
+    final facilityController = TextEditingController(text: state.clinicLocation);
+    String clinicName = state.clinicName;
+    String clinicPhone = state.clinicPhone;
+
+    final profileBloc = context.read<ProfileBloc>();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Row(
+            children: [
+               Icon(Icons.local_hospital_outlined, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 12),
+              const Text(
+                'Set Clinic',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                ClinicAutocompleteTextField(
+                  controller: facilityController,
+                  onClinicSelected: (name, address, phone) {
+                    clinicName = name;
+                    clinicPhone = phone;
+                  },
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Select a clinic to auto-fill the details and associate it with your appointments.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.grey.shade600,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                profileBloc.add(ProfileUpdated(
+                  name: state.name,
+                  email: state.email,
+                  phone: state.phone,
+                  dateOfBirth: state.dateOfBirth,
+                  clinicLocation: facilityController.text,
+                  clinicName: clinicName,
+                  clinicPhone: clinicPhone,
+                ));
+                Navigator.pop(context);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  InputDecoration _buildInputDecoration(BuildContext context, String labelText, IconData prefixIcon) {
+    return InputDecoration(
+      labelText: labelText,
+      prefixIcon: Icon(prefixIcon, color: Colors.blueGrey, size: 20),
+      labelStyle: const TextStyle(color: Colors.blueGrey, fontSize: 14),
+      floatingLabelStyle: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade200),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+      ),
     );
   }
 }
