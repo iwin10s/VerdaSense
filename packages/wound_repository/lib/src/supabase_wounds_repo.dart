@@ -368,7 +368,6 @@ class SupabaseWoundsRepo implements WoundRepository {
       final maskFileName = '${imageName}_mask.webp';
       final maskPath = '$userId/segmentation_mask/$maskFileName';
 
-      print('SupabaseWoundsRepo: Fetching mask from path: $maskPath');
 
       final signedUrl = await _supabase.storage
         .from(bucketName)

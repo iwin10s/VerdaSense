@@ -55,14 +55,11 @@ class _ComparisonResultsScreenState extends State<ComparisonResultsScreen> {
       throw Exception('One or both wounds are missing segmentation masks. Only wounds uploaded after the fix can be compared.');
     }
 
-    print('DEBUG: Starting mask downloads for comparison...');
     final responses = await Future.wait([
       http.get(Uri.parse(maskAUrl)),
       http.get(Uri.parse(maskBUrl)),
     ]);
 
-    print('DEBUG: Mask A status: ${responses[0].statusCode}, type: ${responses[0].headers['content-type']}');
-    print('DEBUG: Mask B status: ${responses[1].statusCode}, type: ${responses[1].headers['content-type']}');
 
     if (responses[0].statusCode != 200 || responses[1].statusCode != 200) {
       throw Exception('Failed to download mask images (A: ${responses[0].statusCode}, B: ${responses[1].statusCode}). Please ensure you are using wounds uploaded after the fix.');

@@ -195,7 +195,6 @@ class _ImageAnalysisSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    print('DEBUG: _ImageAnalysisSection overlayUrl: $overlayUrl');
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
