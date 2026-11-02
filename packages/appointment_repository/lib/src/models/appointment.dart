@@ -8,6 +8,7 @@ class Appointment extends Equatable {
   final String patientName;
   final String phone;
   final String? googleEventId;
+  final String? meetLink;
   final String status;
   final DateTime? createdAt;
 
@@ -19,6 +20,7 @@ class Appointment extends Equatable {
     required this.patientName,
     required this.phone,
     this.googleEventId,
+    this.meetLink,
     required this.status,
     this.createdAt,
   });
@@ -31,6 +33,7 @@ class Appointment extends Equatable {
     String? patientName,
     String? phone,
     String? googleEventId,
+    String? meetLink,
     String? status,
     DateTime? createdAt,
   }) {
@@ -42,6 +45,7 @@ class Appointment extends Equatable {
       patientName: patientName ?? this.patientName,
       phone: phone ?? this.phone,
       googleEventId: googleEventId ?? this.googleEventId,
+      meetLink: meetLink ?? this.meetLink,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -56,6 +60,7 @@ class Appointment extends Equatable {
       patientName: doc['patient_name'] as String,
       phone: doc['phone'] as String,
       googleEventId: doc['google_event_id'] as String?,
+      meetLink: doc['meet_link'] as String?,
       status: doc['status'] as String,
       createdAt: doc['created_at'] != null ? DateTime.parse(doc['created_at'] as String) : null,
     );
@@ -70,10 +75,11 @@ class Appointment extends Equatable {
       'patient_name': patientName,
       'phone': phone,
       'google_event_id': googleEventId,
+      'meet_link': meetLink,
       'status': status,
     };
   }
 
   @override
-  List<Object?> get props => [id, userId, date, time, patientName, phone, googleEventId, status, createdAt];
+  List<Object?> get props => [id, userId, date, time, patientName, phone, googleEventId, meetLink, status, createdAt];
 }

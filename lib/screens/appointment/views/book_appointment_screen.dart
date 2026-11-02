@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:add_2_calendar/add_2_calendar.dart';
 import '../blocs/appointment_bloc.dart';
 import '../blocs/appointment_event.dart';
 import '../blocs/appointment_state.dart';
@@ -153,6 +154,26 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                   const SnackBar(content: Text('Appointment booked successfully!')),
                 );
                 context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
+
+                if (selectedDate != null && selectedTime != null) {
+                  final timeParts = selectedTime!.split(':');
+                  final startDate = DateTime(
+                    selectedDate!.year,
+                    selectedDate!.month,
+                    selectedDate!.day,
+                    int.parse(timeParts[0]),
+                    int.parse(timeParts[1]),
+                  );
+                  Add2Calendar.addEvent2Cal(
+                    Event(
+                      title: 'Clinic Appointment',
+                      description: 'Wound care appointment booked via VerdaSense.',
+                      startDate: startDate,
+                      endDate: startDate.add(const Duration(hours: 1)),
+                    ),
+                  );
+                }
+
                 Navigator.pop(context);
               } else if (state.status == AppointmentStatus.error) {
                 ScaffoldMessenger.of(context).showSnackBar(

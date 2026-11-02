@@ -73,8 +73,8 @@ serve(async (req) => {
       throw new Error('Slot is no longer available')
     }
 
-    // 3. Create Google Calendar Event
-    const eventResponse = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events`, {
+    // 3. Create Google Calendar Event with Meet link
+    const eventResponse = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events?conferenceDataVersion=1`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${accessToken}`,
@@ -84,6 +84,9 @@ serve(async (req) => {
         summary: `Appointment - ${patientName}`,
         start: { dateTime: slotStart.toISOString(), timeZone: 'Asia/Kuala_Lumpur' },
         end: { dateTime: slotEnd.toISOString(), timeZone: 'Asia/Kuala_Lumpur' },
+        conferenceData: {
+          createRequest: { requestId: `${userId}-${date}-${time}` },
+        },
       }),
     })
 
@@ -91,6 +94,9 @@ serve(async (req) => {
     if (!eventData.id) {
       throw new Error('Failed to create calendar event')
     }
+
+    const meetLink = eventData.conferenceData?.entryPoints
+      ?.find((e: any) => e.entryPointType === 'video')?.uri ?? null
 
     // 4. Insert into Supabase appointments table
     const supabase = createClient(supabaseUrl, supabaseServiceRoleKey)
@@ -103,6 +109,7 @@ serve(async (req) => {
         patient_name: patientName,
         phone: phone,
         google_event_id: eventData.id,
+        meet_link: meetLink,
         status: 'confirmed'
       })
       .select()
