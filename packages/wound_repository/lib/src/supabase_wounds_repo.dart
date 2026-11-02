@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
@@ -212,6 +213,9 @@ class SupabaseWoundsRepo implements WoundRepository {
         Uri.parse(_segmentationApiUrl),
         headers: {'Content-Type': 'application/json'},
         body: payload,
+      ).timeout(
+        const Duration(minutes: 3),
+        onTimeout: () => throw TimeoutException('The analysis server did not respond. Please try again.'),
       );
 
       // Check the response before trying to decode it as JSON
@@ -243,7 +247,7 @@ class SupabaseWoundsRepo implements WoundRepository {
         final buffer = StringBuffer();
         List<dynamic>? result;
 
-        await for (final chunk in sseStreamed.stream.transform(utf8.decoder)) {
+        await for (final chunk in sseStreamed.stream.transform(utf8.decoder).timeout(const Duration(minutes: 3))) {
           buffer.write(chunk);
           final lines = buffer.toString().split('\n');
           for (int i = lines.length - 1; i >= 0; i--) {
@@ -679,7 +683,10 @@ class SupabaseWoundsRepo implements WoundRepository {
         file.path,
       ));
 
-      final response = await request.send();
+      final response = await request.send().timeout(
+        const Duration(minutes: 3),
+        onTimeout: () => throw TimeoutException('Image upload timed out. The server may be unavailable.'),
+      );
       final respBody = await response.stream.bytesToString();
 
       if (response.statusCode == 200) {
