@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
+import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
 class AnalysisResultsScreen extends StatefulWidget {
   const AnalysisResultsScreen({super.key});
@@ -89,6 +90,20 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
 
                 const SizedBox(height: 32),
 
+                // AI Dressing Recommendation Section
+                const _SectionTitle(title: 'AI Dressing Recommendation'),
+                const SizedBox(height: 12),
+                const _AIDressingRecommendationSection(),
+
+                const SizedBox(height: 32),
+
+                // Doctor's Note Section
+                const _SectionTitle(title: "Doctor's Note"),
+                const SizedBox(height: 12),
+                const _DoctorsNoteSection(),
+
+                const SizedBox(height: 32),
+
                 // Progress History Section
                 const _SectionTitle(title: 'Progress History'),
                 const SizedBox(height: 12),
@@ -136,12 +151,12 @@ class _AIDisclaimerBanner extends StatelessWidget {
                color: Theme.of(context).colorScheme.error, size: 24),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              'AI-generated analysis. Results are for monitoring assistance only and MUST be verified by a healthcare professional.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
+            child: HtmlWidget(
+              '<p><b>AI-Generated Analysis.</b></p><p>Results are for monitoring assistance only and <b>MUST</b> be verified by a healthcare professional.</p>',
+              textStyle: TextStyle(
+                color: Theme.of(context).colorScheme.onPrimary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -406,6 +421,86 @@ class _TissueLabel extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyMedium,
         ),
       ],
+    );
+  }
+}
+
+class _AIDressingRecommendationSection extends StatelessWidget {
+  const _AIDressingRecommendationSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.smart_toy_outlined, size: 20, color: Colors.grey.shade500),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'No recommendation available yet. This feature will be integrated soon.',
+              style: TextStyle(
+                color: Colors.grey.shade500,
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DoctorsNoteSection extends StatelessWidget {
+  const _DoctorsNoteSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.medical_information_outlined, size: 20, color: Colors.grey.shade500),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'No doctor\'s note added yet.',
+              style: TextStyle(
+                color: Colors.grey.shade500,
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
