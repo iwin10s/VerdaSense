@@ -11,12 +11,11 @@ class MainBottomNav extends StatelessWidget {
     const activeColor = Color.fromRGBO(165, 227, 255, 1);
 
     final items = <_NavItem>[
-      const _NavItem(icon: Icons.home, label: 'Home'),
-      const _NavItem(icon: Icons.calendar_today, label: 'Schedule'),
-      const _NavItem(icon: Icons.cloud_upload, label: 'Upload'),
-      const _NavItem(icon: Icons.insights, label: 'Analysis'),
-      const _NavItem(icon: Icons.dashboard_outlined, label: 'Dashboard'),
-      const _NavItem(icon: Icons.person_outline, label: 'Profile'),
+      const _NavItem(icon: Icons.home, label: 'Home', tabIndex: 0),
+      const _NavItem(icon: Icons.calendar_today, label: 'Schedule', tabIndex: 1),
+      const _NavItem(icon: Icons.insights, label: 'Analysis', tabIndex: 3),
+      const _NavItem(icon: Icons.dashboard_outlined, label: 'Dashboard', tabIndex: 4),
+      const _NavItem(icon: Icons.person_outline, label: 'Profile', tabIndex: 5),
     ];
 
     return Padding(
@@ -33,50 +32,48 @@ class MainBottomNav extends StatelessWidget {
             ),
           ],
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: List.generate(items.length, (index) {
             final item = items[index];
-            final isActive = index == currentIndex;
+            final isActive = item.tabIndex == currentIndex;
 
-            return Expanded(
-              flex: isActive ? 3 : 1,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTap(index),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeInOut,
-                  height: 44,
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: isActive ? activeColor : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Center(
-                    child: isActive
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(item.icon, color: Colors.black, size: 18),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  item.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.black,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Icon(item.icon, color: Colors.black54, size: 20),
-                  ),
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTap(item.tabIndex),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeInOut,
+                height: 36,
+                padding: isActive
+                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                    : const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isActive ? activeColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      item.icon,
+                      color: isActive ? Colors.black : Colors.grey.shade700,
+                      size: 18,
+                    ),
+                    if (isActive) ...[
+                      const SizedBox(width: 5),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             );
@@ -88,10 +85,13 @@ class MainBottomNav extends StatelessWidget {
 }
 
 class _NavItem {
-  const _NavItem({required this.icon, required this.label});
+  const _NavItem({required this.icon, required this.label, required this.tabIndex});
 
   final IconData icon;
   final String label;
+  final int tabIndex;
 }
 
 
+
+// number of dressing per day ( aka daily routine aka progress )
