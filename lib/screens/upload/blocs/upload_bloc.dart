@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
 import 'dart:typed_data';
@@ -186,8 +187,34 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
     } catch (e, st) {
       log('UploadBloc Error: $e\n$st');
-      emit(state.copyWith(status: UploadStatus.error, errorMessage: e.toString()));
+      emit(state.copyWith(status: UploadStatus.error, errorMessage: _humanizeError(e)));
     }
+  }
+
+  static String _humanizeError(Object e) {
+    if (e is SocketException || e is HttpException) {
+      return 'Could not reach the analysis server. Check your internet connection and try again.';
+    }
+    if (e is TimeoutException) {
+      return 'The analysis server is taking too long to respond. Please try again in a moment.';
+    }
+    final msg = e.toString();
+    if (msg.contains('Confidence too low')) {
+      return 'No wound detected. Try drawing the bounding box more tightly around the wound.';
+    }
+    if (msg.contains('upload timed out') || msg.contains('did not respond')) {
+      return 'The analysis server is unavailable. Please try again later.';
+    }
+    if (msg.contains('Gradio upload failed') || msg.contains('Segmentation API rejected')) {
+      return 'The analysis server rejected the request. Please try again.';
+    }
+    if (msg.contains('No complete result found')) {
+      return 'Analysis completed without a result. Please try again.';
+    }
+    if (msg.contains('Missing image paths') || msg.contains('Failed to fetch')) {
+      return 'Failed to retrieve analysis results. Please try again.';
+    }
+    return 'Something went wrong during analysis. Please try again.';
   }
 
   // Clears everything

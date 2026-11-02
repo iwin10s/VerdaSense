@@ -16,12 +16,15 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
         super(const AnalysisState()) {
     on<AnalysisStarted>(_onStarted);
     on<AnalysisRefreshRequested>(_onRefresh);
+    on<AnalysisCleared>(_onCleared);
     on<_AnalysisWoundsUpdated>(_onWoundsUpdated);
     on<_AnalysisErrorOccurred>(_onErrorOccurred);
   }
 
   Future<void> _onStarted(AnalysisStarted event, Emitter<AnalysisState> emit) async {
-    emit(state.copyWith(status: AnalysisStatus.loading));
+    // Emit a completely fresh state so no previous user's data leaks through
+    // while the new subscription loads.
+    emit(const AnalysisState(status: AnalysisStatus.loading));
 
     try {
       // Cancel old subscription if any
@@ -33,19 +36,25 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
           add(_AnalysisWoundsUpdated(wounds));
         },
         onError: (error) {
-          add(_AnalysisErrorOccurred(error.toString()));
+          add(_AnalysisErrorOccurred(_humanizeError(error)));
         },
       );
     } catch (e) {
       emit(state.copyWith(
         status: AnalysisStatus.failure,
-        errorMessage: e.toString(),
+        errorMessage: _humanizeError(e),
       ));
     }
   }
 
   Future<void> _onRefresh(AnalysisRefreshRequested event, Emitter<AnalysisState> emit) async {
     add(const AnalysisStarted());
+  }
+
+  Future<void> _onCleared(AnalysisCleared event, Emitter<AnalysisState> emit) async {
+    await _woundSubscription?.cancel();
+    _woundSubscription = null;
+    emit(const AnalysisState());
   }
 
   Future<void> _onWoundsUpdated(
@@ -100,6 +109,19 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
       status: AnalysisStatus.failure,
       errorMessage: event.error,
     ));
+  }
+
+  static String _humanizeError(Object e) {
+    final msg = e.toString();
+    if (msg.contains('RealtimeSubscribeException') ||
+        msg.contains('channelError') ||
+        msg.contains('RealtimeCloseEvent')) {
+      return 'Lost connection to the server. Please check your internet and tap Try Again.';
+    }
+    if (msg.contains('SocketException') || msg.contains('NetworkException')) {
+      return 'No internet connection. Please check your network and tap Try Again.';
+    }
+    return 'Could not load wound data. Please tap Try Again.';
   }
 
   @override

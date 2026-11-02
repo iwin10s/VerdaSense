@@ -21,6 +21,7 @@ import 'package:verdasense/screens/comparison/views/compare_progress_screen.dart
 import 'package:verdasense/theme/app_gradients.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/widgets/gradient_circle.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/dashboard/views/dashboard_screen.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
@@ -50,10 +51,13 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
 
-    // Kick off AnalysisBloc data fetch on shell mount (user is authenticated at this point)
+    // Both blocs use a two-trigger pattern: app_view.dart listener fires first,
+    // then this postFrameCallback fires as the guaranteed fallback once the
+    // shell is mounted with the confirmed authenticated user.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<AnalysisBloc>().add(const AnalysisStarted());
+        context.read<DashboardBloc>().add(const DashboardStarted());
       }
     });
 
@@ -136,10 +140,16 @@ class _AppShellState extends State<AppShell> {
                                 padding: const EdgeInsets.only(left: 16.0),
                                 child: Row(
                                   children: [
-                                    Image.asset(
-                                      'assets/icon/icon.png',
-                                      height: 32,
-                                      width: 32,
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.black, width: 2),
+                                      ),
+                                      child: CircleAvatar(
+                                        radius: 18,
+                                        backgroundColor: Colors.white,
+                                        backgroundImage: const AssetImage('assets/icon/healingVision_icon.png'),
+                                      ),
                                     ),
                                     const SizedBox(width: 10),
                                     const Text(

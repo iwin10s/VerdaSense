@@ -54,7 +54,7 @@ class MyApp extends StatelessWidget {
           BlocProvider<DashboardBloc>(
             create: (context) => DashboardBloc(
               woundRepository: context.read<WoundRepository>(),
-            )..add(const DashboardStarted()),
+            ),
           ),
         ],
         child: const MyAppView(),

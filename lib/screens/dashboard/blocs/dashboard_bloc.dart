@@ -16,6 +16,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         super(const DashboardState()) {
     on<DashboardStarted>(_onStarted);
     on<DashboardRefreshRequested>(_onRefresh);
+    on<DashboardCleared>(_onCleared);
     on<DashboardWoundTypeSelected>(_onWoundTypeSelected);
     on<_DashboardWoundsUpdated>(_onWoundsUpdated);
   }
@@ -32,13 +33,13 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         (wounds) => add(_DashboardWoundsUpdated(wounds)),
         onError: (Object e) => emit(DashboardState(
           status: DashboardStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: _humanizeError(e),
         )),
       );
     } catch (e) {
       emit(DashboardState(
         status: DashboardStatus.failure,
-        errorMessage: e.toString(),
+        errorMessage: _humanizeError(e),
       ));
     }
   }
@@ -48,6 +49,15 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     Emitter<DashboardState> emit,
   ) async {
     add(const DashboardStarted());
+  }
+
+  Future<void> _onCleared(
+    DashboardCleared event,
+    Emitter<DashboardState> emit,
+  ) async {
+    await _woundSubscription?.cancel();
+    _woundSubscription = null;
+    emit(const DashboardState());
   }
 
   void _onWoundTypeSelected(
@@ -109,6 +119,19 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     });
 
     return filtered;
+  }
+
+  static String _humanizeError(Object e) {
+    final msg = e.toString();
+    if (msg.contains('RealtimeSubscribeException') ||
+        msg.contains('channelError') ||
+        msg.contains('RealtimeCloseEvent')) {
+      return 'Lost connection to the server. Please check your internet and try again.';
+    }
+    if (msg.contains('SocketException') || msg.contains('NetworkException')) {
+      return 'No internet connection. Please check your network and try again.';
+    }
+    return 'Could not load dashboard data. Please try again.';
   }
 
   @override

@@ -22,3 +22,7 @@ class DashboardWoundTypeSelected extends DashboardEvent {
   @override
   List<Object?> get props => [woundType];
 }
+
+class DashboardCleared extends DashboardEvent {
+  const DashboardCleared();
+}

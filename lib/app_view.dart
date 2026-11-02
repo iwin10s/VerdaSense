@@ -9,6 +9,7 @@ import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
 import 'package:verdasense/screens/auth/blocs/reset_password_bloc.dart';
 import 'package:verdasense/screens/auth/views/reset_password_screen.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 
 class MyAppView extends StatelessWidget {
   const MyAppView({super.key});
@@ -43,6 +44,7 @@ class MyAppView extends StatelessWidget {
         listener: (context, state) {
           if (state.status == AuthenticationStatus.authenticated) {
             context.read<AnalysisBloc>().add(const AnalysisStarted());
+            context.read<DashboardBloc>().add(const DashboardStarted());
           }
         },
         child: BlocBuilder<AuthenticationBloc, AuthenticationState>(

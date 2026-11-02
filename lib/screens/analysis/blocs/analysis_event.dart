@@ -15,3 +15,7 @@ class AnalysisRefreshRequested extends AnalysisEvent {
   const AnalysisRefreshRequested();
 }
 
+class AnalysisCleared extends AnalysisEvent {
+  const AnalysisCleared();
+}
+
