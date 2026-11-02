@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
+import 'package:verdasense/screens/auth/blocs/reset_password_bloc.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/profile/widgets/clinic_autocomplete_text_field.dart';
 import 'package:intl/intl.dart';
@@ -128,7 +129,7 @@ class ProfileScreen extends StatelessWidget {
                 // App Settings Section
                 _buildSectionTitle('APP SETTINGS'),
                 _buildCard([
-                  _buildListTile(Icons.lock_outline, 'Security & Privacy', null, showArrow: true),
+                  _buildListTile(Icons.lock_outline, 'Security & Privacy', null, showArrow: true, onTap: () => _showChangePasswordDialog(context)),
                   _buildDivider(),
                   _buildListTile(Icons.settings_outlined, 'Preferences', null, showArrow: true),
                   _buildDivider(),
@@ -218,6 +219,19 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildDivider() {
     return Divider(height: 1, indent: 64, color: Colors.grey.shade200);
+  }
+
+  void _showChangePasswordDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider(
+        create: (_) => ResetPasswordBloc(
+          context.read<AuthenticationBloc>().userRepository,
+        ),
+        child: const _ChangePasswordDialog(),
+      ),
+    );
   }
 
   void _showEditProfileDialog(BuildContext context, ProfileState state) {
@@ -429,6 +443,183 @@ class ProfileScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
       ),
+    );
+  }
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  void _submit(BuildContext context) {
+    final newPw = _newPasswordController.text.trim();
+    final confirmPw = _confirmPasswordController.text.trim();
+
+    if (newPw.isEmpty || confirmPw.isEmpty) {
+      setState(() => _errorText = 'Please fill in all fields.');
+      return;
+    }
+    if (newPw.length < 8) {
+      setState(() => _errorText = 'Password must be at least 8 characters.');
+      return;
+    }
+    if (newPw != confirmPw) {
+      setState(() => _errorText = 'Passwords do not match.');
+      return;
+    }
+
+    setState(() => _errorText = null);
+    context.read<ResetPasswordBloc>().add(ResetPasswordRequired(newPw));
+  }
+
+  InputDecoration _fieldDecoration(BuildContext context, String label, bool obscure, VoidCallback onToggle) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: const Icon(Icons.lock_outline, color: Colors.blueGrey, size: 20),
+      suffixIcon: IconButton(
+        icon: Icon(
+          obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          color: Colors.blueGrey,
+          size: 20,
+        ),
+        onPressed: onToggle,
+      ),
+      labelStyle: const TextStyle(color: Colors.blueGrey, fontSize: 14),
+      floatingLabelStyle: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade200),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<ResetPasswordBloc, ResetPasswordState>(
+      listener: (context, state) {
+        if (state is ResetPasswordSuccess) {
+          Navigator.pop(context);
+        }
+      },
+      builder: (context, state) {
+        final isLoading = state is ResetPasswordProcess;
+
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Row(
+            children: [
+              Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 12),
+              const Text(
+                'Change Password',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _newPasswordController,
+                  obscureText: _obscureNew,
+                  enabled: !isLoading,
+                  decoration: _fieldDecoration(
+                    context,
+                    'New Password',
+                    _obscureNew,
+                    () => setState(() => _obscureNew = !_obscureNew),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _confirmPasswordController,
+                  obscureText: _obscureConfirm,
+                  enabled: !isLoading,
+                  decoration: _fieldDecoration(
+                    context,
+                    'Confirm New Password',
+                    _obscureConfirm,
+                    () => setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _errorText!,
+                    style: TextStyle(color: Colors.red.shade600, fontSize: 13),
+                  ),
+                ],
+                if (state is ResetPasswordFailure) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    state.message,
+                    style: TextStyle(color: Colors.red.shade600, fontSize: 13),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Text(
+                  'You will be signed out after changing your password.',
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          actions: [
+            TextButton(
+              onPressed: isLoading ? null : () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.grey.shade600,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            ElevatedButton(
+              onPressed: isLoading ? null : () => _submit(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Update', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
     );
   }
 }
