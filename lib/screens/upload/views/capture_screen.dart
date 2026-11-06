@@ -3,10 +3,8 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:verdasense/components/main_bottom_nav.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
-import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
 
 /// Screen to capture a wound image using the in-app camera with a reference overlay.
@@ -83,9 +81,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
                     try {
                       final file = await _controller!.takePicture(); // returns an image file
                       final imageFile = File(file.path);
-                      if (!mounted) return;
+                      if (!context.mounted) return;
                       context.read<UploadBloc>().add(UploadImageCaptured(imageFile));
-                      if (!mounted) return;
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => BlocProvider.value(
@@ -97,7 +94,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
                         ),
                       );
                     } catch (_) {
-                      if (!mounted) return;
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Failed to capture image')),
                       );

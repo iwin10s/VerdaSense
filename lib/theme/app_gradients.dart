@@ -45,19 +45,19 @@ class AppGradients {
   static const upload = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFB8F2E6), Color(0xFFB8F2E6CC), Color(0xFFB8F2E6B8)],
+    colors: [Color(0xFFB8F2E6), Color(0xCCB8F2E6), Color(0xB8B8F2E6)],
   );
 
   static const analysis = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFC3AED6), Color(0xFFC3AED6CC), Color(0xFFC3AED6B8)],
+    colors: [Color(0xFFC3AED6), Color(0xCCC3AED6), Color(0xB8C3AED6)],
   );
 
   static const comparison = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFFFD6A5), Color(0xFFFFD6A5CC), Color(0xFFFFD6A5B8)],
+    colors: [Color(0xFFFFD6A5), Color(0xCCFFD6A5), Color(0xB8FFD6A5)],
   );
 
   // Radial gradient for dual-corner glow

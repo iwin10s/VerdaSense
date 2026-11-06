@@ -1,12 +1,10 @@
 import 'dart:developer';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 import 'appointment_repo.dart';
 import 'models/appointment.dart';
 
 class SupabaseAppointmentRepo implements AppointmentRepository {
   final SupabaseClient _supabase;
-  final _uuid = const Uuid();
 
   SupabaseAppointmentRepo(this._supabase);
 

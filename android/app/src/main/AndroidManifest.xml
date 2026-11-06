@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Used to photograph wounds for healing analysis (camera plugin). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Camera is optional: users can still pick an existing photo from the gallery. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:label="verdasense"
         android:name="${applicationName}"

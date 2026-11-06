@@ -11,7 +11,6 @@ import 'package:wound_repository/src/models/inference_results.dart';
 import 'package:wound_repository/src/models/wound.dart';
 import 'package:wound_repository/src/wound_repo.dart';
 import 'package:wound_repository/wound_repository.dart';
-import 'package:http_parser/http_parser.dart';
 
 class SupabaseWoundsRepo implements WoundRepository {
   final SupabaseClient _supabase;

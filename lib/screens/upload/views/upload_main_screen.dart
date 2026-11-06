@@ -9,7 +9,6 @@ import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
-import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -89,7 +88,7 @@ class _UploadMainView extends StatelessWidget {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: state.categories.contains(state.woundType) ? state.woundType : null,
+                      initialValue: state.categories.contains(state.woundType) ? state.woundType : null,
                       hint: const Text('Select category'),
                       decoration: InputDecoration(
                         border: OutlineInputBorder(
@@ -205,7 +204,7 @@ class _TipsCard extends StatelessWidget {
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2)),
         ],
       ),
       child: Column(

@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>VerdaSense uses your camera to photograph your wound so it can measure its size and tissue types and track how it is healing over time.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>VerdaSense needs access to your photos so you can choose an existing wound photo for healing analysis, or pick a profile picture.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

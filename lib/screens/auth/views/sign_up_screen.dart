@@ -202,6 +202,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   RegExp(r'(?=.*[0-9])').hasMatch(val!) &&
                                   RegExp(r'(?=.*[!@#$&*~`)\%\-(_+=;:,.<>/?"[{\]}\|^])').hasMatch(val)
                                 );
+                                return null;
                               },
                               
                               suffixIcon: IconButton(

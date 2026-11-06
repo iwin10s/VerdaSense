@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
@@ -86,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                   borderRadius: BorderRadius.circular(25),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(0.05),
+                                      color: Colors.black.withValues(alpha: 0.05),
                                       blurRadius: 4,
                                       offset: const Offset(0, 2),
                                     ),
@@ -288,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.grey.withOpacity(0.3),
+                          color: Colors.grey.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -346,7 +345,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                     color: Theme.of(context)
                                         .colorScheme
                                         .outline
-                                        .withOpacity(0.2),
+                                        .withValues(alpha: 0.2),
                                   ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
@@ -360,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                         ),
                                         errorWidget: (context, url, error) => Icon(
                                           Icons.broken_image,
-                                          color: Theme.of(context).colorScheme.onSurface.withOpacity(0.4),
+                                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
                                         ),
                                       )
                                     : Icon(
@@ -368,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                         color: Theme.of(context)
                                             .colorScheme
                                             .onSurface
-                                            .withOpacity(0.4),
+                                            .withValues(alpha: 0.4),
                                       ),
                               ),
                               title: const Text('Captured at'),
@@ -546,7 +545,7 @@ class _PlaceholderPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -573,7 +572,7 @@ class _LoadingPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -649,7 +648,7 @@ class _RecordsPreview extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
+                            color: Colors.black.withValues(alpha: 0.05),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -682,10 +681,10 @@ class _RecordsPreview extends StatelessWidget {
                                   ),
                                   // Dark overlay for folder look
                                   Container(
-                                    color: Colors.black.withOpacity(0.2),
+                                    color: Colors.black.withValues(alpha: 0.2),
                                   ),
                                   Center(
-                                    child: Icon(Icons.folder, color: Colors.white.withOpacity(0.8), size: 48),
+                                    child: Icon(Icons.folder, color: Colors.white.withValues(alpha: 0.8), size: 48),
                                   )
                                 ],
                               ),
@@ -770,7 +769,7 @@ class _ComparisonsPreview extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -835,7 +834,7 @@ class _WoundSelectionCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: Theme.of(context).colorScheme.outline.withOpacity(0.2),
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
           ),
         ),
         child: InkWell(
@@ -888,7 +887,7 @@ class _WoundSelectionCard extends StatelessWidget {
             width: double.infinity,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Theme.of(context).colorScheme.outline.withOpacity(0.2)),
+              border: Border.all(color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2)),
             ),
             clipBehavior: Clip.antiAlias,
             child: CachedNetworkImage(
