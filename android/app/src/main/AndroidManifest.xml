@@ -1,11 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Used to photograph wounds for healing analysis (camera plugin). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Camera is optional: users can still pick an existing photo from the gallery. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Camera is created with enableAudio: false, so drop the mic permission the camera plugin declares. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <application
-        android:label="verdasense"
+        android:label="VerdaSense"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

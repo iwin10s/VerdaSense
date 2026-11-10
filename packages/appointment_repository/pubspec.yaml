@@ -9,7 +9,6 @@ environment:
 dependencies:
   equatable: ^2.0.5
   supabase_flutter: ^2.5.4
-  uuid: ^4.3.3
 
 dev_dependencies:
   flutter_test:
