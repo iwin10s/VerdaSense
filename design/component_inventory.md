@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 6: reviews 1–5 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 7: reviews 1–6 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -903,7 +903,7 @@ The backend receives boxes already in original-image pixels, converted to Pascal
    - Flutter's decoder applies EXIF orientation, so the on-screen image and `decodeImageFromList` agree, and portrait camera photos come out with width and height swapped.
    - The **original file** is uploaded to Gradio. If the Space opens it without `ImageOps.exif_transpose`, its pixel grid is rotated relative to the boxes.
    - **Decided: EXIF check in Batch T.** One test uses a fixture JPEG with EXIF orientation 6 (rotated 90°) and asserts the conversion uses the oriented width and height. For the Space side, see risk 2b below.
-   - **2b.** Space source read (§7c): the Space code does no EXIF handling and relies on Gradio's `gr.Image(type="pil")` preprocessing. Gradio is believed to apply `exif_transpose`, but I couldn't verify it locally. The one-off end-to-end check in §7c settles it.
+   - **2b.** Space source read (§7c): the Space code does no EXIF handling and relies on Gradio's `gr.Image(type="pil")` preprocessing. Gradio is believed to apply `exif_transpose`, but I couldn't verify it locally. The end-to-end portrait-photo test settles it (§7c; tracked in `design/backlog.md`).
 3. **Stale UI size.**
    - `UploadUiImageSizeUpdated` is dispatched from a post-frame callback on every build.
    - If the body size changes after the last box is drawn (keyboard, rotation, a new app-bar subtitle line), the stored size would be wrong.
@@ -981,14 +981,10 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
 - Deltas and `HealingTrend` compare checks **by the same method**. Within one wound, if any compared check lacks `tissue_stats`, use box area for that comparison. Mixing methods would show false shrinkage, because mask area is always smaller than box area.
 - Computed in `lib/measurement/`, covered by Batch T test 5.
 
-**EXIF check (end-to-end, one-off):**
-- Upload one portrait phone photo (EXIF orientation 6) with a box over an off-centre wound.
-- If the returned overlay lines up with the wound, Gradio transposes.
-- If it lines up with a rotated position, Gradio doesn't, and the app should upload an oriented re-encode. That would change the upload flow, so ask first.
-
-This doesn't block Batch 0.
-
-**Rotation check result:** _pending; you are running the portrait-photo test now. This line will be replaced with the result._
+**EXIF check (end-to-end, one-off):** not run yet. It is tracked in `design/backlog.md` ("Portrait photo rotation (EXIF) test") and in `design/release-checklist.md`. It must be done **before the upload-flow restyle or at the first real-device test, whichever comes first**.
+- If the returned overlay lines up with the drawn box, Gradio transposes and nothing changes.
+- If it doesn't, the app should upload an oriented re-encode. That changes the upload flow, so ask first.
+- Its result is recorded here and in the backlog entry. It doesn't block Batch 0.
 
 ## 8. Build order
 
@@ -1123,7 +1119,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | E | Healing rules | `lib/measurement/healing_status_rules.dart`, pure Dart. Returns `HealingTrend { improving, stalled, gettingWorse, notEnoughData }`. `DashboardBloc` maps it to `HealingStatus`. Components never import `lib/measurement/` (review 3) |
 | F | Recent checks | Progress shows the 5 most recent checks before "View all", matching the Tissue view's latest 5 + "Show all" (review 3) |
 | G | Box clamping | Clamp converted boxes to the image bounds in the `lib/measurement/` conversion; drop empty boxes; gesture maths untouched (review 3). If all boxes are dropped, stop the upload and show "Draw the box over the wound in the photo" (review 4) |
-| H | EXIF | Orientation test in Batch T (review 3). Space source read: the Space code does no EXIF handling and relies on Gradio. Confirmed by the one-off end-to-end check in §7c, which is open item 9b-2 (review 4) |
+| H | EXIF | Orientation test in Batch T (review 3). Space source read: the Space code does no EXIF handling and relies on Gradio. To be confirmed by the portrait-photo test, tracked in `design/backlog.md` and `design/release-checklist.md` (review 6) |
 | I | Online appointment | **Corrected (review 4):** every booking generates a Meet link (`book-slot` always requests one), so `meetLink` is not an online signal. No "Online" label and no Meet link in the Booked dialog or `AppointmentCard` until an appointment-type field exists (backlog) |
 | J | `intl` | Allowed in `lib/components/` (review 3) |
 | K | Area source | Space source read (review 4, §7c). `total_pixels` is the combined-mask pixel count at the input resolution, so mask area is valid. Adoption rule is in 9b |
@@ -1148,4 +1144,4 @@ None of these block Batch 0 (theme) or Batch T (measurement tests).
      - **Dry run first:** report the counts, mismatches and missing masks, and touch nothing.
      - It needs a DB column or JSON shape decision and touches the repository model, so the full plan comes to you for approval.
    - **If they aren't stored**, the per-wound "same method" rule stands: box area for any comparison that includes an old check.
-2. **Rotation (EXIF) check:** in progress (you're running the portrait-photo test). The result goes into §7c when you report it.
+2. **Rotation (EXIF) check:** moved to `design/backlog.md` ("Portrait photo rotation (EXIF) test") and `design/release-checklist.md`. Deadline: before the upload-flow restyle or at the first real-device test, whichever comes first. Not a blocker for Batch 0.

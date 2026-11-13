@@ -27,3 +27,16 @@
 - Older checks have no `tissue_stats`, so a wound's history can mix methods.
 - Before Batch 6: check (read-only) that masks exist in Supabase storage at `{userId}/segmentation_mask/{imageName}_mask.webp` and match the original image size.
 - If they do: one-time admin backfill (dry run first) that counts mask pixels for old checks and stores them (e.g. a `mask_pixels` column or `tissue_stats.total_pixels`). Needs a schema/model decision and approval.
+
+## Portrait photo rotation (EXIF) test
+- **Item:** run one portrait photo (EXIF orientation 6) through the real Space and check the returned mask overlay lines up with the drawn box. Put the wound or test object off-centre, so a rotation error is visible.
+- **How:**
+  - Simulator, gallery path: AirDrop a portrait photo from an iPhone to the Mac, drag it into the simulator, then pick it with "Choose from gallery".
+  - The camera path still needs a real device.
+- **Deadline:** before the upload-flow restyle AND at the first real-device test, whichever comes first. Also listed in `design/release-checklist.md`.
+- **Why it matters:**
+  - The app shows the photo upright (Flutter applies EXIF rotation) and converts boxes in that orientation, but uploads the original file.
+  - The Space code does no EXIF handling and relies on Gradio's `gr.Image` preprocessing, which is unverified.
+  - If Gradio doesn't rotate, boxes on portrait photos land in the wrong place today, which affects the mask, area and tissue results.
+- **If it fails:** upload an oriented re-encode from the app. That changes the upload flow, so it needs approval.
+- **Result:** _not run yet_ (record date, device/simulator, path, and outcome here and in component_inventory.md §7c).
