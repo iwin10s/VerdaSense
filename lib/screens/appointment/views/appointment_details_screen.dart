@@ -547,7 +547,8 @@ class AppointmentDetailsScreen extends StatelessWidget {
             children: [
               Icon(Icons.warning_amber_rounded, color: Colors.red.shade600, size: 28),
               const SizedBox(width: 10),
-              const Text('Cancel Appointment'),
+              // Flexible: wraps on 360-wide phones instead of overflowing (Inter).
+              const Flexible(child: Text('Cancel Appointment')),
             ],
           ),
           content: const Text(

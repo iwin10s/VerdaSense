@@ -1,0 +1,160 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/components/formatters.dart';
+
+void main() {
+  const minus = '−';
+
+  group('formatDate', () {
+    test('day month year, no leading zero', () {
+      expect(formatDate(DateTime(2026, 10, 14)), '14 Oct 2026');
+      expect(formatDate(DateTime(2026, 9, 7)), '7 Sep 2026');
+    });
+
+    test('across month and year boundaries', () {
+      expect(formatDate(DateTime(2026, 12, 31)), '31 Dec 2026');
+      expect(formatDate(DateTime(2027, 1, 1)), '1 Jan 2027');
+    });
+  });
+
+  group('formatTime', () {
+    test('12-hour clock with AM/PM', () {
+      expect(formatTime(DateTime(2026, 10, 14, 10, 30)), '10:30 AM');
+      expect(formatTime(DateTime(2026, 10, 14, 14, 5)), '2:05 PM');
+    });
+
+    test('midnight and noon', () {
+      expect(formatTime(DateTime(2026, 10, 14, 0, 0)), '12:00 AM');
+      expect(formatTime(DateTime(2026, 10, 14, 12, 0)), '12:00 PM');
+    });
+
+    test('single-digit hour has no leading zero', () {
+      expect(formatTime(DateTime(2026, 10, 14, 9, 0)), '9:00 AM');
+    });
+  });
+
+  test('formatDateTime joins date and time', () {
+    expect(formatDateTime(DateTime(2026, 10, 14, 10, 30)), '14 Oct 2026, 10:30 AM');
+  });
+
+  test('UTC input is shown in local time', () {
+    final utc = DateTime.utc(2026, 10, 14, 2, 30);
+    expect(formatDateTime(utc), formatDateTime(utc.toLocal()));
+  });
+
+  group('formatArea', () {
+    test('calibrated: one decimal, cm²', () {
+      expect(formatArea(18.4, calibrated: true), '18.4 cm²');
+      expect(formatArea(18.45, calibrated: true), '18.5 cm²');
+      expect(formatArea(3, calibrated: true), '3.0 cm²');
+      expect(formatArea(1234.5, calibrated: true), '1,234.5 cm²');
+    });
+
+    test('uncalibrated: whole pixels with thousands separator, px²', () {
+      expect(formatArea(1240, calibrated: false), '1,240 px²');
+      expect(formatArea(1239.6, calibrated: false), '1,240 px²');
+    });
+
+    test('missing number is an em dash', () {
+      expect(formatArea(null, calibrated: true), '—');
+      expect(formatArea(double.nan, calibrated: false), '—');
+    });
+  });
+
+  group('formatSignedArea', () {
+    test('negative uses U+2212, not a hyphen', () {
+      final text = formatSignedArea(-2.1, calibrated: true);
+      expect(text, '${minus}2.1 cm²');
+      expect(text.contains('-'), isFalse);
+      expect(text.codeUnitAt(0), 0x2212);
+    });
+
+    test('positive has a plus sign', () {
+      expect(formatSignedArea(1.3, calibrated: true), '+1.3 cm²');
+    });
+
+    test('zero, or rounding to zero, is unsigned', () {
+      expect(formatSignedArea(0, calibrated: true), '0.0 cm²');
+      expect(formatSignedArea(-0.04, calibrated: true), '0.0 cm²');
+      expect(formatSignedArea(0.04, calibrated: true), '0.0 cm²');
+    });
+
+    test('halves round away from zero, for negatives too', () {
+      expect(formatSignedArea(-2.15, calibrated: true), '${minus}2.2 cm²');
+      expect(formatSignedArea(2.15, calibrated: true), '+2.2 cm²');
+      expect(formatSignedArea(-0.05, calibrated: true), '${minus}0.1 cm²');
+      expect(formatSignedArea(-1.25, calibrated: true), '${minus}1.3 cm²');
+      expect(formatSignedArea(-150.5, calibrated: false), '${minus}151 px²');
+    });
+
+    test('uncalibrated delta in px²', () {
+      expect(formatSignedArea(-150.4, calibrated: false), '${minus}150 px²');
+      expect(formatSignedArea(2500, calibrated: false), '+2,500 px²');
+    });
+
+    test('missing', () {
+      expect(formatSignedArea(null, calibrated: true), '—');
+    });
+  });
+
+  group('formatPercent', () {
+    test('signed by default, U+2212 for negative', () {
+      expect(formatPercent(-29.2), '${minus}29.2%');
+      expect(formatPercent(-29.2).contains('-'), isFalse);
+      expect(formatPercent(4), '+4.0%');
+    });
+
+    test('halves round away from zero, for negatives too', () {
+      expect(formatPercent(-29.25), '${minus}29.3%');
+      expect(formatPercent(29.25), '+29.3%');
+      expect(formatPercent(-0.05), '${minus}0.1%');
+    });
+
+    test('zero is unsigned', () {
+      expect(formatPercent(0), '0.0%');
+      expect(formatPercent(-0.04), '0.0%');
+    });
+
+    test('unsigned share and decimals', () {
+      expect(formatPercent(62, signed: false), '62.0%');
+      expect(formatPercent(62.4, signed: false, decimals: 0), '62%');
+      expect(formatPercent(78.25, decimals: 0), '+78%');
+    });
+
+    test('missing', () {
+      expect(formatPercent(null), '—');
+    });
+  });
+
+  group('formatDoctorName', () {
+    test('prefixes Dr. to the display name exactly as given', () {
+      expect(formatDoctorName('Lee'), 'Dr. Lee');
+    });
+
+    test('Chinese name order is kept (family name first, no surname guess)', () {
+      expect(formatDoctorName('Tan Mei Ling'), 'Dr. Tan Mei Ling');
+    });
+
+    test('Malay name without a surname is kept whole', () {
+      expect(formatDoctorName('Nurul Aina binti Ahmad'), 'Dr. Nurul Aina binti Ahmad');
+    });
+
+    test('trims whitespace', () {
+      expect(formatDoctorName('  Siti Aminah  '), 'Dr. Siti Aminah');
+    });
+
+    test('does not double the prefix', () {
+      expect(formatDoctorName('Dr. Lim Wei'), 'Dr. Lim Wei');
+      expect(formatDoctorName('dr Lim Wei'), 'dr Lim Wei');
+    });
+
+    test('names starting with "Dr" letters are still prefixed', () {
+      expect(formatDoctorName('Drusilla Ong'), 'Dr. Drusilla Ong');
+    });
+
+    test('null or empty returns null (caller hides the line), never a dash', () {
+      expect(formatDoctorName(null), isNull);
+      expect(formatDoctorName(''), isNull);
+      expect(formatDoctorName('   '), isNull);
+    });
+  });
+}

@@ -415,9 +415,13 @@ class _TissueLabel extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium,
+        // Flexible lets long labels wrap instead of overflowing (Inter is
+        // wider than the old system font). Minimal fix; rebuilt in Batch 7.
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ),
       ],
     );

@@ -67,6 +67,20 @@ flutter:
     - .env
     - assets/icon/icon.png
     - assets/icon/healingVision_icon.png
+    - assets/fonts/OFL.txt
+
+  # Inter (SIL Open Font License 1.1), static TTFs from the Inter 4.1 release.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: true

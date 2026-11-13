@@ -10,6 +10,7 @@ import 'package:verdasense/screens/auth/blocs/reset_password_bloc.dart';
 import 'package:verdasense/screens/auth/views/reset_password_screen.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/theme/app_theme.dart';
 
 class MyAppView extends StatelessWidget {
   const MyAppView({super.key});
@@ -22,24 +23,10 @@ class MyAppView extends StatelessWidget {
           title: 'VerdaSense',
           debugShowCheckedModeBanner: false,
           themeMode: themeState.themeMode,
-          theme: ThemeData(
-            fontFamily: 'Poppins',
-            colorScheme: ColorScheme.light(
-              surface: const Color.fromARGB(255, 255, 255, 255),
-              onSurface: Colors.black,
-              primary: const Color.fromARGB(255, 47, 124, 165),
-              onPrimary: Colors.white, 
-            ),
-          ),
-          darkTheme: ThemeData(
-            fontFamily: 'Poppins',
-            colorScheme: ColorScheme.dark(
-              surface: Colors.grey.shade900,
-              onSurface: Colors.white,
-              primary: const Color.fromARGB(255, 44, 121, 155),
-              onPrimary: Colors.white,
-            ),
-          ),
+          theme: AppTheme.light(),
+          // Light only for now (decision 25): no dark palette exists yet, so
+          // ThemeBloc stays wired but dark mode also renders the light theme.
+          darkTheme: AppTheme.light(),
       home: BlocListener<AuthenticationBloc, AuthenticationState>(
         listener: (context, state) {
           if (state.status == AuthenticationStatus.authenticated) {

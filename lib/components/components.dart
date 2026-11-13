@@ -1,0 +1,11 @@
+/// Barrel for shared UI components. Screens import components only through
+/// this file. Old components are removed from here as their replacements land
+/// (component_inventory.md §5).
+library;
+
+export 'action_card.dart';
+export 'confirm_button.dart';
+export 'formatters.dart';
+export 'main_bottom_nav.dart';
+export 'my_app_bar.dart';
+export 'my_text_field.dart';

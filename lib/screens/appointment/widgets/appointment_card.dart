@@ -69,7 +69,8 @@ class AppointmentCard extends StatelessWidget {
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.red.shade600, size: 26),
             const SizedBox(width: 10),
-            const Text('Cancel Appointment'),
+            // Flexible: wraps on 360-wide phones instead of overflowing (Inter).
+            const Flexible(child: Text('Cancel Appointment')),
           ],
         ),
         content: const Text(
@@ -411,12 +412,16 @@ class AppointmentCard extends StatelessWidget {
         children: [
           Icon(icon, color: Colors.lightBlue.shade700, size: 14),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
+          // Flexible lets long dates wrap instead of overflowing (Inter is
+          // wider than the old system font). Minimal fix; rebuilt in Batch 8.
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
             ),
           ),
         ],

@@ -1,0 +1,66 @@
+import 'package:flutter/painting.dart';
+
+/// Colour tokens for VerdaSense (design/component_inventory.md §2b).
+///
+/// Widgets never use raw colour literals; they use these tokens (directly or
+/// through `Theme.of(context).colorScheme`).
+abstract final class AppColors {
+  // Surfaces
+  static const Color canvas = Color(0xFFF7FAFF); // Scaffold background
+  static const Color surface = Color(0xFFFFFFFF); // Cards, sheets, inputs, nav bar
+  static const Color surfaceSubtle = Color(0xFFF1F3FF); // Tonal fills, segmented track
+  static const Color surfaceSelected = Color(0xFFEFF4FF); // Selected rows, icon tiles
+
+  // Primary (actions and active state only)
+  static const Color primary = Color(0xFF2563EB);
+  static const Color primaryPressed = Color(0xFF1D4ED8);
+  static const Color onPrimary = Color(0xFFFFFFFF);
+
+  /// Primary used on dark (inverse) surfaces, e.g. a SnackBar action.
+  /// Tailwind blue-300; ~7:1 on [textBody].
+  static const Color primaryOnDark = Color(0xFF93C5FD);
+
+  // Text
+  static const Color textHeading = Color(0xFF163B65);
+  static const Color textBody = Color(0xFF172B4D);
+  static const Color textSecondary = Color(0xFF64748B);
+  static const Color textDisabled = Color(0xFF94A3B8);
+
+  // Lines
+  static const Color border = Color(0xFFE2E8F0);
+  static const Color borderInput = Color(0xFFCBD5E1);
+  static const Color divider = Color(0xFFF1F5F9);
+
+  // Feedback (accessible text shades; AA on their tinted backgrounds)
+  static const Color success = Color(0xFF047857);
+  static const Color successBg = Color(0xFFECFDF5);
+  static const Color warning = Color(0xFFB45309);
+  static const Color warningBg = Color(0xFFFFFBEB);
+  static const Color danger = Color(0xFFB91C1C);
+  static const Color dangerBg = Color(0xFFFEF2F2);
+  static const Color dangerBorder = Color(0xFFFCA5A5);
+
+  // Tissue (always shown next to a text label; see inventory §2b)
+  static const Color tissueGranulation = Color(0xFFDC2626);
+  static const Color tissueSlough = Color(0xFFEAB308);
+  static const Color tissueNecrotic = Color(0xFF1E293B);
+
+  // Comparison overlay legend
+  static const Color overlayHealed = Color(0xFF86EFAC);
+  static const Color overlayRemaining = Color(0xFFFCA5A5);
+
+  // Modal barrier: #0F172A at 45%
+  static const Color scrimBase = Color(0xFF0F172A);
+  static const Color scrim = Color(0x730F172A);
+
+  // Charts
+  static const Color chartGrid = Color(0xFFE8EDFF);
+
+  // Measurement drawing on the reference-object screen. Deliberately NOT brand
+  // colours: high contrast on skin (decision 14). Same values as before the
+  // redesign (Colors.yellowAccent / Colors.redAccent).
+  static const Color measureLine = Color(0xFFFFFF00);
+  static const Color measurePoint = Color(0xFFFF5252);
+
+  static const Color transparent = Color(0x00000000);
+}
