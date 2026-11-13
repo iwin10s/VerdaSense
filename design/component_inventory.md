@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 9: reviews 1–8 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 10: reviews 1–9 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -1021,7 +1021,9 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Batch T — Measurement maths and tests.** Right after Batch 0 (`7f45448`, done), split into three commits.
+**Order (revised, review 9):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 → 2 → 3 → IA → 4 → 5 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+
+**Batch T — Measurement maths and tests.** Split into three commits. T-a is done; **T-b and T-c are deferred to just before Batch 6**, together with the T-a manual run.
 
 `lib/measurement/` uses Dart plus **`dart:ui` geometry types** (`Offset`, `Size`, `Rect`) only. No `package:flutter`, BLoCs or repositories, and components never import it (decision V).
 
@@ -1030,7 +1032,7 @@ The extraction is approved with conditions (review 4):
 - only call sites change in widgets
 - no changes to widget trees, sizes or gestures in `reference_object.dart` / `bounding_box_screen.dart`
 
-**T-a — Pure extraction (behaviour identical).**
+**T-a — Pure extraction (behaviour identical).** ✅ Committed `78e91e9`. The manual run is deferred to the pre-Batch-6 gate.
 - **Files:**
   - `scale.dart`: `containFit`, `baseScaleFor`, `toImagePixels`, `pixelsPerCm`
   - `box_conversion.dart`: `uiBoxesToImage`
@@ -1050,7 +1052,7 @@ The extraction is approved with conditions (review 4):
   - An old-vs-new equivalence table.
   - The geometry guard still passes.
 
-**T-b — Behaviour changes.**
+**T-b — Behaviour changes.** Deferred to the pre-Batch-6 gate.
 - **Clamping:** converted boxes are clamped to `[0, W] × [0, H]`, and boxes left with zero area are dropped.
 - **Stopping the upload:** if all boxes are dropped, `UploadBloc._onSaved` emits error "Draw the box over the wound in the photo" before calling the repository.
 - **Tests:**
@@ -1061,7 +1063,11 @@ The extraction is approved with conditions (review 4):
     2. then **redraw with a valid box → save → the repository IS called**, so the bloc doesn't stay stuck in the error state
     3. a control case where one valid box saves directly
   - **EXIF:** fixture `test/fixtures/exif_orientation_6.jpg`, a 40×30 JPEG tagged orientation 6. It's made with macOS `sips` and a Python byte script (no new dependency), and the method is documented next to the file. The test asserts it decodes as 30×40 and that converted boxes fall inside.
-- **Length dialog:** it already rejects empty, 0 and negative input (`val > 0`), but silently: OK does nothing and no error is shown. Adding an error message is open question 9b-3.
+- **Length dialog (decided, review 9):** it already rejects empty, 0 and negative input (`val > 0`), but silently.
+  - T-b adds an inline error under the field, with an error icon and the text "Enter a length greater than 0 cm", so it isn't shown by colour alone.
+  - It shows when OK is tapped with invalid input and clears on valid input.
+  - Dialog only; no layout change in `reference_object.dart`.
+- **Equivalence tests:** the T-a box-conversion equivalence tables are **narrowed to boxes fully inside the image** (where clamping changes nothing), not deleted. The tests that pinned unclamped behaviour are updated to expect clamping or dropping.
 
 **T-c — Healing rules and mask area.** Later, **just before Batch 6** (decided):
 - `healing_status_rules.dart` (`HealingTrend`, provisional constants)
@@ -1107,6 +1113,12 @@ The extraction is approved with conditions (review 4):
 **Batch 5 — Content blocks:** `AppAvatar`, `SegmentedControl`, `ListRow`, `WoundThumbnail`.
 - Unlocks: **Home** (with Batch 6's sparkline and `AppointmentCard.highlight` from Batch 8, or a temporary appointment section), **Wounds tab**.
 - Also unlocks **Profile**, which needs only Batches 1–5. Per CLAUDE.md it is still built in its own place in the order.
+
+**Gate before Batch 6 (all required):**
+1. **T-b:** clamping, dropping, the empty-upload stop, the length-dialog error, the EXIF test, and the error → redraw → save bloc test.
+2. **T-c:** healing-status rules (`HealingTrend`, provisional constants) and mask area with the same-method rule.
+3. **T-a manual run:** stored areas on Dashboard and Wound history match pre-extraction values; calibration and box drawing behave as before. Also in `design/release-checklist.md`.
+4. The stored-mask check and backfill proposal (9b-1).
 
 **Batch 6 — Measurement domain:** `MetricValue`, `WoundSizeChart` (full + sparkline), `CheckListRow`, `DoctorNoteCard`.
 - Unlocks: **Home** (complete), **Progress — Wound size**, **Latest** (outline view).
@@ -1187,6 +1199,8 @@ Each batch adds its components to the gallery with every variant and state liste
 | V | `lib/measurement/` types | Dart plus `dart:ui` geometry types (`Offset`, `Size`, `Rect`) accepted; this replaces "pure Dart with own value classes". Still no `package:flutter` imports (review 8) |
 | W | Batch T split | T-a pure extraction (behaviour identical, pinned tests); T-b clamping, dropping, empty-upload stop, EXIF test, plus a bloc test that error → redraw → save calls the repository; T-c healing rules and mask area just before Batch 6 (review 8) |
 | X | Overlapping boxes | Counted twice by box area today; pinned in T-a, logged in the backlog (moot once mask area is used) (review 8) |
+| Y | Batch T timing | T-a committed (`78e91e9`) without a manual run. T-b and T-c are deferred to just before Batch 6, together with the T-a manual run (review 9) |
+| Z | Length dialog | Inline error "Enter a length greater than 0 cm" under the field, with icon and text; dialog only (review 9; was 9b-3) |
 
 ### 9b. Still open
 
@@ -1202,4 +1216,3 @@ None of these block Batch 0 (theme) or Batch T (measurement tests).
      - It needs a DB column or JSON shape decision and touches the repository model, so the full plan comes to you for approval.
    - **If they aren't stored**, the per-wound "same method" rule stands: box area for any comparison that includes an old check.
 2. **Rotation (EXIF) check:** moved to `design/backlog.md` ("Portrait photo rotation (EXIF) test") and `design/release-checklist.md`. Deadline: before the upload-flow restyle or at the first real-device test, whichever comes first. Not a blocker for Batch 0.
-3. **Length dialog error message.** The "Enter real-world length" dialog already rejects empty, 0 and negative input, but silently: OK does nothing. Add an inline error ("Enter a length greater than 0 cm") in T-b? I recommend yes. It's a small change inside the dialog with no geometry impact, but it touches `reference_object.dart`, so it needs your OK.
