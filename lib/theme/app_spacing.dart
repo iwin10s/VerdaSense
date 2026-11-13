@@ -11,4 +11,10 @@ abstract final class AppSpacing {
   static const double gutter = 16;
   static const double maxContentWidth = 560; // Tablet
   static const double minTouchTarget = 48;
+
+  /// Horizontal padding inside buttons (AppButton and themed Material buttons).
+  static const double buttonPaddingH = 20;
+
+  /// Large inner padding of AppCard (AppCardPadding.lg).
+  static const double cardPaddingLg = 20;
 }

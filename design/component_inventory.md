@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 10: reviews 1–9 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 11: reviews 1–10 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -147,6 +147,8 @@ Changes from design.md are bold.
 | `gutter` | 16 |
 | `maxContentWidth` | 560. Tablet |
 | `minTouchTarget` | 48 |
+| **`buttonPaddingH`** | **20**. Horizontal padding inside `AppButton`. A dedicated token rather than reusing `pageMargin` (review 10). |
+| **`cardPaddingLg`** | **20**. `AppCardPadding.lg`. A dedicated token, same reasoning (review 10). |
 
 ### 2e. Radii (`AppRadii`)
 
@@ -211,35 +213,54 @@ Common rules for every component below:
 
 ### Foundations
 
-**C1 `AppButton`** — every button.
-- Variants: `AppButtonVariant { primary, secondary, destructive, tonal, text }` and `AppButtonSize { regular /*50*/, compact /*44*/ }`.
+**C1 `AppButton`** — every button. *(Batch 1 final API, review 10.)*
+- Variants: `AppButtonVariant { primary, secondary, tonal, text, destructive }` and `AppButtonSize { regular /*min 50*/, compact /*min 44*/ }`.
+  - primary: `primary` fill, `onPrimary` text
+  - secondary: `surface` fill, 1px `borderInput`, `primary` text
+  - tonal: `surfaceSelected` fill, `primaryPressed` text
+  - text: no fill, `primary` text
+  - destructive: `surface` fill, 1px `dangerBorder`, `danger` text. The label must name the action.
 - Inputs: `String label`, `bool isLoading = false`, `bool expand = true`.
 - Callbacks: `VoidCallback? onPressed` (null means disabled).
-- Slots: `Widget? leading`, `Widget? trailing` (icons).
-- States: enabled, pressed, disabled, loading (spinner replaces `leading` and the label stays visible), long label (wraps to 2 lines, never truncates).
+- Slots: `Widget? leading`, `Widget? trailing` (icons, 20px).
+- States:
+  - enabled, pressed, disabled (`border` fill, `textDisabled` text)
+  - **loading:** a 20px spinner replaces `leading`, the label stays visible, taps are ignored, and semantics read **"<label>, loading"**
+  - **long label:** wraps, never truncates. Heights are **minimums**, so the button grows with wrapped text and text scale 2.0.
+- Tokens: `button` text style, radius `lg` 12, horizontal padding **`AppSpacing.buttonPaddingH` (20, a dedicated token)**, icon gap `sm` 8, elevation 0. Compact is 44 visually but its tap area is padded to 48.
 - Screens: all.
 - Replaces: `ConfirmButton`, ad-hoc `ElevatedButton`s (Home "Compare Now", Dashboard "View All Records", Analysis "Try Again", Reference bottom button, slot retry), `TextButton`s in dialogs.
 - Note: one `primary` per screen (design.md).
+- Stitch difference (fresh, review 10): Profile "Edit profile" is a white, borderless button on a white card in Stitch. We use **`tonal`**, so it reads as a button.
 
-**C2 `AppCard`** — white bordered container.
-- Variants: `AppCardVariant { outlined, subtle /*surfaceSubtle fill, no border*/, selected /*primary border + surfaceSelected*/ }` and `AppCardPadding { none, md /*16*/, lg /*20*/ }`.
-- Inputs: `Widget child`. Callbacks: `VoidCallback? onTap` (adds ink ripple and a semantics button role).
-- States: default, pressed (when tappable), selected.
+**C2 `AppCard`** — white bordered container. *(Batch 1 final API, review 10.)*
+- Variants: `AppCardVariant { outlined /*surface + 1px border*/, subtle /*surfaceSubtle fill, no border*/, selected /*surfaceSelected + 1.5px primary border*/ }` and `AppCardPadding { none, md /*16*/, lg /*20*/ }`.
+- Inputs: `Widget child`, `bool showSelectedIndicator = true`, `String? semanticLabel`.
+- Callbacks: `VoidCallback? onTap` (adds ink ripple, clipped to the radius, and a semantics button role).
+- States:
+  - default; pressed (when tappable)
+  - **selected:** shows its own visible indicator, a `check_circle` icon in `primary`, top-right. Children that already show a tick (e.g. `RecordSlotCard`) set `showSelectedIndicator: false`. Semantics `selected: true`.
+  - long content (grows)
+- Tokens: radius `lg` 12, no shadow.
 - Screens: all.
 - Replaces: `Material(elevation:2)` cards, `_QuickActionCard`, `Container(boxShadow…)` panels.
 
-**C3 `SectionHeader`**
-- Variants: `SectionHeaderStyle { title /*titleMd heading*/, overline /*labelSm uppercase textSecondary*/ }`.
-- Inputs: `String title`, `IconData? icon` (overline only), `String? trailingText` (e.g. "5 total records", "2 active sites").
-- Callbacks: `VoidCallback? onAction`, `String? actionLabel` (e.g. "View all").
-- Slots: `Widget? trailing`.
-- States: with or without action; long title (ellipsis after 1 line, action stays visible).
+**C3 `SectionHeader`** *(Batch 1 final API, review 10.)*
+- Variants: `SectionHeaderStyle { title /*titleMd, textHeading*/, overline /*labelSm uppercase, textSecondary*/ }`.
+- Inputs: `String title`, `IconData? icon` (overline only), `String? trailingText` (e.g. "5 total records", "2 active sites"), shown in **`textSecondary`**, not blue, so it doesn't look tappable (Stitch shows it in primary).
+- Callbacks: `VoidCallback? onAction`, `String? actionLabel` (e.g. "View all"). The action shows only when both are set; it's blue `labelMd` text with a tap area ≥ 48 high.
+- Slots: `Widget? trailing` (overrides trailing text / action).
+- States: with or without action; **long title wraps to at most 2 lines, then ellipsis**, and the action stays visible (was 1 line; changed for text scale 2.0).
+- Semantics: the title is a heading.
 - Screens: Home, My Wounds, Progress, Compare, Profile groups, Upload Step 1.
 - Replaces: `_SectionTitle` (home, analysis, comparison_results — 3 copies), `_SectionHeader` (home, dashboard — 2 copies), Profile's uppercase group labels.
 
-**C4 `IconTile`** — tinted rounded square holding an icon.
-- Variants: `IconTileSize { sm /*28*/, md /*40*/, lg /*48*/, xl /*64*/ }` and `IconTileTone { primary, neutral, success, warning, danger }`.
-- Inputs: `IconData icon`.
+**C4 `IconTile`** — tinted rounded square holding an icon. *(Batch 1 final API, review 10.)*
+- Variants: `IconTileSize { sm /*28, icon 16, radius 8*/, md /*40, icon 22, radius 12*/, lg /*48, icon 26, radius 12*/, xl /*64, icon 32, radius 12*/ }` and `IconTileTone { primary, neutral, success, warning, danger }`.
+  - Fill / icon colours: primary `surfaceSelected` / `primary`; neutral `surfaceSubtle` / `textSecondary`; success `successBg` / `success`; warning `warningBg` / `warning`; danger `dangerBg` / `danger`.
+- Inputs: `IconData icon`, `String? semanticLabel` (null = decorative, excluded from semantics).
+- Fixed size: doesn't grow with text scale. Meaning always comes from the adjacent text, so the tone is never the only signal.
+- **No circle variant** (decided, review 10): Stitch's 24px circular tip icons use `IconTile.sm`; the Booked dialog's 56px circle check belongs to `AppDialog.success`.
 - Screens: Home cards, empty states, doctor note, Step 1 options, Profile rows, booked dialog.
 - Replaces: the circle `Container` in `ActionCard`.
 
@@ -1201,6 +1222,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | X | Overlapping boxes | Counted twice by box area today; pinned in T-a, logged in the backlog (moot once mask area is used) (review 8) |
 | Y | Batch T timing | T-a committed (`78e91e9`) without a manual run. T-b and T-c are deferred to just before Batch 6, together with the T-a manual run (review 9) |
 | Z | Length dialog | Inline error "Enter a length greater than 0 cm" under the field, with icon and text; dialog only (review 9; was 9b-3) |
+| AA | Batch 1 component details | Edit profile = `AppButton.tonal`; `SectionHeader.trailingText` in `textSecondary`; no circular `IconTile`; section titles wrap to 2 lines; `AppCard.selected` shows its own `check_circle` (opt out with `showSelectedIndicator: false`); loading buttons read "<label>, loading"; `AppSpacing.buttonPaddingH = 20` (review 10) |
 
 ### 9b. Still open
 

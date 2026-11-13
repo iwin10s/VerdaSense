@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'app_radii.dart';
+import 'app_spacing.dart';
 import 'app_typography.dart';
 
 /// Builds the app's [ThemeData]. Light only (decision 25).
@@ -91,7 +92,7 @@ abstract final class AppTheme {
     const sheetShape = RoundedRectangleBorder(borderRadius: AppRadii.sheetAll);
     // ≤ 48 high: must not exceed the fixed button heights in §7 screens.
     const buttonMinSize = Size(64, 44);
-    const buttonPadding = EdgeInsets.symmetric(horizontal: 20);
+    const buttonPadding = EdgeInsets.symmetric(horizontal: AppSpacing.buttonPaddingH);
 
     OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
         OutlineInputBorder(
