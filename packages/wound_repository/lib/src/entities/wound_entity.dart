@@ -1,3 +1,4 @@
+import '../models/tissue_composition.dart';
 import 'bbox_entity.dart';
 
 /// Entity for WoundImage, used for DB/storage
@@ -8,6 +9,7 @@ class WoundImageEntity {
   final DateTime? createdAt;
   double? pixelsPerCm; // pixelsPerCm
   String? woundType;
+  TissueComposition? tissueComposition;
 
   WoundImageEntity({
     required this.userId,
@@ -16,6 +18,7 @@ class WoundImageEntity {
     this.createdAt,
     this.pixelsPerCm,
     this.woundType,
+    this.tissueComposition,
   });
 
   /// Convert entity to document/map for DB storage
@@ -30,6 +33,9 @@ class WoundImageEntity {
     }
     if (woundType != null) {
       doc['wound_type'] = woundType as Object;
+    }
+    if (tissueComposition != null) {
+      doc['tissue_composition'] = tissueComposition!.toJson();
     }
     return doc;
   }
@@ -62,6 +68,7 @@ class WoundImageEntity {
           ? (doc['pixelsPerCm'] as num).toDouble() 
           : null,
       woundType: doc['wound_type'] as String?,
+      tissueComposition: TissueComposition.tryParse(doc['tissue_composition']),
     );
   }
 }

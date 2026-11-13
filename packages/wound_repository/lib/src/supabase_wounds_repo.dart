@@ -88,6 +88,7 @@ class SupabaseWoundsRepo implements WoundRepository {
         boxes: boxes.map((b) => b.toEntity()).toList(),
         pixelsPerCm: pixelsPerCm,
         woundType: woundType ?? 'Default Wound', // Use 'Default Wound' if not provided
+        tissueComposition: inference.tissueComposition,
       );
       await _supabase.from('wounds').insert(woundEntity.toDocument());
       
@@ -157,6 +158,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             createdAt: entity.createdAt,
             woundType: entity.woundType,
             pixelsPerCm: entity.pixelsPerCm,
+            tissueComposition: entity.tissueComposition,
           );
 
           results.add(model);
@@ -278,6 +280,9 @@ class SupabaseWoundsRepo implements WoundRepository {
         final result_1 = result[1]; // wound overlay
         final result_2 = result[2]; // segmentation mask
         final result_3 = result[3]; // kmeans / tissue overlay
+        // Optional 5th output: tissue_stats (null when no wound is found)
+        final tissueComposition =
+            result.length > 4 ? TissueComposition.tryParse(result[4]) : null;
 
         // Validate confidence
         bool hasValidWound = false;
@@ -330,6 +335,7 @@ class SupabaseWoundsRepo implements WoundRepository {
           maskBytes: resps[1].bodyBytes,
           tissueBytes: resps[2].bodyBytes,
           scores: allScores,
+          tissueComposition: tissueComposition,
         );
       } finally {
         sseClient.close(); // Always release the HTTP client
@@ -564,6 +570,7 @@ class SupabaseWoundsRepo implements WoundRepository {
             createdAt: entity.createdAt,
             woundType: entity.woundType,
             pixelsPerCm: entity.pixelsPerCm,
+            tissueComposition: entity.tissueComposition,
           );
 
           results.add(model);

@@ -23,6 +23,10 @@ class AnalysisState extends Equatable {
   final Map<String, String> recentWoundsTissueUrls; // Map of imageName -> tissueUrl
   final String? errorMessage;
 
+  /// Estimated tissue composition of the latest wound, if available.
+  TissueComposition? get latestTissueComposition =>
+      latestWound?.tissueComposition;
+
   AnalysisState copyWith({
     AnalysisStatus? status,
     WoundImageModel? latestWound,

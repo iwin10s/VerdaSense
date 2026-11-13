@@ -1,5 +1,6 @@
 import '../entities/wound_entity.dart';
 import 'bbox.dart';
+import 'tissue_composition.dart';
 
 /// App-level model for WoundImage
 class WoundImageModel {
@@ -13,6 +14,7 @@ class WoundImageModel {
   DateTime? createdAt;
   String? woundType;
   double? pixelsPerCm;
+  TissueComposition? tissueComposition;
 
   WoundImageModel({
     required this.userId,
@@ -25,6 +27,7 @@ class WoundImageModel {
     this.createdAt,
     this.woundType,
     this.pixelsPerCm,
+    this.tissueComposition,
   });
 
   /// Convert model to entity for DB/storage
@@ -34,6 +37,7 @@ class WoundImageModel {
       imageUrl: originalImageName, // Use original filename for entity
       boxes: boxes.map((b) => b.toEntity()).toList(),
       woundType: woundType,
+      tissueComposition: tissueComposition,
     );
   }
 
@@ -51,6 +55,7 @@ class WoundImageModel {
       createdAt: entity.createdAt,
       woundType: entity.woundType,
       pixelsPerCm: entity.pixelsPerCm,
+      tissueComposition: entity.tissueComposition,
     );
   }
 

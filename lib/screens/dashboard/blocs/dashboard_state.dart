@@ -19,6 +19,13 @@ class DashboardState extends Equatable {
     this.errorMessage,
   });
 
+  /// imageName -> estimated tissue composition, for filtered wounds that have one.
+  Map<String, TissueComposition> get filteredTissueCompositions => {
+        for (final w in filteredWounds)
+          if (w.tissueComposition != null)
+            w.originalImageName: w.tissueComposition!,
+      };
+
   @override
   List<Object?> get props => [
         status,
