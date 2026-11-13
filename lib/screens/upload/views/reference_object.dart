@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/components/my_app_bar.dart';
+import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
 
@@ -92,19 +93,15 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                   builder: (context, constraints) {
                     final imgW = _originalWidth!.toDouble();
                     final imgH = _originalHeight!.toDouble();
-                    final imageAspectRatio = imgW / imgH;
-                    final screenAspectRatio = constraints.maxWidth / constraints.maxHeight;
+                    final imageSize = Size(imgW, imgH);
+                    final fitted = containFit(
+                      Size(constraints.maxWidth, constraints.maxHeight),
+                      imageSize,
+                    );
+                    final fittedWidth = fitted.width;
+                    final fittedHeight = fitted.height;
 
-                    double fittedWidth, fittedHeight;
-                    if (screenAspectRatio > imageAspectRatio) {
-                      fittedHeight = constraints.maxHeight;
-                      fittedWidth = fittedHeight * imageAspectRatio;
-                    } else {
-                      fittedWidth = constraints.maxWidth;
-                      fittedHeight = fittedWidth / imageAspectRatio;
-                    }
-
-                    final baseScale = fittedWidth / imgW;
+                    final baseScale = baseScaleFor(fitted, imageSize);
 
                     return Container(
                       width: constraints.maxWidth,
@@ -134,7 +131,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                                         behavior: HitTestBehavior.opaque,
                                         onPanStart: (details) {
                                           final local = details.localPosition;
-                                          final pt = Offset(local.dx / baseScale, local.dy / baseScale);
+                                          final pt = toImagePixels(local, baseScale);
                                           setState(() {
                                             _startPoint = pt;
                                             _endPoint = null;
@@ -145,7 +142,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                                         onPanUpdate: (details) {
                                           if (_startPoint == null) return;
                                           final local = details.localPosition;
-                                          final pt = Offset(local.dx / baseScale, local.dy / baseScale);
+                                          final pt = toImagePixels(local, baseScale);
                                           setState(() => _endPoint = pt);
                                         },
                                         child: CustomPaint(
@@ -325,8 +322,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
 
   void _calculatePixelsPerCm() {
     if (_startPoint == null || _endPoint == null || _realWorldCm == null) return;
-    final lineLength = (_endPoint! - _startPoint!).distance;
-    setState(() => _pixelsPerCm = lineLength / _realWorldCm!);
+    setState(() => _pixelsPerCm = pixelsPerCm(_startPoint!, _endPoint!, _realWorldCm!));
   }
 
   void _navigateToNext() {

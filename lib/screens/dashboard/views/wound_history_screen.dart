@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
+import 'package:verdasense/measurement/measurement.dart';
 
 class WoundHistoryScreen extends StatelessWidget {
   const WoundHistoryScreen({
@@ -54,19 +55,6 @@ class _WoundHistoryCard extends StatelessWidget {
   final WoundImageModel wound;
   final int index;
 
-  static double _calculateArea(WoundImageModel wound) {
-    if (wound.boxes.isEmpty) return 0;
-    double totalPixelArea = 0;
-    for (final box in wound.boxes) {
-      totalPixelArea += box.width * box.height;
-    }
-    if (wound.pixelsPerCm != null && wound.pixelsPerCm! > 0) {
-      final ppc = wound.pixelsPerCm!;
-      return totalPixelArea / (ppc * ppc);
-    }
-    return totalPixelArea;
-  }
-
   @override
   Widget build(BuildContext context) {
     final dateStr = wound.createdAt != null
@@ -74,7 +62,7 @@ class _WoundHistoryCard extends StatelessWidget {
             .format(wound.createdAt!.toLocal())
         : 'Unknown date';
 
-    final area = _calculateArea(wound);
+    final area = boxArea(wound.boxes.map((b) => Size(b.width, b.height)), wound.pixelsPerCm).value;
     final hasCalibration =
         wound.pixelsPerCm != null && wound.pixelsPerCm! > 0;
     final areaStr = hasCalibration

@@ -7,6 +7,7 @@ import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/dashboard/views/wound_history_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
+import 'package:verdasense/measurement/measurement.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -239,19 +240,6 @@ class _WoundAreaChart extends StatelessWidget {
 
   final List<WoundImageModel> wounds;
 
-  static double _calculateArea(WoundImageModel wound) {
-    if (wound.boxes.isEmpty) return 0;
-    double totalPixelArea = 0;
-    for (final box in wound.boxes) {
-      totalPixelArea += box.width * box.height;
-    }
-    if (wound.pixelsPerCm != null && wound.pixelsPerCm! > 0) {
-      final ppc = wound.pixelsPerCm!;
-      return totalPixelArea / (ppc * ppc);
-    }
-    return totalPixelArea;
-  }
-
   @override
   Widget build(BuildContext context) {
     if (wounds.isEmpty) {
@@ -262,7 +250,7 @@ class _WoundAreaChart extends StatelessWidget {
     }
 
     final spots = wounds.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), _calculateArea(e.value));
+      return FlSpot(e.key.toDouble(), boxArea(e.value.boxes.map((b) => Size(b.width, b.height)), e.value.pixelsPerCm).value);
     }).toList();
 
     final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);

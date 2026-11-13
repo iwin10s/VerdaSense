@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:wound_repository/wound_repository.dart';
+import 'package:verdasense/measurement/measurement.dart';
 
 part 'upload_event.dart';
 part 'upload_state.dart';
@@ -93,7 +94,8 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     ));
   }
 
-  // Helper function that convert UI bounding boxes drawn on a scaled image back to the original image's pixel coordinates
+  // Converts UI bounding boxes drawn on a scaled image back to the original
+  // image's pixel coordinates. Delegates to lib/measurement (Batch T-a).
   List<Rect> convertUiBoxesToOriginal({
     required List<Rect> uiBoxes,
     required double uiWidth,
@@ -101,25 +103,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     required double imageWidth,
     required double imageHeight,
   }) {
-    // Compute scale used by BoxFit.contain
-    final scale = (uiWidth / imageWidth).clamp(0.0, uiHeight / imageHeight);
-
-    final displayWidth = imageWidth * scale;
-    final displayHeight = imageHeight * scale;
-
-    // Compute the letterboxing offset (centered)
-    final dx = (uiWidth - displayWidth) / 2;
-    final dy = (uiHeight - displayHeight) / 2;
-
-    // Convert each Rect
-    return uiBoxes.map((rect) {
-      final realLeft = (rect.left - dx) / scale;
-      final realTop = (rect.top - dy) / scale;
-      final realRight = (rect.right - dx) / scale;
-      final realBottom = (rect.bottom - dy) / scale;
-
-      return Rect.fromLTRB(realLeft, realTop, realRight, realBottom);
-    }).toList();
+    return uiBoxesToImage(
+      uiSize: Size(uiWidth, uiHeight),
+      imageSize: Size(imageWidth, imageHeight),
+      boxes: uiBoxes,
+    );
   }
 
   Future<void> _onSaved(UploadSaved event, Emitter<UploadState> emit) async {
