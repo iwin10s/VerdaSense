@@ -40,3 +40,8 @@
   - If Gradio doesn't rotate, boxes on portrait photos land in the wrong place today, which affects the mask, area and tissue results.
 - **If it fails:** upload an oriented re-encode from the app. That changes the upload flow, so it needs approval.
 - **Result:** _not run yet_ (record date, device/simulator, path, and outcome here and in component_inventory.md §7c).
+
+## Doctor display name
+- The doctor-review feature needs an explicit **display-name field** for each doctor (e.g. `display_name`, such as "Tan Mei Ling" or "Nurul Aina"). The app only shows "Dr. " + that value.
+- The app never derives a surname from a full name: Chinese names put the family name first, and Malay names have no surname.
+- When no name is available, the UI hides the name line (ReviewChip shows just "Reviewed").

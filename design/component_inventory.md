@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 7: reviews 1–6 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 8: reviews 1–7 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -8,7 +8,7 @@ Sources:
 - Stitch project **"HealingVision Patient App UI"** (`projects/10851460725529161323`), **confirmed as the source of truth**. All 22 screens were fetched fresh with `list_screens` and `download_file` (HTML) on 13 Nov 2026.
 - `design/design.md` (lowercase; CLAUDE.md now uses this name).
 - `design/backlog.md`.
-- A scan of `lib/` covering `lib/components`, `lib/widgets`, `lib/theme`, all screen files and their private widgets.
+- A scan of `lib/` covering `lib/components`, `lib/widgets` (since deleted), `lib/theme`, all screen files and their private widgets.
 
 Conventions in this document:
 - **Shared component** = goes in `lib/components/` and is exported from `components.dart`.
@@ -64,7 +64,7 @@ Conventions in this document:
 | `FullScreenImageViewer` (inside `analysis_results_screen.dart`) | Image zoom page. Moves to components (§3, C27). |
 | Dialogs: Terms & Conditions (sign up), Add New Wound Type (upload), Change Password (profile), Cancel appointment confirm, Enter real-world length (reference) | Restyled with `AppDialog` and `AppTextField` |
 | `lib/screens/profile/widgets/clinic_autocomplete_text_field.dart` | Clinic search field. Not in Stitch, which shows a "My clinic" row only. |
-| `lib/screens/comparison/views/compare_progress_screen.dart` | **Unused.** Nothing imports `CompareProgressScreen`. **Delete** (approved, §5). |
+| `lib/screens/comparison/views/compare_progress_screen.dart` | **Deleted** in `23fe7b1` (it was unused). |
 
 ---
 
@@ -200,7 +200,14 @@ Common rules for every component below:
 - Components never import `lib/measurement/`. BLoCs map measurement results (e.g. `HealingTrend`) to component enums (e.g. `HealingStatus`).
 - Never takes `WoundImageModel`, `TissueComposition`, `AppointmentModel` or any other entity. The screen or BLoC maps the entity into the value classes listed here.
 - Dates are passed as `DateTime` and formatted by `lib/components/formatters.dart` (decided; exported from `components.dart`): `"14 Oct 2026"`, `"10:30 AM"`, `"14 Oct 2026, 10:30 AM"`, area `"18.4 cm²"` / `"1,240 px²"`, signed delta with U+2212.
-- Doctor names are always shown as **"Dr. <surname>"**. The BLoC passes the full name or surname; the formatter builds the label.
+- **Doctor names:** shown as **"Dr. <display name from data>"**.
+  - `formatDoctorName(String? displayName)` only prefixes "Dr. " to the name it is given. It never derives a surname, because Malaysian names break that: Chinese names put the family name first, and Malay names have no surname.
+  - It returns **`null`** when there's no name. Components then hide the name line or byline entirely; e.g. `ReviewChip` shows just "Reviewed".
+- **"—" is only for missing numbers** (area, delta, percent). It is never used for a missing name, date or text.
+- **No sample or default data in components.** Every displayed value (dates, times, areas, deltas, names, percentages) comes from component inputs, which screens fill from BLoC state.
+  - Components never contain Stitch sample values (e.g. "Dr. Lee", "18.4 cm²") and have no default data values.
+  - Sample data lives only in `lib/dev/` (the gallery).
+  - Every component that shows optional data must render sensibly when it's missing.
 
 ### Foundations
 
@@ -349,7 +356,7 @@ All chips include an icon **and** a label. Colour is never the only signal.
 - Enum: `ReviewStatus { reviewed, awaitingReview }`.
 - Inputs: `ReviewStatus status`, `String? doctorName`.
 - Output:
-  - reviewed → success, `verified`, "Reviewed · Dr. <surname>". Shows "Reviewed" if no name.
+  - reviewed → success, `verified`, "Reviewed · Dr. <display name>". Shows just "Reviewed" when `formatDoctorName` returns null.
   - awaitingReview → warning, `schedule`, "Awaiting review".
 - States: reviewed with name, reviewed without name, awaiting review.
 - Screens: Progress check rows, Latest, Doctor note card, Dressing guidance (clinicApproved).
@@ -505,7 +512,7 @@ All chips include an icon **and** a label. Colour is never the only signal.
 - Inputs: `String? noteText`, `String? doctorName`, `DateTime? notedAt`, `ReviewStatus reviewStatus`, `DoctorNoteScope { check, wound }` (sets the empty-state wording).
 - **Ephemeral state:** owns "Show more" / "Show less" for long notes.
 - States:
-  - **note present:** `IconTile(Icons.medical_services_outlined)` + "From your clinic" + `ReviewChip(reviewed)` + note body (`bodyMd`, not italic) + "Dr. Lee · 7 Oct 2026"
+  - **note present:** `IconTile(Icons.medical_services_outlined)` + "From your clinic" + `ReviewChip(reviewed)` + note body (`bodyMd`, not italic) + byline "Dr. <display name> · <date>". With no name, the byline shows the date only; with no name and no date, it is hidden.
   - **no note yet:** "From your clinic" + `ReviewChip(awaitingReview)`. Text: "Your clinic hasn't added a note for this check yet." (`check`) or "…for this wound yet." (`wound`). Not in Stitch.
   - long note: collapsed to 6 lines + "Show more" (not in Stitch)
 - Screens (decided):
@@ -553,7 +560,7 @@ The enum `DressingGuidanceState { noGuidance, aiSuggestion, clinicApproved }` is
 - `clinicApproved`: when there is a suggestion and `reviewStatus == reviewed`. The card shows:
   - `ReviewChip(reviewed, doctorName)`
   - the suggestion text
-  - "Approved by Dr. <surname>"
+  - "Approved by Dr. <display name>". With no name, just "Approved by your clinic".
   - The safety line is dropped.
 
 There is **no data source yet** (§6 Latest), so today it always renders `noGuidance`. Gallery shows all three states plus a long suggestion.
@@ -657,9 +664,9 @@ Sections, which are inline compositions and not widgets: profile groups (Section
 
 | Widget | Decision |
 |---|---|
-| `DualCornerGradientBackground` | **delete** (approved). Unused (no imports) and conflicts with "no gradients". |
-| `GradientCircle` | **delete**. Only used by the above. |
-| `lib/widgets/` folder | **delete** once empty. There is no other overlap with `lib/components/`. |
+| `DualCornerGradientBackground` | **Deleted** (`23fe7b1`) |
+| `GradientCircle` | **Deleted** (`23fe7b1`) |
+| `lib/widgets/` folder | **Deleted** (`23fe7b1`) |
 | `lib/theme/app_gradients.dart` | **delete** after AppShell, `book_appointment_screen.dart` and `appointment_details_screen.dart` stop using it. Replaced by `app_colors.dart`, `app_typography.dart`, `app_spacing.dart`, `app_radii.dart`, `app_theme.dart`. |
 | `ThemeData` inline in `app_view.dart` | **move** to `lib/theme/app_theme.dart` |
 
@@ -677,7 +684,7 @@ Sections, which are inline compositions and not widgets: profile groups (Section
 | home → `_ComparisonsPreview` | **delete** from Home (decided). Past comparisons live only on the Compare tab as `ListRow` items. |
 | home → `_WoundSelectionCard` ⧉ | replace with screen widget `RecordSlotCard` |
 | home → wound-picker bottom sheet | replace with `AppSheet` + `ListRow` + `WoundThumbnail` |
-| compare_progress → whole screen incl. `_WoundSelectionCard` ⧉ and its sheet ⧉ | **delete** (unused) |
+| compare_progress → whole screen incl. `_WoundSelectionCard` ⧉ and its sheet ⧉ | **Deleted** (`23fe7b1`) |
 | dashboard → `_WoundTypeSelector` | **delete**. Wound selection happens on the Wounds tab, which opens the detail container for one site. |
 | dashboard → `_SectionHeader` ⧉ | replace with `SectionHeader` |
 | dashboard → `_EmptyDashboard`, `_EmptyCard`, `_FailureView` | replace with `StateView` |
@@ -991,11 +998,24 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
 **Batch 0 — Theme** (CLAUDE.md step "theme"). Not components.
 - Files:
   - `lib/theme/app_colors.dart` (incl. `measureLine` / `measurePoint`), `app_typography.dart`, `app_spacing.dart`, `app_radii.dart`
-  - `app_theme.dart`: light only; `ThemeData` incl. `SnackBar`, `Switch`, `DatePicker`, `Dialog` themes; flat, no shadows
-  - `lib/components/formatters.dart`
-  - Inter font assets, `OFL.txt` and the pubspec entry
+  - `app_theme.dart`: light only; full `ThemeData` incl. app bar, button, input, `SnackBar`, `Switch`, `Dialog`, bottom sheet and `DatePicker` themes; flat, no shadows.
+    - Hand-built `ColorScheme`: **every role Material 3 widgets fall back on is set explicitly to a palette token**, so date pickers, menus, chips and sheets get no off-palette tints. That covers:
+      - primary / secondary / tertiary families
+      - error family
+      - surface, `onSurface`, `onSurfaceVariant`
+      - `surfaceContainerLowest` / `Low` / (base) / `High` / `Highest`, `surfaceDim` / `surfaceBright`
+      - outline, `outlineVariant`
+      - `inverseSurface` / `onInverseSurface` / `inversePrimary`
+      - shadow, scrim
+      - `surfaceTint = transparent`
+    - Any role left default must be commented as deliberate.
+    - Theme files are generic and hold no sample data.
+    - No global `toolbarHeight`, `visualDensity`, `materialTapTargetSize` or `iconButtonTheme`, and button minimum height ≤ 48 (§7).
+  - `lib/components/formatters.dart` (`formatDoctorName` returns `null` when there's no name; "—" only for missing numbers)
+  - Inter font assets, `OFL.txt` and the pubspec entry (download only after approval)
   - `components.dart` barrel
-  - the empty `lib/dev/component_gallery_screen.dart`
+  - the empty `lib/dev/component_gallery_screen.dart`, plus **`lib/dev/main_gallery.dart`**, a separate entry point (`flutter run -t lib/dev/main_gallery.dart`) that opens the gallery with `AppTheme.light()`. It isn't reachable from the app, and there's no Profile button.
+  - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
 **Batch T — Measurement tests** (new; right after Batch 0, before any screen that displays a measurement).
@@ -1070,7 +1090,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
 - Then the restyle of Reference and BoundingBox, within §7.
 
 **Deletions (approved):**
-- `compare_progress_screen.dart` and `lib/widgets/` can go any time; suggested with Batch 0.
+- `compare_progress_screen.dart` and `lib/widgets/`: **done** (`23fe7b1`).
 - `app_gradients.dart` goes once App shell, Book appointment and Appointment details no longer import it.
 - Old `lib/components/` widgets go as each replacement lands.
 
@@ -1093,7 +1113,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | 9 | Healing status | Latest calibrated check vs one 2–4 weeks earlier (fallback: trend held across the last 3 calibrated checks); never just the last two. `notEnoughData` "Not enough checks yet". Thresholds are constants in one place (values open). "Next photo due" dropped |
 | 10 | Area source | Investigated (§7c). Not proven, so box area stays for now. px² state stays visible |
 | 11 | Dressing guidance | Kept, with 3 states noGuidance / aiSuggestion / clinicApproved. Needs a data source |
-| 12 | Doctor note | Latest = that check's note; Progress = most recent note for the wound. "Dr. <surname>" |
+| 12 | Doctor note | Latest = that check's note; Progress = most recent note for the wound. **Revised (review 7):** "Dr. <display name from data>". No surname derivation; null name → the name line is hidden |
 | 13 | Unbuilt features | Removed: bell, Message team, Hide wound photos, Data and privacy, Next photo due. Kept: Add to calendar |
 | 14 | Mark the wound | App geometry exactly per §7; high-contrast reference-line colours |
 | 15 | Steps | 4: Choose → Set scale → Mark → Analyse |
@@ -1109,7 +1129,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | 25 | Theme mode | Light only; `ThemeBloc` stays wired |
 | 26 | Elevation | Strictly flat (scrim + border). Appointments top-bar "Book", no FAB |
 | 27 | Density | Accepted over 4 blocks on scrolling screens |
-| 28 | Deletions | `compare_progress_screen.dart`, `lib/widgets/`, later `app_gradients.dart` |
+| 28 | Deletions | `compare_progress_screen.dart` and `lib/widgets/` deleted (`23fe7b1`); `app_gradients.dart` later |
 | 29 | Viewer location | `FullScreenImageViewer` in `lib/components/` |
 | 30 | Third-party imports | `fl_chart` and `cached_network_image` allowed in components |
 | A | Measurement tests | New Batch T right after Batch 0. Letterbox conversion checked (§7a) |
@@ -1130,6 +1150,9 @@ Each batch adds its components to the gallery with every variant and state liste
 | P | Batch T logic move | Approved for `reference_object.dart` and `UploadBloc`: identical behaviour (except decision G), only call sites change in widgets, no widget-tree, size or gesture changes (review 4) |
 | Q | Appointment type | Missing field logged in `design/backlog.md` (review 4) |
 | R | Mask area | **Approved (review 5):** mask area (`total_pixels / pixelsPerCm²`) when `tissue_stats` exists and a scale is set; otherwise box area labelled "approx.". Deltas and healing trend only compare checks measured the same way. Before Batch 6: check stored masks and propose a backfill (9b-1) |
+| S | Doctor name format | `formatDoctorName` prefixes "Dr. " to the display name from data and returns `null` when absent. Components hide the name line; `ReviewChip` shows just "Reviewed". "—" only for missing numbers (review 7) |
+| T | No sample data in components | All displayed data comes from inputs filled from BLoC state; no Stitch sample values or default data in components; sample data only in `lib/dev/`; optional data must render sensibly when missing (review 7) |
+| U | Gallery entry point | `lib/dev/main_gallery.dart` (`flutter run -t lib/dev/main_gallery.dart`); no in-app button (review 7) |
 
 ### 9b. Still open
 
