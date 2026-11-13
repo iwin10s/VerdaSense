@@ -1,0 +1,29 @@
+# Enhancements backlog
+
+## Wound detection false positives
+- Normal skin (no wound) and a plain wall passed the 0.80 confidence cutoff; saved as "100% slough" (best_k = 1).
+- Ideas: patient confirmation step ("Is this your wound?") after analysis; Space returns quality signals (mask-to-box ratio, contrast with surrounding skin, likely_wound flag); doctor review as final check.
+- Raising the confidence cutoff won't fix it (wall scored 0.928).
+
+## Tissue classification
+- Reference colours calibrated on 2 images only; build a labelled test set (5–10 images).
+- Necrotic untested. No epithelial class (pale new skin labelled slough).
+## Appointment type (online vs in-person)
+- No appointment-type field exists. `book-slot` always requests a Google Meet link, so every booking has `meet_link`, which can't tell online from in-person visits.
+- Until a type field exists (e.g. `appointment_type: online | in_person`, set at booking), the app shows no "Online" label and no Meet link in the Booked dialog or AppointmentCard.
+- Needs: DB column, a `book-slot` change (only request a Meet link for online), a model field, and a type choice in the booking UI.
+
+## Dressing guidance data source
+- The Latest tab has a DressingGuidanceCard with three states: noGuidance / aiSuggestion / clinicApproved. There is no data source yet, so it always shows "Dressing guidance isn't available for this check yet."
+- Needs: where suggestions come from (Space output or a rules table), a field on the wound record (e.g. `dressing_suggestion`), and clinic approval tied to doctor review. Touches the wound repository interface.
+
+## Doctor review (human-in-the-loop)
+- The UI already supports optional review fields: ReviewChip ("Reviewed · Dr. <surname>" / "Awaiting review"), DoctorNoteCard (Latest = that check's note; Progress = the wound's most recent note).
+- Needs: fields such as `review_status`, `reviewer_name`, `note`, `noted_at` on the wound record, plus a clinician dashboard to write them. Touches the wound repository interface.
+- Until it's live, the UI shows "Awaiting review" and the line "Measured by AI. Ask your clinic if you're unsure."; the phrase "Your clinic reviews every check" must not appear.
+
+## Mask-area backfill for older checks
+- Wound area now uses the mask (`total_pixels / pixelsPerCm²`) when `tissue_stats` exists and a scale is set; otherwise box area, labelled "approx.". Deltas and healing trend only compare checks measured the same way.
+- Older checks have no `tissue_stats`, so a wound's history can mix methods.
+- Before Batch 6: check (read-only) that masks exist in Supabase storage at `{userId}/segmentation_mask/{imageName}_mask.webp` and match the original image size.
+- If they do: one-time admin backfill (dry run first) that counts mask pixels for old checks and stores them (e.g. a `mask_pixels` column or `tissue_stats.total_pixels`). Needs a schema/model decision and approval.
