@@ -4,6 +4,9 @@
 - Normal skin (no wound) and a plain wall passed the 0.80 confidence cutoff; saved as "100% slough" (best_k = 1).
 - Ideas: patient confirmation step ("Is this your wound?") after analysis; Space returns quality signals (mask-to-box ratio, contrast with surrounding skin, likely_wound flag); doctor review as final check.
 - Raising the confidence cutoff won't fix it (wall scored 0.928).
+- Case found in the Batch 0 simulator check (13 Nov 2026): a box drawn on **normal scalp** (no wound) produced a mask that exactly matched the box, which was then classified into tissue types.
+  - So **mask area won't catch this kind of false positive**: mask area ≈ box area, and the size looks plausible.
+  - A low mask-to-box ratio is therefore not a reliable "no wound" signal on its own. Detection needs other signals (patient confirmation, contrast with surrounding skin, a likely_wound flag, doctor review).
 
 ## Tissue classification
 - Reference colours calibrated on 2 images only; build a labelled test set (5–10 images).
@@ -45,3 +48,7 @@
 - The doctor-review feature needs an explicit **display-name field** for each doctor (e.g. `display_name`, such as "Tan Mei Ling" or "Nurul Aina"). The app only shows "Dr. " + that value.
 - The app never derives a surname from a full name: Chinese names put the family name first, and Malay names have no surname.
 - When no name is available, the UI hides the name line (ReviewChip shows just "Reviewed").
+
+## Overlapping boxes in box area
+- Box area sums `width × height` of every drawn box, so overlapping boxes count the overlap twice and inflate the area. Pinned as current behaviour in Batch T-a.
+- Becomes moot once mask area is used (the Space unions masks, §7c). Otherwise it needs a union-of-rectangles area. It still affects checks that fall back to box area.

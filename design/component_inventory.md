@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 8: reviews 1–7 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 9: reviews 1–8 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -476,6 +476,9 @@ All chips include an icon **and** a label. Colour is never the only signal.
   - Fixed labels: "Healthy (granulation)", "Slough (yellow, soft)", "Dead tissue (necrotic)".
   - Note: Stitch uses "Granulation – healthy red tissue" etc. **instead**.
 - States: with %, without % (tissue map / comparison maps), horizontal compact, vertical.
+- **Placement (decided):** on phones the legend goes **above or below** the image, never beside it. The labels ("Healthy (granulation)", "Slough (yellow, soft)", "Dead tissue (necrotic)") are too long for a side column. Labels wrap; they never ellipsise or overflow.
+  - Found in the Batch 0 check: the old side-by-side legend on Analysis → Tissue Breakdown overflowed by 0.5px with just "Granulation" in Inter.
+  - The gallery shows the legend under the longest labels at 360px width.
 - Screens: Latest tissue map, Progress-Tissue, Comparison result (tissue maps + overlay legend via `LegendItem` with Healed area / Remaining wound).
 - Replaces: `_TissueLegendDot` (dashboard), `_TissueLabel` (analysis), `_LegendItem` (comparison).
 
@@ -1018,27 +1021,54 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Batch T — Measurement tests** (new; right after Batch 0, before any screen that displays a measurement).
-- `flutter_test` is already a dev dependency, but there is no `test/` folder yet.
-- To make the maths testable, the pure functions must be extracted from widgets / the BLoC into plain Dart under **`lib/measurement/`** (decided), e.g. `lib/measurement/measurement.dart`. Progress, Wound history, Home, Wounds and the upload flow all use it.
-  - **Approved (review 4), with these conditions:**
-    - behaviour is identical, except the clamping decided in §7a
-    - only the call sites change in the widgets
-    - no changes to widget trees, sizes or gestures in `reference_object.dart` or `bounding_box_screen.dart`
-  - `UploadBloc.convertUiBoxesToOriginal` delegates to the extracted function.
-- Tests:
-  1. **pixelsPerCm:** line length in original pixels ÷ real-world cm (now `_calculatePixelsPerCm` in `reference_object.dart`, plus the `local / baseScale` conversion). Cases: horizontal, diagonal, zoomed (`baseScale ≠ 1`), zero length, invalid cm.
-  2. **UI-to-image box conversion** (`UploadBloc.convertUiBoxesToOriginal`, already a public method). Cases:
-     - letterbox top/bottom (wide body, tall image) and left/right
-     - exact fit
-     - image smaller than the body (upscaled)
-     - box touching the letterbox band / partly outside the image: **clamped** to the image bounds (decided, §7a risk 1); a box entirely in the band is dropped; **all boxes dropped** → `UploadBloc` emits error "Draw the box over the wound in the photo" and the repository is never called (bloc test with a fake repository)
-     - **EXIF:** fixture JPEG with orientation 6. Decoded width/height are the oriented ones, and the converted boxes fall inside them (decided)
-     - round trip UI → image → UI
-  3. **Area in cm²** (the `_calculateArea` duplicated in `dashboard_screen.dart` and `wound_history_screen.dart`, extracted once into `lib/measurement/`. Both screens then use it, so they show identical values). Cases: one box, multiple boxes, `pixelsPerCm == null` → uncalibrated px², zero boxes.
-  4. **Healing status** rule (`lib/measurement/healing_status_rules.dart`, returns `HealingTrend`) with the threshold constants: fewer than 2 calibrated checks → `notEnoughData`; short span → `notEnoughData`; 14–28 day lookback; 3-check fallback; uncalibrated checks ignored.
-  5. **Mask area** (only if §7c is confirmed): `total_pixels / ppc²`, resized-mask scaling, and fallback to the box.
-- Unlocks: any screen that shows area, delta or healing status. Also unlocks the later restyle of Reference and BoundingBox.
+**Batch T — Measurement maths and tests.** Right after Batch 0 (`7f45448`, done), split into three commits.
+
+`lib/measurement/` uses Dart plus **`dart:ui` geometry types** (`Offset`, `Size`, `Rect`) only. No `package:flutter`, BLoCs or repositories, and components never import it (decision V).
+
+The extraction is approved with conditions (review 4):
+- behaviour identical in T-a
+- only call sites change in widgets
+- no changes to widget trees, sizes or gestures in `reference_object.dart` / `bounding_box_screen.dart`
+
+**T-a — Pure extraction (behaviour identical).**
+- **Files:**
+  - `scale.dart`: `containFit`, `baseScaleFor`, `toImagePixels`, `pixelsPerCm`
+  - `box_conversion.dart`: `uiBoxesToImage`
+  - `wound_area.dart`: `boxArea(Iterable<Size>, double? ppc)` → `WoundArea { value, calibrated }`
+  - `measurement.dart`: barrel
+- **Call sites:**
+  - `reference_object.dart` (fitted size, `local / baseScale`, `_calculatePixelsPerCm`)
+  - `UploadBloc.convertUiBoxesToOriginal` (stays public and delegates)
+  - `dashboard_screen.dart` and `wound_history_screen.dart`: both `_calculateArea` copies are removed
+- **Tests pin CURRENT behaviour:**
+  - letterbox both axes, exact fit, upscale, round trip
+  - **unclamped** boxes partly in the letterbox band (negative / past-the-edge coordinates)
+  - overlapping boxes counted twice
+  - no boxes → 0
+  - scale null / 0 / negative → uncalibrated px²
+  - `pixelsPerCm` with a zero-length line → 0, and with cm = 0 → infinity. This documents the raw function; the length dialog already rejects ≤ 0.
+  - An old-vs-new equivalence table.
+  - The geometry guard still passes.
+
+**T-b — Behaviour changes.**
+- **Clamping:** converted boxes are clamped to `[0, W] × [0, H]`, and boxes left with zero area are dropped.
+- **Stopping the upload:** if all boxes are dropped, `UploadBloc._onSaved` emits error "Draw the box over the wound in the photo" before calling the repository.
+- **Tests:**
+  - The pinned unclamped test is updated to the clamped result.
+  - Dropping: a box entirely in the band; a mix of valid and invalid boxes.
+  - **Bloc test** with a recording fake repository:
+    1. all boxes in the band → error state with the new message, **0 repository calls**
+    2. then **redraw with a valid box → save → the repository IS called**, so the bloc doesn't stay stuck in the error state
+    3. a control case where one valid box saves directly
+  - **EXIF:** fixture `test/fixtures/exif_orientation_6.jpg`, a 40×30 JPEG tagged orientation 6. It's made with macOS `sips` and a Python byte script (no new dependency), and the method is documented next to the file. The test asserts it decodes as 30×40 and that converted boxes fall inside.
+- **Length dialog:** it already rejects empty, 0 and negative input (`val > 0`), but silently: OK does nothing and no error is shown. Adding an error message is open question 9b-3.
+
+**T-c — Healing rules and mask area.** Later, **just before Batch 6** (decided):
+- `healing_status_rules.dart` (`HealingTrend`, provisional constants)
+- mask area `total_pixels / ppc²` with the same-method rule
+- their tests
+
+- Unlocks: T-a and T-b unlock the Reference / BoundingBox restyle (within §7). T-c unlocks the screens that show healing status or mask area.
 
 **Batch 1 — Foundations:** `AppButton`, `AppCard`, `SectionHeader`, `IconTile`.
 - Unlocks: nothing complete yet; base for everything.
@@ -1082,6 +1112,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
 - Unlocks: **Home** (complete), **Progress — Wound size**, **Latest** (outline view).
 
 **Batch 7 — Tissue and images:** `TissueCompositionBar`, `TissueLegend` + `LegendItem`, `WoundImageFrame`, `FullScreenImageViewer`.
+- Layout rule: `TissueLegend` sits above or below `WoundImageFrame` on phones, never beside it (C27).
 - Unlocks: **Latest — Tissue map**, **Progress — Tissue**, **Compare**, **Comparison result**. That completes the Wound area.
 - After it: theme-only pass on **`wound_history_screen.dart`** (`CheckListRow`, `StatTile`, `StateView`, `AppTopBar`; layout unchanged).
 
@@ -1153,6 +1184,9 @@ Each batch adds its components to the gallery with every variant and state liste
 | S | Doctor name format | `formatDoctorName` prefixes "Dr. " to the display name from data and returns `null` when absent. Components hide the name line; `ReviewChip` shows just "Reviewed". "—" only for missing numbers (review 7) |
 | T | No sample data in components | All displayed data comes from inputs filled from BLoC state; no Stitch sample values or default data in components; sample data only in `lib/dev/`; optional data must render sensibly when missing (review 7) |
 | U | Gallery entry point | `lib/dev/main_gallery.dart` (`flutter run -t lib/dev/main_gallery.dart`); no in-app button (review 7) |
+| V | `lib/measurement/` types | Dart plus `dart:ui` geometry types (`Offset`, `Size`, `Rect`) accepted; this replaces "pure Dart with own value classes". Still no `package:flutter` imports (review 8) |
+| W | Batch T split | T-a pure extraction (behaviour identical, pinned tests); T-b clamping, dropping, empty-upload stop, EXIF test, plus a bloc test that error → redraw → save calls the repository; T-c healing rules and mask area just before Batch 6 (review 8) |
+| X | Overlapping boxes | Counted twice by box area today; pinned in T-a, logged in the backlog (moot once mask area is used) (review 8) |
 
 ### 9b. Still open
 
@@ -1168,3 +1202,4 @@ None of these block Batch 0 (theme) or Batch T (measurement tests).
      - It needs a DB column or JSON shape decision and touches the repository model, so the full plan comes to you for approval.
    - **If they aren't stored**, the per-wound "same method" rule stands: box area for any comparison that includes an old check.
 2. **Rotation (EXIF) check:** moved to `design/backlog.md` ("Portrait photo rotation (EXIF) test") and `design/release-checklist.md`. Deadline: before the upload-flow restyle or at the first real-device test, whichever comes first. Not a blocker for Batch 0.
+3. **Length dialog error message.** The "Enter real-world length" dialog already rejects empty, 0 and negative input, but silently: OK does nothing. Add an inline error ("Enter a length greater than 0 cm") in T-b? I recommend yes. It's a small change inside the dialog with no geometry impact, but it touches `reference_object.dart`, so it needs your OK.
