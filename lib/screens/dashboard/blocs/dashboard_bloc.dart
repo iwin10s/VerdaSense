@@ -20,6 +20,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     on<DashboardCleared>(_onCleared);
     on<DashboardWoundTypeSelected>(_onWoundTypeSelected);
     on<_DashboardWoundsUpdated>(_onWoundsUpdated);
+    on<_DashboardFailed>(_onFailed);
   }
 
   Future<void> _onStarted(
@@ -27,15 +28,29 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     Emitter<DashboardState> emit,
   ) async {
     emit(const DashboardState(status: DashboardStatus.loading));
+    await _subscribe(emit);
+  }
 
+  /// Reloads like [DashboardStarted] but keeps the selected site, so a
+  /// refresh (pull-to-refresh, or after an upload) doesn't jump to another
+  /// wound.
+  Future<void> _onRefresh(
+    DashboardRefreshRequested event,
+    Emitter<DashboardState> emit,
+  ) async {
+    emit(DashboardState(
+      status: DashboardStatus.loading,
+      selectedWoundType: state.selectedWoundType,
+    ));
+    await _subscribe(emit);
+  }
+
+  Future<void> _subscribe(Emitter<DashboardState> emit) async {
     try {
       await _woundSubscription?.cancel();
       _woundSubscription = _woundRepository.getWounds().listen(
         (wounds) => add(_DashboardWoundsUpdated(wounds)),
-        onError: (Object e) => emit(DashboardState(
-          status: DashboardStatus.failure,
-          errorMessage: _humanizeError(e),
-        )),
+        onError: (Object e) => add(_DashboardFailed(_humanizeError(e))),
       );
     } catch (e) {
       emit(DashboardState(
@@ -45,11 +60,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
-  Future<void> _onRefresh(
-    DashboardRefreshRequested event,
-    Emitter<DashboardState> emit,
-  ) async {
-    add(const DashboardStarted());
+  void _onFailed(_DashboardFailed event, Emitter<DashboardState> emit) {
+    emit(DashboardState(
+      status: DashboardStatus.failure,
+      errorMessage: event.message,
+    ));
   }
 
   Future<void> _onCleared(
@@ -148,4 +163,12 @@ class _DashboardWoundsUpdated extends DashboardEvent {
 
   @override
   List<Object?> get props => [wounds];
+}
+
+class _DashboardFailed extends DashboardEvent {
+  const _DashboardFailed(this.message);
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
 }

@@ -100,4 +100,14 @@ void main() {
     expect(find.textContaining('Size change'), findsOneWidget, reason: 'only the Leg comparison');
     expect(bloc.state.status, isNot(ComparisonStatus.failure));
   });
+
+  test('close() finishes while the wounds stream is still open (no leaked listener)', () async {
+    final repo = _repo();
+    addTearDown(repo.close);
+    final bloc = ComparisonBloc(woundRepository: repo)
+      ..add(const ComparisonStarted(woundType: 'Leg'));
+    await pumpEventQueue();
+    await bloc.close().timeout(const Duration(seconds: 2));
+    expect(bloc.isClosed, isTrue);
+  });
 }

@@ -50,4 +50,18 @@ void main() {
     await pumpEventQueue();
     expect(bloc.state.woundTypes, ['Default Wound', 'Head', 'Leg']);
   });
+
+  test('a refresh keeps the selected site (a full start still resets it)', () async {
+    await pumpEventQueue();
+    bloc.add(const DashboardWoundTypeSelected('Head'));
+    await pumpEventQueue();
+    bloc.add(const DashboardRefreshRequested());
+    await pumpEventQueue();
+    expect(bloc.state.selectedWoundType, 'Head');
+    expect(bloc.state.filteredWounds.single.originalImageName, 'head-1');
+
+    bloc.add(const DashboardStarted());
+    await pumpEventQueue();
+    expect(bloc.state.selectedWoundType, 'Default Wound', reason: 'first site, as before');
+  });
 }

@@ -14,7 +14,6 @@ import 'comparison_state.dart';
 
 class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   final WoundRepository _woundRepository;
-  StreamSubscription<List<WoundImageModel>>? _woundSubscription;
   StreamSubscription<List<WoundComparisonModel>>? _comparisonSubscription;
 
   /// Site the picker and history are limited to; null = every site.
@@ -78,33 +77,36 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     emit(state.copyWith(status: ComparisonStatus.loading));
     _watchComparisons();
 
-    try {
-      await _woundSubscription?.cancel();
-      _woundSubscription = _woundRepository.getWounds().listen(null);
-
-      await for (final wounds in _woundRepository.getWounds()) {
-        final siteWounds = wounds.where(_inSite).toList();
-        _siteImageNames = {for (final w in siteWounds) w.originalImageName};
-        final List<WoundImageModel> availableWounds = [];
-        for (final wound in siteWounds) {
-          try {
-            final overlayUrl =
-                await _woundRepository.getOverlayUrl(wound.originalImageName);
-            if (overlayUrl != null) availableWounds.add(wound);
-          } catch (_) {}
-        }
-        emit(state.copyWith(
-          status: ComparisonStatus.success,
-          availableWounds: availableWounds,
-          comparisons: _siteComparisons(),
-        ));
-      }
-    } catch (e) {
-      emit(state.copyWith(
+    // emit.forEach (not a plain `await for`), so close() cancels the
+    // subscription: a ComparisonBloc made per wound detail screen must stop
+    // listening when the screen closes.
+    await emit.forEach<List<WoundImageModel>>(
+      _woundRepository.getWounds().asyncMap(_availableForSite),
+      onData: (availableWounds) => state.copyWith(
+        status: ComparisonStatus.success,
+        availableWounds: availableWounds,
+        comparisons: _siteComparisons(),
+      ),
+      onError: (e, _) => state.copyWith(
         status: ComparisonStatus.failure,
         errorMessage: e.toString(),
-      ));
+      ),
+    );
+  }
+
+  /// The selected site's checks that have an overlay (the picker only
+  /// offers those). Also records the site's image names for the history.
+  Future<List<WoundImageModel>> _availableForSite(List<WoundImageModel> wounds) async {
+    final siteWounds = wounds.where(_inSite).toList();
+    _siteImageNames = {for (final w in siteWounds) w.originalImageName};
+    final List<WoundImageModel> availableWounds = [];
+    for (final wound in siteWounds) {
+      try {
+        final overlayUrl = await _woundRepository.getOverlayUrl(wound.originalImageName);
+        if (overlayUrl != null) availableWounds.add(wound);
+      } catch (_) {}
     }
+    return availableWounds;
   }
 
   // Set user selection for wound A (for compare progress screen)
@@ -442,7 +444,6 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
 
   @override
   Future<void> close() {
-    _woundSubscription?.cancel();
     _comparisonSubscription?.cancel();
     return super.close();
   }

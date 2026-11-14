@@ -11,7 +11,10 @@ import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/measurement/measurement.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.showSiteSelector = true});
+
+  /// False inside the wound detail container, where the site is fixed.
+  final bool showSiteSelector;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +42,7 @@ class DashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 12),
-                if (state.woundTypes.isNotEmpty) ...[
+                if (showSiteSelector && state.woundTypes.isNotEmpty) ...[
                   _WoundTypeSelector(
                     woundTypes: state.woundTypes,
                     selectedType: state.selectedWoundType,
