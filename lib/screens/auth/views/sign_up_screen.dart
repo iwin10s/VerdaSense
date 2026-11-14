@@ -70,6 +70,24 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 setState(() {
                   signUpRequired = false;
                 });
+                // Email confirmation is on: there's no session yet, so go
+                // back to Sign in instead of entering the app.
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Check your email to confirm your account, then sign in.'),
+                  ),
+                );
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => BlocProvider(
+                      create: (context) => SignInBloc(
+                        context.read<AuthenticationBloc>().userRepository,
+                      ),
+                      child: const SignInScreen(),
+                    ),
+                  ),
+                );
               } else if (state is SignUpProcess) {
                 setState(() {
                   signUpRequired = true;

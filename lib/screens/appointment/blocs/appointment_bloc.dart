@@ -59,7 +59,15 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
     emit(state.copyWith(status: AppointmentStatus.cancelling));
     try {
       await _appointmentRepository.cancelAppointment(event.appointmentId);
-      emit(state.copyWith(status: AppointmentStatus.cancelSuccess));
+      emit(state.copyWith(
+        status: AppointmentStatus.cancelSuccess,
+        // The appointments stream doesn't update live (no realtime), so mark
+        // the cancelled one locally; it moves to History straight away.
+        appointments: [
+          for (final a in state.appointments)
+            a.id == event.appointmentId ? a.copyWith(status: 'cancelled') : a,
+        ],
+      ));
     } catch (e) {
       emit(state.copyWith(
           status: AppointmentStatus.error, errorMessage: e.toString()));

@@ -11,10 +11,35 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  try {
-    const { date, time, patientName, phone, userId } = await req.json()
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    return new Response(JSON.stringify({ error: 'Missing server configuration' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 500,
+    })
+  }
+  const supabase = createClient(supabaseUrl, supabaseServiceRoleKey)
 
-    if (!date || !time || !patientName || !phone || !userId) {
+  // The caller must be a signed-in user. "Verify JWT" also lets the anon key
+  // through (it is a valid JWT), so resolve the token to a real user and use
+  // that id. body.userId is ignored: it can't be trusted.
+  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const { data: { user } } = jwt
+    ? await supabase.auth.getUser(jwt)
+    : { data: { user: null } }
+  if (!user) {
+    return new Response(JSON.stringify({ error: 'Not signed in' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 401,
+    })
+  }
+  const userId = user.id
+
+  try {
+    const { date, time, patientName, phone } = await req.json()
+
+    if (!date || !time || !patientName || !phone) {
       throw new Error('Missing required fields')
     }
 
@@ -22,10 +47,8 @@ serve(async (req) => {
     const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET')
     const refreshToken = Deno.env.get('GOOGLE_REFRESH_TOKEN')
     const calendarId = Deno.env.get('CLINIC_CALENDAR_ID')
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
-    if (!clientId || !clientSecret || !refreshToken || !calendarId || !supabaseUrl || !supabaseServiceRoleKey) {
+    if (!clientId || !clientSecret || !refreshToken || !calendarId) {
       throw new Error('Missing server configuration')
     }
 
@@ -98,8 +121,7 @@ serve(async (req) => {
     const meetLink = eventData.conferenceData?.entryPoints
       ?.find((e: any) => e.entryPointType === 'video')?.uri ?? null
 
-    // 4. Insert into Supabase appointments table
-    const supabase = createClient(supabaseUrl, supabaseServiceRoleKey)
+    // 4. Insert into Supabase appointments table (service role, verified user id)
     const { data, error } = await supabase
       .from('appointments')
       .insert({

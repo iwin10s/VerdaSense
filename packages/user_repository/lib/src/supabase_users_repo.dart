@@ -109,6 +109,14 @@ class SupabaseUsersRepo implements UserRepository{
 
   @override
   Future<void> setUserData(MyUser user) async {
+    // With email confirmation on, sign-up returns no session. The profile
+    // row is created by the on_auth_user_created trigger, and RLS rejects
+    // writes without a session, so skip the upsert. The row is loaded on the
+    // first sign-in. Also stops a signed-out user being emitted as signed in.
+    if (_supabase.auth.currentSession == null) {
+      log('[SupabaseUsersRepo] No session; skipping user upsert (row created by trigger).');
+      return;
+    }
     try {
       final storagePath = _extractStoragePath(user.profileImageUrl);
       log('[SupabaseUsersRepo] Attempting to upsert user data: ${user.userId}, profileImageUrl path: $storagePath');
