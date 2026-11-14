@@ -19,9 +19,49 @@ class FakeWoundRepository implements WoundRepository {
     yield* _wounds.stream;
   }
 
+  final _comparisons = StreamController<List<WoundComparisonModel>>.broadcast();
+  List<WoundComparisonModel>? _lastComparisons;
+
+  void emitComparisons(List<WoundComparisonModel> comparisons) {
+    _lastComparisons = comparisons;
+    _comparisons.add(comparisons);
+  }
+
+  @override
+  Stream<List<WoundComparisonModel>> getComparisons() async* {
+    if (_lastComparisons != null) yield _lastComparisons!;
+    yield* _comparisons.stream;
+  }
+
+  /// Image names that have an overlay (everything, by default).
+  Set<String>? withOverlay;
+
+  @override
+  Future<String?> getOverlayUrl(String imageName) async =>
+      (withOverlay == null || withOverlay!.contains(imageName)) ? 'overlay:$imageName' : null;
+
+  /// Ends every stream. ComparisonBloc listens with a plain `await for`,
+  /// and Bloc.close waits for running handlers, so close this first.
+  Future<void> close() async {
+    await _wounds.close();
+    await _comparisons.close();
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+WoundComparisonModel fakeComparison(String id, String a, String b) => WoundComparisonModel(
+      id: id,
+      userId: 'u',
+      woundAImageName: a,
+      woundBImageName: b,
+      previousDate: null,
+      currentDate: null,
+      sizeChangePct: -10,
+      overlayPath: null,
+      createdAt: null,
+    );
 
 /// A check with one 10×10 box, newest-first friendly.
 WoundImageModel fakeCheck(

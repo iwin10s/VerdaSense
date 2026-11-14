@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
+import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
 
+/// All saved comparisons, from the nearest [ComparisonBloc] (push it with
+/// `BlocProvider.value`).
 class ComparisonHistoryScreen extends StatelessWidget {
   const ComparisonHistoryScreen({super.key});
 
@@ -14,16 +17,17 @@ class ComparisonHistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: MyAppBar(title: 'Comparison History'),
-      body: StreamBuilder<List<WoundComparisonModel>>(
-        stream: context.read<WoundRepository>().getComparisons(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      // History comes from the nearest ComparisonBloc (per site when it was
+      // started with a woundType), not a stream opened in build().
+      body: BlocBuilder<ComparisonBloc, ComparisonState>(
+        builder: (context, state) {
+          if (!state.comparisonsLoaded) {
             return const Center(
               child: CircularProgressIndicator(),
             );
           }
 
-          if (snapshot.hasError) {
+          if (state.comparisonsError != null) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -44,7 +48,7 @@ class ComparisonHistoryScreen extends StatelessWidget {
             );
           }
 
-          final comparisons = snapshot.data ?? [];
+          final comparisons = state.comparisons;
 
           if (comparisons.isEmpty) {
             return Center(

@@ -27,6 +27,9 @@ class ComparisonState extends Equatable {
     this.errorMessage,
     this.availableWounds = const [],
     this.comparisonDate,
+    this.comparisons = const [],
+    this.comparisonsLoaded = false,
+    this.comparisonsError,
   });
 
   final ComparisonStatus status;
@@ -47,6 +50,14 @@ class ComparisonState extends Equatable {
   final List<WoundImageModel> availableWounds;
   final DateTime? comparisonDate;
 
+  /// Saved comparisons for the selected site (all sites when none), newest
+  /// first as the repository returns them.
+  final List<WoundComparisonModel> comparisons;
+
+  /// True once the comparison history has loaded at least once.
+  final bool comparisonsLoaded;
+  final String? comparisonsError;
+
   ComparisonState copyWith({
     ComparisonStatus? status,
     WoundImageModel? woundA,
@@ -63,6 +74,9 @@ class ComparisonState extends Equatable {
     String? errorMessage,
     List<WoundImageModel>? availableWounds,
     DateTime? comparisonDate,
+    List<WoundComparisonModel>? comparisons,
+    bool? comparisonsLoaded,
+    String? comparisonsError,
   }) {
     return ComparisonState(
       status: status ?? this.status,
@@ -80,6 +94,9 @@ class ComparisonState extends Equatable {
       errorMessage: errorMessage ?? this.errorMessage,
       availableWounds: availableWounds ?? this.availableWounds,
       comparisonDate: comparisonDate ?? this.comparisonDate,
+      comparisons: comparisons ?? this.comparisons,
+      comparisonsLoaded: comparisonsLoaded ?? this.comparisonsLoaded,
+      comparisonsError: comparisonsError ?? this.comparisonsError,
     );
   }
 
@@ -100,6 +117,9 @@ class ComparisonState extends Equatable {
         errorMessage,
         availableWounds,
         comparisonDate,
+        comparisons,
+        comparisonsLoaded,
+        comparisonsError,
       ];
 }
 

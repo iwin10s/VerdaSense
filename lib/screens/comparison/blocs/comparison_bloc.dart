@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import 'comparison_event.dart';
@@ -14,6 +15,15 @@ import 'comparison_state.dart';
 class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   final WoundRepository _woundRepository;
   StreamSubscription<List<WoundImageModel>>? _woundSubscription;
+  StreamSubscription<List<WoundComparisonModel>>? _comparisonSubscription;
+
+  /// Site the picker and history are limited to; null = every site.
+  String? _site;
+
+  /// Image names of the site's checks, used to match saved comparisons
+  /// (WoundComparisonModel has no woundType).
+  Set<String> _siteImageNames = const {};
+  List<WoundComparisonModel> _allComparisons = const [];
 
   ComparisonBloc({required WoundRepository woundRepository})
       : _woundRepository = woundRepository,
@@ -26,6 +36,37 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     on<ComparisonCompareRequested>(_onCompareRequested);
     on<ComparisonLoadFromHistory>(_onLoadFromHistory);
     on<ComparisonWoundsRefreshed>(_onWoundsRefreshed);
+    on<_ComparisonsUpdated>(_onComparisonsUpdated);
+    on<_ComparisonsFailed>(_onComparisonsFailed);
+  }
+
+  bool _inSite(WoundImageModel wound) => _site == null || woundSiteOf(wound) == _site;
+
+  /// The saved comparisons that belong to the selected site.
+  List<WoundComparisonModel> _siteComparisons() => _site == null
+      ? _allComparisons
+      : [
+          for (final c in _allComparisons)
+            if (_siteImageNames.contains(c.woundAImageName) ||
+                _siteImageNames.contains(c.woundBImageName))
+              c,
+        ];
+
+  void _watchComparisons() {
+    _comparisonSubscription?.cancel();
+    _comparisonSubscription = _woundRepository.getComparisons().listen(
+      (comparisons) => add(_ComparisonsUpdated(comparisons)),
+      onError: (Object e) => add(_ComparisonsFailed(e.toString())),
+    );
+  }
+
+  void _onComparisonsUpdated(_ComparisonsUpdated event, Emitter<ComparisonState> emit) {
+    _allComparisons = event.comparisons;
+    emit(state.copyWith(comparisons: _siteComparisons(), comparisonsLoaded: true));
+  }
+
+  void _onComparisonsFailed(_ComparisonsFailed event, Emitter<ComparisonState> emit) {
+    emit(state.copyWith(comparisonsLoaded: true, comparisonsError: event.message));
   }
 
   // Fetch the available wounds
@@ -33,15 +74,19 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     ComparisonStarted event,
     Emitter<ComparisonState> emit,
   ) async {
+    _site = event.woundType;
     emit(state.copyWith(status: ComparisonStatus.loading));
+    _watchComparisons();
 
     try {
       await _woundSubscription?.cancel();
       _woundSubscription = _woundRepository.getWounds().listen(null);
 
       await for (final wounds in _woundRepository.getWounds()) {
+        final siteWounds = wounds.where(_inSite).toList();
+        _siteImageNames = {for (final w in siteWounds) w.originalImageName};
         final List<WoundImageModel> availableWounds = [];
-        for (final wound in wounds) {
+        for (final wound in siteWounds) {
           try {
             final overlayUrl =
                 await _woundRepository.getOverlayUrl(wound.originalImageName);
@@ -51,6 +96,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         emit(state.copyWith(
           status: ComparisonStatus.success,
           availableWounds: availableWounds,
+          comparisons: _siteComparisons(),
         ));
       }
     } catch (e) {
@@ -379,7 +425,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         onTimeout: () => [],
       );
       final List<WoundImageModel> availableWounds = [];
-      for (final wound in wounds) {
+      for (final wound in wounds.where(_inSite)) {
         try {
           final overlayUrl = await _woundRepository.getOverlayUrl(wound.originalImageName);
           if (overlayUrl != null) availableWounds.add(wound);
@@ -393,6 +439,30 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       log("Failed to refresh: $e");
     }
   }
+
+  @override
+  Future<void> close() {
+    _woundSubscription?.cancel();
+    _comparisonSubscription?.cancel();
+    return super.close();
+  }
+}
+
+
+class _ComparisonsUpdated extends ComparisonEvent {
+  const _ComparisonsUpdated(this.comparisons);
+  final List<WoundComparisonModel> comparisons;
+
+  @override
+  List<Object?> get props => [comparisons];
+}
+
+class _ComparisonsFailed extends ComparisonEvent {
+  const _ComparisonsFailed(this.message);
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
 }
 
 // --------------------------------------------------------------------------

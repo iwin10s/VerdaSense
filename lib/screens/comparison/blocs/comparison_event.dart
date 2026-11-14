@@ -8,8 +8,16 @@ abstract class ComparisonEvent extends Equatable {
   List<Object?> get props => [];
 }
 
+/// Loads the checks for the A/B picker and the comparison history.
+/// [woundType] limits both to one site (a check's `woundType`, or
+/// 'Default Wound'); null = every site, the previous behaviour.
 class ComparisonStarted extends ComparisonEvent {
-  const ComparisonStarted();
+  const ComparisonStarted({this.woundType});
+
+  final String? woundType;
+
+  @override
+  List<Object?> get props => [woundType];
 }
 
 // Select wound A
