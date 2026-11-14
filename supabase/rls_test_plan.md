@@ -112,7 +112,8 @@ cancel() { curl -s -w "\nHTTP %{http_code}\n" -X POST "$URL/functions/v1/cancel-
 | 29 | Missing id | `cancel "" $A_JWT` | 400 "Missing appointmentId" |
 | 30 | Slot free again | in the app, book the slot A just cancelled | slot is offered and books |
 | 31 | In the app | B cancels `B_APPT2` from the appointment card | it moves to History as cancelled; the event is gone |
-| 32 | After the "cancel own" policy is dropped (part b) | `rest "appointments?id=eq.$B_APPT" $B_JWT -X PATCH -H "Content-Type: application/json" -d '{"status":"cancelled"}'` | 401/403 permission denied: cancelling only works through `cancel-slot` |
+| 32 | After part D (no direct cancelling) | `rest "appointments?id=eq.$B_APPT" $B_JWT -X PATCH -H "Content-Type: application/json" -d '{"status":"cancelled"}'` | 401/403 permission denied: cancelling only works through `cancel-slot` |
+| 33 | After part D, in the app | book, then cancel from the appointment card and from the details screen | both succeed; the appointment moves to History as cancelled at once (no restart); its calendar event is gone |
 
 ## App regression run (simulator, A then B)
 

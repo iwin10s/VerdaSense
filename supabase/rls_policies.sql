@@ -10,7 +10,8 @@
 --
 -- Run part A, check it succeeded, then run part B. Each part is one
 -- transaction: if any statement fails, the whole part is rolled back and
--- nothing changes. Part C is the rollback, commented out.
+-- nothing changes. Part C is the rollback, commented out. Part D (later)
+-- makes cancel-slot the only way to cancel.
 --
 -- Owner rule: a signed-in user reaches only rows / files whose owner is
 -- auth.uid(). Every owner column (users/wounds/wound_comparisons/
@@ -162,6 +163,8 @@ create policy "appointments: cancel own" on public.appointments
 
 revoke update on public.appointments from anon, authenticated;
 grant  update (status) on public.appointments to authenticated;
+-- (Superseded by part D: once cancel-slot is live, the "cancel own" policy
+--  and the status grant are removed, so cancelling only goes through it.)
 
 -- A8. Hardening: the app never truncates, references or triggers through
 --     the API, and TRUNCATE is not subject to RLS. Supabase grants all
@@ -239,6 +242,23 @@ create policy "app files: update own folder" on storage.objects
 commit;
 
 ------------------------------------------------------------------------------
+-- PART D: cancel only through cancel-slot (one transaction)
+--
+-- Run after the cancel-slot edge function is deployed and tested, and the
+-- app build that calls it is in use. cancel-slot uses the service role, so
+-- it is unaffected; it also deletes the Google Calendar event. A direct REST
+-- update (the old app path) could cancel without freeing the slot, which
+-- left ghost events on the clinic calendar.
+------------------------------------------------------------------------------
+
+begin;
+
+drop policy if exists "appointments: cancel own" on public.appointments;
+revoke update (status) on public.appointments from authenticated;
+
+commit;
+
+------------------------------------------------------------------------------
 -- NOT CHANGED HERE
 -- * Realtime: 0g shows no table in the supabase_realtime publication.
 -- * NULL owners: none today (0k). wounds.user_id and appointments.user_id
@@ -250,6 +270,16 @@ commit;
 -- PART C: ROLLBACK (commented out). Restores the state from the preflight.
 ------------------------------------------------------------------------------
 
+-- -- Undo part D only (brings back cancelling by direct update):
+-- begin;
+-- create policy "appointments: cancel own" on public.appointments
+--   for update to authenticated
+--   using (user_id = (select auth.uid()))
+--   with check (user_id = (select auth.uid()) and status = 'cancelled');
+-- grant update (status) on public.appointments to authenticated;
+-- commit;
+--
+-- -- Undo parts A and B (full rollback to the preflight state):
 -- begin;
 --
 -- -- Tables: back to RLS off, except appointments (it was on).
