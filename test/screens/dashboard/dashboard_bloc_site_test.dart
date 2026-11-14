@@ -1,0 +1,53 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+
+import '../../support/fake_wound_repository.dart';
+
+DateTime _d(int day) => DateTime(2026, 10, day);
+
+void main() {
+  final wounds = [
+    for (var day = 1; day <= 7; day++) fakeCheck('leg-$day', site: 'Leg', at: _d(day)),
+    fakeCheck('head-1', site: 'Head', at: _d(3)),
+    fakeCheck('none-1', at: _d(2)),
+  ];
+
+  late DashboardBloc bloc;
+  setUp(() {
+    bloc = DashboardBloc(woundRepository: FakeWoundRepository()..emit(wounds))
+      ..add(const DashboardStarted());
+  });
+  tearDown(() => bloc.close());
+
+  test('recentChecks: the newest kRecentChecksCount of the selected site', () async {
+    await pumpEventQueue();
+    bloc.add(const DashboardWoundTypeSelected('Leg'));
+    await pumpEventQueue();
+    expect(kRecentChecksCount, 5);
+    expect(bloc.state.recentChecks.map((w) => w.originalImageName),
+        ['leg-7', 'leg-6', 'leg-5', 'leg-4', 'leg-3']);
+    expect(bloc.state.checksNewestFirst, hasLength(7));
+  });
+
+  test('recentChecks with fewer checks than the limit', () async {
+    await pumpEventQueue();
+    bloc.add(const DashboardWoundTypeSelected('Head'));
+    await pumpEventQueue();
+    expect(bloc.state.recentChecks.map((w) => w.originalImageName), ['head-1']);
+  });
+
+  test('checksForSite: newest first, for any site, independent of the selection', () async {
+    await pumpEventQueue();
+    bloc.add(const DashboardWoundTypeSelected('Head'));
+    await pumpEventQueue();
+    expect(bloc.state.checksForSite('Leg').first.originalImageName, 'leg-7');
+    expect(bloc.state.checksForSite('Leg'), hasLength(7));
+    expect(bloc.state.checksForSite('Default Wound').single.originalImageName, 'none-1');
+    expect(bloc.state.checksForSite('Elbow'), isEmpty);
+  });
+
+  test('site list uses Default Wound for checks without a type', () async {
+    await pumpEventQueue();
+    expect(bloc.state.woundTypes, ['Default Wound', 'Head', 'Leg']);
+  });
+}

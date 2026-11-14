@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
@@ -82,10 +83,8 @@ class DashboardScreen extends StatelessWidget {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => WoundHistoryScreen(
-                                    woundType:
-                                        state.selectedWoundType ?? 'All',
-                                    wounds: state.filteredWounds.reversed
-                                        .toList(),
+                                    woundSite: state.selectedWoundType ??
+                                        kDefaultWoundSite,
                                   ),
                                 ),
                               )

@@ -14,6 +14,9 @@ import 'package:wound_repository/wound_repository.dart';
 /// Site name used for checks saved without a wound type.
 const String kDefaultWoundSite = 'Default Wound';
 
+/// The site a check belongs to.
+String woundSiteOf(WoundImageModel check) => check.woundType ?? kDefaultWoundSite;
+
 /// One wound site and its checks.
 class WoundSiteSummary {
   const WoundSiteSummary({
@@ -64,7 +67,7 @@ WoundArea checkArea(WoundImageModel check) => boxArea(
 List<WoundSiteSummary> groupWoundSites(List<WoundImageModel> checks) {
   final bySite = <String, List<WoundImageModel>>{};
   for (final check in checks) {
-    bySite.putIfAbsent(check.woundType ?? kDefaultWoundSite, () => []).add(check);
+    bySite.putIfAbsent(woundSiteOf(check), () => []).add(check);
   }
 
   final summaries = [

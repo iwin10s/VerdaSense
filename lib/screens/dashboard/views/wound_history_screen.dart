@@ -1,25 +1,27 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/measurement/measurement.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 
 class WoundHistoryScreen extends StatelessWidget {
-  const WoundHistoryScreen({
-    super.key,
-    required this.woundType,
-    required this.wounds,
-  });
+  const WoundHistoryScreen({super.key, required this.woundSite});
 
-  final String woundType;
-  final List<WoundImageModel> wounds; // expected newest-first
+  /// The wound site whose checks are listed (newest first, from
+  /// [DashboardBloc]).
+  final String woundSite;
 
   @override
   Widget build(BuildContext context) {
+    final wounds = context.select<DashboardBloc, List<WoundImageModel>>(
+      (bloc) => bloc.state.checksForSite(woundSite),
+    );
     return Scaffold(
-      appBar: MyAppBar(title: '$woundType – Records'),
+      appBar: MyAppBar(title: '$woundSite – Records'),
       body: wounds.isEmpty
           ? const Center(
               child: Column(

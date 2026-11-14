@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 part 'dashboard_event.dart';
@@ -81,7 +82,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
 
     final woundTypesSet = <String>{};
     for (final w in wounds) {
-      woundTypesSet.add(w.woundType ?? 'Default Wound');
+      woundTypesSet.add(woundSiteOf(w));
     }
     final woundTypes = woundTypesSet.toList()..sort();
 
@@ -109,7 +110,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     final filtered = woundType == null
         ? List<WoundImageModel>.from(wounds)
         : wounds
-            .where((w) => (w.woundType ?? 'Default Wound') == woundType)
+            .where((w) => woundSiteOf(w) == woundType)
             .toList();
 
     filtered.sort((a, b) {

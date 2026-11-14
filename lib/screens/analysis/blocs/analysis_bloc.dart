@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 part 'analysis_event.dart';
@@ -11,12 +12,20 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
   final WoundRepository _woundRepository;
   StreamSubscription<List<WoundImageModel>>? _woundSubscription;
 
+  /// Last list from the stream (newest first), so a site change needs no
+  /// new subscription.
+  List<WoundImageModel> _allWounds = const [];
+
+  /// Site the results are limited to; null = every site.
+  String? _site;
+
   AnalysisBloc({required WoundRepository woundRepository})
       : _woundRepository = woundRepository,
         super(const AnalysisState()) {
     on<AnalysisStarted>(_onStarted);
     on<AnalysisRefreshRequested>(_onRefresh);
     on<AnalysisCleared>(_onCleared);
+    on<AnalysisSiteSelected>(_onSiteSelected);
     on<_AnalysisWoundsUpdated>(_onWoundsUpdated);
     on<_AnalysisErrorOccurred>(_onErrorOccurred);
   }
@@ -24,7 +33,7 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
   Future<void> _onStarted(AnalysisStarted event, Emitter<AnalysisState> emit) async {
     // Emit a completely fresh state so no previous user's data leaks through
     // while the new subscription loads.
-    emit(const AnalysisState(status: AnalysisStatus.loading));
+    emit(AnalysisState(status: AnalysisStatus.loading, selectedSite: _site));
 
     try {
       // Cancel old subscription if any
@@ -54,28 +63,45 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
   Future<void> _onCleared(AnalysisCleared event, Emitter<AnalysisState> emit) async {
     await _woundSubscription?.cancel();
     _woundSubscription = null;
+    _allWounds = const [];
+    _site = null;
     emit(const AnalysisState());
+  }
+
+  void _onSiteSelected(AnalysisSiteSelected event, Emitter<AnalysisState> emit) {
+    _site = event.woundType;
+    // Before the first load there is nothing to filter yet; the stream's
+    // first list will apply the site.
+    if (state.status == AnalysisStatus.success) {
+      _emitResults(emit);
+    } else {
+      emit(state.withSelectedSite(_site));
+    }
   }
 
   Future<void> _onWoundsUpdated(
     _AnalysisWoundsUpdated event,
     Emitter<AnalysisState> emit,
   ) async {
-    if (event.wounds.isEmpty) {
-      emit(state.copyWith(
-        status: AnalysisStatus.success,
-        latestWound: null,
-        latestOverlayUrl: null,
-        latestTissueUrl: null,
-        recentWounds: [],
-        recentWoundsOverlayUrls: {},
-        recentWoundsTissueUrls: {},
-      ));
+    _allWounds = event.wounds;
+    _emitResults(emit);
+  }
+
+  /// Latest and recent checks for the selected site (or every site). Emits a
+  /// fresh state, so a site with no checks shows none (copyWith can't clear).
+  void _emitResults(Emitter<AnalysisState> emit) {
+    final site = _site;
+    final wounds = site == null
+        ? _allWounds
+        : _allWounds.where((w) => woundSiteOf(w) == site).toList();
+
+    if (wounds.isEmpty) {
+      emit(AnalysisState(status: AnalysisStatus.success, selectedSite: site));
       return;
     }
 
-    final latestWound = event.wounds.first;
-    final recentWounds = event.wounds.take(2).toList(); 
+    final latestWound = wounds.first;
+    final recentWounds = wounds.take(2).toList();
 
     // Build the Maps from the pre-populated models
     final recentWoundsOverlayUrls = <String, String>{};
@@ -90,7 +116,7 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
       }
     }
 
-    emit(state.copyWith(
+    emit(AnalysisState(
       status: AnalysisStatus.success,
       latestWound: latestWound,
       latestOverlayUrl: latestWound.overlayUrl,
@@ -98,6 +124,7 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
       recentWounds: recentWounds,
       recentWoundsOverlayUrls: recentWoundsOverlayUrls,
       recentWoundsTissueUrls: recentWoundsTissueUrls,
+      selectedSite: site,
     ));
   }
 
