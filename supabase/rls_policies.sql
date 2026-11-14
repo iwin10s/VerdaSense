@@ -163,6 +163,13 @@ create policy "appointments: cancel own" on public.appointments
 revoke update on public.appointments from anon, authenticated;
 grant  update (status) on public.appointments to authenticated;
 
+-- A8. Hardening: the app never truncates, references or triggers through
+--     the API, and TRUNCATE is not subject to RLS. Supabase grants all
+--     privileges to anon and authenticated by default; remove these three.
+revoke truncate, references, trigger
+  on public.users, public.wounds, public.wound_comparisons, public.appointments
+  from anon, authenticated;
+
 commit;
 
 ------------------------------------------------------------------------------
@@ -250,6 +257,9 @@ commit;
 -- alter table public.wounds            disable row level security;
 -- alter table public.wound_comparisons disable row level security;
 -- grant update on public.appointments to authenticated;
+-- grant truncate, references, trigger
+--   on public.users, public.wounds, public.wound_comparisons, public.appointments
+--   to anon, authenticated;
 --
 -- drop policy if exists "appointments: read own"   on public.appointments;
 -- drop policy if exists "appointments: cancel own" on public.appointments;
