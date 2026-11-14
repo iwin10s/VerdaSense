@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -10,16 +11,33 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
-  let debugInfo: any = { url: req.url, method: req.method, body: null, extractedDate: null, rawBody: null };
+  // Only signed-in users. "Verify JWT" also lets the anon key through (it is
+  // a valid JWT), so check that the token belongs to a real user.
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return new Response(JSON.stringify({ error: 'Missing server configuration' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 500,
+    })
+  }
+  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const { data: { user } } = jwt
+    ? await createClient(supabaseUrl, supabaseAnonKey).auth.getUser(jwt)
+    : { data: { user: null } }
+  if (!user) {
+    return new Response(JSON.stringify({ error: 'Not signed in' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 401,
+    })
+  }
+
   try {
     let date: string | null = null;
     
     if (req.method === 'POST') {
       try {
-        const text = await req.text();
-        debugInfo.rawBody = text;
-        const body = JSON.parse(text);
-        debugInfo.body = body;
+        const body = await req.json();
         date = body.date;
       } catch (e: any) {
         // body might be empty
@@ -30,7 +48,6 @@ serve(async (req) => {
       const url = new URL(req.url)
       date = url.searchParams.get('date')
     }
-    debugInfo.extractedDate = date;
 
     if (!date) {
       throw new Error('Date parameter is required (YYYY-MM-DD)')
@@ -111,7 +128,7 @@ serve(async (req) => {
     })
 
   } catch (error: any) {
-    return new Response(JSON.stringify({ error: error.message, debugInfo }), {
+    return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
     })
