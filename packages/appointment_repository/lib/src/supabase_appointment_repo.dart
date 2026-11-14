@@ -70,10 +70,16 @@ class SupabaseAppointmentRepo implements AppointmentRepository {
   @override
   Future<void> cancelAppointment(String id) async {
     try {
-      await _supabase
-          .from('appointments')
-          .update({'status': 'cancelled'})
-          .eq('id', id);
+      // The cancel-slot edge function deletes the Google Calendar event (so
+      // the slot can be booked again) and then marks the row cancelled.
+      final response = await _supabase.functions.invoke(
+        'cancel-slot',
+        body: {'appointmentId': id},
+      );
+
+      if (response.status != 200) {
+        throw Exception(response.data['error'] ?? 'Unknown error cancelling appointment');
+      }
     } catch (e, st) {
       log('Error cancelling appointment: $e\\n$st');
       rethrow;

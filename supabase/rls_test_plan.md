@@ -1,5 +1,9 @@
 # RLS test plan
 
+**Must pass before merging `fix/rls`** into `phase2` or `redesign`. One run
+covers RLS, storage, the sign-up trigger and the edge functions, including
+`cancel-slot`.
+
 Verifies that, once `supabase/rls_policies.sql` is applied, user B can't see
 or change user A's data, through the app or through direct REST and storage
 calls with the anon key. Run "before" step 2 first, to record that the hole
@@ -86,6 +90,29 @@ afterwards.
 | 22 | Anon key only, slots | same as 20 with `-H "Authorization: Bearer $ANON"` | 401 "Not signed in" |
 | 23 | B books "as A" | as 21 with `$B_JWT` | 200; the new appointment row has **B's** `user_id` (body `userId` ignored) |
 | 24 | Error body | `get-slots` with `$B_JWT` and no date | 400 `{"error": "..."}`, no `debugInfo` |
+
+## cancel-slot
+
+Use appointments booked in the app for this test (they create real Google
+Calendar events). `A_APPT2` is a new confirmed appointment of A's, and
+`B_APPT2` one of B's. Check the clinic calendar after each step.
+
+```sh
+cancel() { curl -s -w "\nHTTP %{http_code}\n" -X POST "$URL/functions/v1/cancel-slot" \
+  -H "Authorization: Bearer $2" -H "Content-Type: application/json" \
+  -d "{\"appointmentId\":\"$1\"}"; }
+```
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 25 | Anon key only | `cancel $A_APPT2 $ANON` | 401 "Not signed in"; nothing changes |
+| 26 | B cancels A's appointment | `cancel $A_APPT2 $B_JWT` | 404 "Appointment not found"; A's row and calendar event unchanged |
+| 27 | A cancels their own | `cancel $A_APPT2 $A_JWT` | 200, `"status":"cancelled"`; the event is gone from the clinic calendar |
+| 28 | Cancel again | `cancel $A_APPT2 $A_JWT` | 200, same row; no error |
+| 29 | Missing id | `cancel "" $A_JWT` | 400 "Missing appointmentId" |
+| 30 | Slot free again | in the app, book the slot A just cancelled | slot is offered and books |
+| 31 | In the app | B cancels `B_APPT2` from the appointment card | it moves to History as cancelled; the event is gone |
+| 32 | After the "cancel own" policy is dropped (part b) | `rest "appointments?id=eq.$B_APPT" $B_JWT -X PATCH -H "Content-Type: application/json" -d '{"status":"cancelled"}'` | 401/403 permission denied: cancelling only works through `cancel-slot` |
 
 ## App regression run (simulator, A then B)
 
