@@ -52,3 +52,27 @@
 ## Overlapping boxes in box area
 - Box area sums `width × height` of every drawn box, so overlapping boxes count the overlap twice and inflate the area. Pinned as current behaviour in Batch T-a.
 - Becomes moot once mask area is used (the Space unions masks, §7c). Otherwise it needs a union-of-rectangles area. It still affects checks that fall back to box area.
+
+## Auth and accounts
+- **`MyUser` isn't `Equatable`.** `AuthenticationBloc` decides "signed in" with `event.user != MyUser.empty`, which compares object identity: any new `MyUser` instance counts as signed in. This let sign-up enter AppShell without a session before the `setUserData` guard (`fix/rls`). Make `MyUser` `Equatable` (or check `userId.isNotEmpty`) when the auth flow is next touched.
+- **Associated Domains for password saving.** iOS only offers "Save password?" with a `webcredentials:` entitlement; `ios/Runner` has none. Needs an apple-app-site-association file on a domain.
+- **Email regex rejects long TLDs.** The sign-in / sign-up email regex ends in `{2,4}$`, so addresses like `…@clinic.health` fail validation.
+- **Double navigation into AppShell.** Sign in and Create account call `pushAndRemoveUntil(AppShell)` while `app_view`'s `BlocBuilder` also switches to AppShell on `authenticated`. Kept as is; clean up in Batch IA.
+- **Terminal sign-in check.** A password sign-in with curl (`/auth/v1/token`) returned "Invalid login credentials" for an account that signs in fine in the app. First check that `echo $URL` matches the app's `SUPABASE_URL`, and that the password has no character that breaks the shell quoting. Needed for the two-account RLS test (`supabase/rls_test_plan.md`).
+
+## Database
+- **Realtime is not enabled.** No table is in the `supabase_realtime` publication, so the app's `.stream()` lists (wounds, comparisons, appointments) load once and never update live; new data appears only when the stream is re-created (e.g. restart). Decide whether to enable realtime (RLS applies to it) or switch to explicit re-fetches.
+- **Owner columns are nullable.** `wounds.user_id` and `appointments.user_id` allow NULL (0 such rows on 15 Nov 2026). Under RLS a NULL-owner row is invisible to every app user. Make both `NOT NULL`.
+- **Unused `wounds` columns (for T-c).** `granulation_pct`, `slough_pct`, `necrotic_pct`, `wound_area_cm2`, `wound_area_px`, `ime_results` exist but the app neither writes nor reads them (it uses `tissue_composition` and computes area). Decide in T-c whether to use them for mask area / tissue %, or drop them.
+- **`users.clinic_name` and `users.clinic_phone`.** They exist and `MyUserEntity` reads them (and includes them in `toDocument`), but the upsert map in `setUserData` leaves them out, so the app never writes them. Check what sets them (dashboard? clinic autocomplete?) and where they're shown.
+
+## Appointments
+- **Ghost calendar events from before `cancel-slot`.** Until 14 Nov 2026 cancelling never saved and never deleted the Google Calendar event. Compare the clinic calendar with `select a.date, a.time, a.status, a.google_event_id, u.email from public.appointments a left join auth.users u on u.id = a.user_id order by a.date, a.time;` and delete events nobody needs. (Cancelling now goes through `cancel-slot`, which deletes the event.)
+- **History lists oldest first.** The repository orders by date ascending, so a recent cancellation is the last card in History. Show History newest first (Active can stay soonest first).
+- **Card row overflow.** `_infoChip`'s `Row` in `appointment_card.dart` (around line 410) overflowed by 94–107px at 393pt in a widget test (test fonts are wider; check on a device). Fix in the Appointments rebuild.
+- **Raw function errors in the UI.** When an edge function fails the app shows `FunctionException(status: …, details: …)` (e.g. "Error: FunctionException(…)"). Map function errors to friendly copy in the Appointments rebuild.
+
+## Diagnostics and performance
+- **Repository errors are invisible while testing.** Repositories log with `dart:developer` `log()`, which doesn't show in the `flutter run` console, so a failed request can look like nothing happened. Use `debugPrint` (or a logger that prints) in debug builds.
+- **Image loading.** Each load creates 4 new signed URLs per wound check, one check after another (~88 round trips for 88 checks), and each URL has a new token, so the image cache never hits. Batch the signing (`createSignedUrls`) and cache images by storage path.
+

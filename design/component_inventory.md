@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 13: reviews 1–12 applied** · Created 13 Nov 2026 · Revised 14 Nov 2026 · Branch `redesign`
+Status: **revision 14: reviews 1–12 applied, Auth plan recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -55,7 +55,7 @@ Conventions in this document:
 
 | File | What it is |
 |---|---|
-| `lib/screens/auth/views/reset_password_screen.dart` | Set a new password after the recovery deep link |
+| `lib/screens/auth/views/reset_password_screen.dart` | Set a new password after the recovery deep link. Theme only, with `AppTopBar.title('New password')` (decision AD). |
 | `lib/screens/upload/views/capture_screen.dart` | Live camera with shutter |
 | `lib/screens/upload/views/reference_object.dart` | Scale calibration line (**geometry-sensitive**, see §7) |
 | `lib/screens/appointment/views/appointment_details_screen.dart` | Appointment detail, cancel, call, directions |
@@ -719,7 +719,7 @@ Sections, which are inline compositions and not widgets: profile groups (Section
 | `ConfirmButton` | **replace** with `AppButton(primary)`, then delete |
 | `MainBottomNav` | **replace** with `AppBottomNav`, then delete |
 | `MyAppBar` | **replace** with `AppTopBar` everywhere **except ReferenceObject / BoundingBox**, which keep it at 57px with a token restyle (review 12, C9). Not deleted while they use it. |
-| `MyTextField` | **replace** with `AppTextField`, then delete |
+| `MyTextField` | **replace** with `AppTextField`; deleted after the Auth rebuild (only the three auth screens use it) |
 | `components.dart` | **create** (barrel export) |
 
 ### `lib/widgets/` vs `lib/components/` overlap
@@ -806,15 +806,86 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
   - `ProfileBloc` creation inside `build()`.
 
 ### Auth
-- **Sign in** (Stitch 1, redesign). Uses `BrandMark.stacked`, `AppCard`, `AppTextField` (email + `password` kind, which owns the toggle), `AppButton(primary)`, `AppButton(text)` "Forgot password?" / "Create account", `InfoBanner`-style privacy line. Label "Email", not "Hospital Email or MRN". Forgot password becomes `AppSheet` (Stitch 4). Move: the screen's `obscurePassword` bool and toggle go away.
-- **Create account** (Stitch 3, redesign). Uses `AppTextField` ×4, `PasswordRuleChecklist`, `AppButton`, `AppDialog` (Terms & Medical Disclaimer, **kept**, decided). Move: the screen's obscure toggle state goes away.
-  - Subtitle copy (decided, review 11): **"Create an account to track your wound healing."** It replaces Stitch's "…connect with your clinical wound care team", which the app can't back up.
-- **Autofill (review 11, Sign in and Create account):**
-  - Screens wrap their email / password fields in an **`AutofillGroup`** and pass `autofillHints` (`email`, `password`, `newPassword`, `name`).
-  - On a **successful** sign in or sign up they call **`TextInput.finishAutofillContext()`**, so iOS offers and saves passwords.
-  - On failure they don't call it, or call it with `shouldSave: false`.
-- **Timing (decided, review 11):** Auth is rebuilt **after Batch 3**, in one pass: Sign in, Create account, the forgot-password `AppSheet` and Reset password. That way no screen is touched twice.
-- **Reset password** (theme only). Uses `AppTopBar.detail`, `AppTextField`, `AppButton`.
+**Plan approved (review 12, decision AD); updated 15 Nov 2026 for email confirmation (on) and the `fix/rls` merge.** Stitch screens: Sign in — Mobile, Create Account, Reset Password (the forgot-password sheet). Reset password (set new password) is not in Stitch: theme only. BLoCs (`SignInBloc`, `SignUpBloc`, `ResetPasswordBloc`, `AuthenticationBloc`) are unchanged.
+
+**Stitch differences (approved):**
+1. No app bar on Sign in or Create account (root screens, switched with `pushReplacement`).
+2. Sign in: `BrandMark.stacked(tagline: 'Wound Care Monitoring')`, then an `AppCard` (padding `lg`) with a `headlineMd` title and `bodyMd` / `textSecondary` subtitle.
+3. The sign-in error shows under the **password field only**.
+4. "New here? Create account" sits inside the card, under the button.
+5. Create account: title and subtitle above the card, no `BrandMark`; the card holds fields, button and the "Sign in" link.
+6. `PasswordRuleChecklist` sits under Password in `surfaceSubtle`: unmet = `radio_button_unchecked` + `textSecondary`, met = `check_circle` + `success`; semantics "<rule>, met / not met" (fixes §4a-8).
+7. Every password field owns its toggle (`AppTextField.password`), including Confirm password.
+8. "Create account" button has a trailing `arrow_forward`.
+9. Reset sheet: `AppTextField` label "Email". The sheet stays open with Send loading until the result: success closes it and shows a SnackBar; failure shows an error under the field.
+
+**Components per screen:**
+| Screen | Shared components | Screen widgets (`lib/screens/auth/widgets/`) |
+|---|---|---|
+| Sign in | `BrandMark.stacked`, `AppCard`, `AppTextField` ×2 (password with `labelTrailing` "Forgot password?" as compact `AppButton.text`), `AppButton` primary (`isLoading`), `AppButton.text` (Create account), **`InfoBanner(success)`** after sign-up | — |
+| Forgot-password sheet | `showAppSheet`, `AppSheet`, `AppTextField`, `AppButton` primary + text | **`ForgotPasswordSheet`** (stateful; owns and disposes its controller) |
+| Create account | `AppCard`, `AppTextField` ×4, `AppButton` primary + text, `InfoBanner(danger)` for failure, `showAppDialog` + `AppDialog` (Terms) | **`PasswordRuleChecklist`** |
+| Reset password (theme only) | `AppTopBar.title('New password')`, `AppTextField` ×2, `AppButton` primary (`isLoading`) | — |
+
+**Copy (approved).** Rule: copy never promises the account is new ("Account created", "Welcome"): with email confirmation on, signing up with an existing email looks the same as a new sign-up.
+
+| Screen | Where | Copy |
+|---|---|---|
+| Sign in | Brand | "VerdaSense" / "Wound Care Monitoring" |
+| | Title / subtitle | "Sign in" / "Track your wound healing." (Stitch's "…with your clinic" dropped) |
+| | Labels / hints | "Email" / "name@example.com"; "Password" / "Enter your password"; label link "Forgot password?" |
+| | Button / link | "Sign in"; "New here?" + "Create account" |
+| | Privacy line | **dropped** (Stitch "Your health data is private and encrypted."). RLS is now live (`fix/rls`); a privacy line can be reconsidered after the two-account test passes. |
+| | After sign-up | `InfoBanner(success)` above the card: "Check your email to confirm your account, then sign in." |
+| | Validators | "Enter your email" / "Enter an email like name@example.com" / "Enter your password" |
+| | Failure (`SignInFailure`, password field) | "Couldn't sign in. Check your email and password, and confirm your email if your account is new." |
+| | Reset sent (SnackBar) | "If an account uses that email, we've sent a reset link." |
+| Sheet | Title / subtitle | "Reset password" / "We'll email you a reset link." |
+| | Field | "Email" / "name@example.com"; helper "Make sure you can open this inbox." |
+| | Buttons | "Send reset link" / "Cancel" |
+| | Errors | "Enter your email" / "Enter an email like name@example.com" / failure: "Couldn't send the link. Check the email and your connection, then try again." |
+| Create account | Title / subtitle | "Create account" / "Create an account to track your wound healing." |
+| | Fields | "Full name" / "Your full name"; "Email" / "name@example.com"; "Password" / "Create a password"; "Confirm password" / "Re-enter your password" |
+| | Checklist | "8+ characters" / "Upper and lowercase" / "A number and symbol" (existing regexes) |
+| | Button / link | "Create account" →; "Already have an account? Sign in" |
+| | Validators | "Enter your name", "Use 30 characters or fewer", "Create a password", "Your password doesn't meet all the rules", "Re-enter your password", "Passwords don't match" |
+| | Success | return to Sign in (`pushReplacement`), which shows the success banner. The app does **not** enter AppShell (no session until the email is confirmed). |
+| | Failure (`SignUpFailure`) | `InfoBanner(danger)` above the button: "Couldn't create your account. Check your connection and try again." |
+| Terms dialog | Title / lead | "Terms & Medical Disclaimer" / "Read and accept these terms to continue." |
+| | Bullets | "VerdaSense supports your care. It does not diagnose wounds." / "A healthcare professional must check your results." / "The AI can outline a wound or its tissue incorrectly." / "Your photos and results may be used to retrain the AI and improve its accuracy." |
+| | Checkbox / buttons | "I accept the Terms of Use and Medical Disclaimer" / "Accept and create account", "Cancel" |
+| Reset password | Bar / intro | "New password" / "Set a new password for your account." |
+| | Fields / button | "New password", "Confirm new password" / "Update password" |
+| | Success / failure (SnackBar) | "Password updated. Sign in with your new password." / "Couldn't update your password. The link may have expired. Request a new one from Sign in." |
+
+**Autofill:**
+- `AutofillGroup(onDisposeAction: AutofillContextAction.cancel)` on each screen (the default `commit` would save typed credentials when switching Sign in ↔ Create account).
+- Hints: Sign in email `[email, username]`, password `[password]`; Create account name `[name]`, email `[email, username]`, passwords `[newPassword]`; Reset password `[newPassword]`; sheet `[email]`.
+- `TextInput.finishAutofillContext()` only on `SignInSuccess`, `SignUpSuccess` and `ResetPasswordSuccess`, before navigation.
+- iOS only offers to save with an Associated Domains `webcredentials:` entitlement (backlog).
+
+**BLoC errors → UI (fixed copy; raw exception text never shown):** `SignInFailure` → password `errorText`, cleared on edit. `PasswordResetFailure` → sheet `errorText`. `PasswordResetSent` → close sheet + SnackBar. `SignUpFailure` → danger banner. `ResetPasswordFailure` → SnackBar. Loading: the screen tracks its own sign-in request and the sheet its own send, because `PasswordResetRequired` also emits `SignInProcess`.
+
+**Moves:** `ForgotPasswordSheet` owns its controller (no controller created in a builder); `dispose()` for every screen controller; obscure-toggle state removed; `passwordRules(String)` pure function in the auth folder, unit-tested, used by the checklist and the validator.
+
+**Behaviour decisions (approved):** Sign-in validator checks only "not empty" (no sign-up strength rules); the sheet adds the email format check; Reset password uses `Navigator.maybePop` on success (it can be the root route).
+
+**Already on `redesign` from `fix/rls` (merged 15 Nov 2026):** `setUserData` skips its upsert when there's no session (the `on_auth_user_created` trigger creates the profile row); `SignUpSuccess` shows a SnackBar "Check your email…" and replaces the screen with Sign in. The rebuild replaces that SnackBar with the Sign-in banner (see the Auth build plan check).
+
+**Deleted afterwards:** `lib/components/my_text_field.dart` (+ export); auth-screen Cupertino imports, `_buildPasswordRequirement`, unused booleans, inline button styling. Kept: `MyAppBar`, `MainBottomNav`, `ConfirmButton`, `ActionCard` (used elsewhere).
+
+**Simulator test steps** (iPhone SE 3rd gen, then iPhone 15 Pro; repeat key steps at the largest Larger Text size):
+1. Sign in with a real, confirmed account: lands in the app.
+2. Wrong password: error under Password only; fields stay filled; error clears on typing.
+3. No connection (Mac Wi-Fi off or Network Link Conditioner "100% Loss"): same message; button stops loading.
+4. Validation: empty fields; "abc" as the email.
+5. Forgot password: sheet opens prefilled; field stays above the keyboard on the SE; empty / "abc" errors; real address: button loads, sheet closes, SnackBar; Wi-Fi off: error under the field, sheet stays open; Cancel, swipe down and tap outside close it.
+6. Reset link: open the email on the Mac, `xcrun simctl openurl booted "<link>"`; "New password" opens; weak and mismatched passwords; valid one: SnackBar, then Sign in (not a blank screen); sign in with the new password; a used link shows the expired-link message.
+7. Create account: rules switch unmet → met while typing; confirm mismatch; Terms dialog scrolls and its primary stays disabled until ticked; Cancel sends nothing; Accept: **returns to Sign in with "Check your email to confirm your account, then sign in." and does not enter the app.** Sign in before confirming: the sign-in failure mentioning confirmation. Open the confirmation email, `xcrun simctl openurl booted "<link>"`: either the app opens signed in or a browser page opens and you sign in manually (note which). After the first sign-in, Profile shows the full name from sign-up (written by the trigger).
+8. Sign-up failures: the same email again shows the same "Check your email…" result (no new account is sent); Wi-Fi off shows the danger banner.
+9. Autofill: QuickType suggests a saved password; "Save password?" needs Associated Domains and may not appear.
+10. Switching Create account ↔ Sign in with typed text: no save-password prompt.
+11. VoiceOver: field names, "Show password" / "Hide password", checklist "met / not met", errors announced.
 
 ### Home — `home_screen.dart` (Stitch 5 and 6, redesign)
 - **Uses:**
@@ -1277,6 +1348,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AA | Batch 1 component details | Edit profile = `AppButton.tonal`; `SectionHeader.trailingText` in `textSecondary`; no circular `IconTile`; section titles wrap to 2 lines; `AppCard.selected` shows its own `check_circle` (opt out with `showSelectedIndicator: false`); loading buttons read "<label>, loading"; `AppSpacing.buttonPaddingH = 20` (review 10) |
 | AB | Batch 2 component details | AppTextField: label above the field (sentence case) + `labelTrailing` slot. StateView: no own card; secondary action + `details` slot; no `illustration`; error tone = warning; `fullPage` works in scrollables. InfoBanner: `banner` / `caption` layouts, bold lead-in title. BrandMark: no tagline inline. Create account copy "Create an account to track your wound healing." Auth after Batch 3, with AutofillGroup + `finishAutofillContext` (review 11) |
 | AC | Batch 3 component details | AppTopBar 64px: no logo on title bars; detail back icon `textHeading`, subtitle `bodySm` in normal case; tab roots `headlineSm`, detail `titleMd`; flat, no blur; text scale capped at 1.3. `MyAppBar` (57px) kept on ReferenceObject / BoundingBox. AppBottomNav: generic items + index (no `AppTab`), active = filled icon + primary + bold, no pill, text scale capped at 1.3. AppSheet radius 24, keyboard-safe. Sheets and dialogs stack actions, primary on top. AppDialog: title scrolls with the body, actions pinned except while the keyboard is open; success centred with 56px check circle; standard / destructive left-aligned; theme scrim, no blur. Cancel appointment copy (§6 Appointments) (review 12) |
+| AD | Auth rebuild | Plan in §6 Auth: Stitch differences 1–9, copy (privacy line dropped; copy never promises a new account), `AutofillGroup` with `onDisposeAction: cancel` + `finishAutofillContext` on success, fixed copy for BLoC errors, `ForgotPasswordSheet` owns its controller, sign-in validator checks only non-empty, `maybePop` on reset success. Email confirmation is on: Create account returns to Sign in with an `InfoBanner(success)` instead of entering the app (review 12, updated 15 Nov 2026) |
 
 ### 9b. Still open
 
