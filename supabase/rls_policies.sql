@@ -1,210 +1,205 @@
--- VerdaSense: Row Level Security and storage policies.
--- DRAFT, NOT APPLIED. Run supabase/rls_preflight.sql first (read-only). Then
--- review this file and run it section by section in the Supabase
--- SQL editor. Every statement is idempotent (drop ... if exists / create).
+-- VerdaSense: Row Level Security, storage policies and sign-up trigger.
+-- NOT APPLIED YET.
 --
--- Tables and columns are inferred from the app code (packages/*_repository
--- and supabase/functions); the repo has no schema dump. Run section 0 first
--- and check its output against the assumptions noted below.
+-- Before running:
+--   1. supabase/rls_preflight.sql has been run (all outputs reviewed
+--      14 Nov 2026).
+--   2. The app build from fix/rls (setUserData guard + sign-up fix) is the
+--      one in use.
+--   3. The edge functions from fix/rls are deployed.
 --
--- Owner rule: a signed-in user can only reach rows / files that belong to
--- auth.uid(). Comparisons cast both sides to text, so they work whether
--- user_id is uuid or text (section 0 shows which; tables here are small, so
--- the lost index use doesn't matter).
+-- Run part A, check it succeeded, then run part B. Each part is one
+-- transaction: if any statement fails, the whole part is rolled back and
+-- nothing changes. Part C is the rollback, commented out.
 --
--- The app never needs anon (signed-out) access to any table or file, so no
--- policy grants anything to anon.
+-- Owner rule: a signed-in user reaches only rows / files whose owner is
+-- auth.uid(). Every owner column (users/wounds/wound_comparisons/
+-- appointments.user_id) is uuid (0b), so tables compare user_id to
+-- auth.uid() directly; storage compares the first path folder as text.
+-- No policy grants anything to anon.
+--
+-- Preflight facts this file relies on:
+--   0a  RLS already on for appointments; off for users, wounds,
+--       wound_comparisons.
+--   0b  every user_id is uuid. users: only user_id and email are NOT NULL
+--       (name is nullable, but the app parses it as a non-null String, so
+--       the trigger writes '' when the metadata has no name).
+--       wounds.user_id and appointments.user_id are nullable.
+--   0b2 users: PK user_id, UNIQUE email. wounds, wound_comparisons,
+--       appointments: PK id.
+--   0c  no other public tables.
+--   0d  appointments has 4 policies (select/insert/update/delete own),
+--       replaced below.
+--   0e  profile-picture is PUBLIC, wound-images is private.
+--   0f  9 storage policies, all replaced below.
+--   0g  no tables in the realtime publication (unchanged here).
+--   0h  no triggers on auth.users.
+--   0i  2 of 9 accounts have no profile row (backfilled below).
+--   0j  no orphan profile rows.
+--   0k  no rows with a NULL user_id (wounds 88, wound_comparisons 18,
+--       appointments 14), so no row becomes invisible under RLS.
+--   0l  1 stored profile photo, saved as a storage path (no stored URLs),
+--       so making profile-picture private needs no data change.
 
 ------------------------------------------------------------------------------
--- 0. PREFLIGHT (read-only). Run and keep the output.
+-- PART A: tables and sign-up trigger (one transaction)
 ------------------------------------------------------------------------------
 
--- 0a. RLS status of every public table (expect rowsecurity = false today).
-select schemaname, tablename, rowsecurity
-from pg_tables
-where schemaname = 'public'
-order by tablename;
+begin;
 
--- 0b. Every column of the four tables (types, nullability, defaults).
---     Needed to confirm user_id's type and that the sign-up trigger
---     (section 5) can insert a users row with only user_id, email, name.
-select table_name, column_name, data_type, is_nullable, column_default
-from information_schema.columns
-where table_schema = 'public'
-  and table_name in ('users', 'wounds', 'wound_comparisons', 'appointments')
-order by table_name, ordinal_position;
+-- A1. Sign-up trigger: create the profile row on the server.
+--     Email confirmation is on, so sign-up has no session and the app can't
+--     write this row itself. The name comes from the signUp metadata
+--     (supabase_users_repo.dart: data: {'name': ...}).
+--     "on conflict do nothing" (no target) covers both unique constraints
+--     (user_id and email): a clash is skipped instead of failing the sign-up.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.users (user_id, email, name)
+  values (
+    new.id,
+    new.email,
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'name'), ''), '')
+  )
+  on conflict do nothing;
+  return new;
+end;
+$$;
 
--- 0b2. Primary key / unique constraints (the trigger's on conflict needs a
---      unique constraint on users.user_id).
-select tc.table_name, tc.constraint_type, kcu.column_name
-from information_schema.table_constraints tc
-join information_schema.key_column_usage kcu
-  on tc.constraint_name = kcu.constraint_name and tc.table_schema = kcu.table_schema
-where tc.table_schema = 'public'
-  and tc.table_name in ('users', 'wounds', 'wound_comparisons', 'appointments')
-  and tc.constraint_type in ('PRIMARY KEY', 'UNIQUE')
-order by tc.table_name;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
--- 0c. Any table the app might use that this file doesn't cover.
---     Anything listed here besides the four tables needs a decision.
-select tablename from pg_tables
-where schemaname = 'public'
-  and tablename not in ('users', 'wounds', 'wound_comparisons', 'appointments');
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
 
--- 0d. Existing table policies (expect none).
-select schemaname, tablename, policyname, cmd, roles, qual, with_check
-from pg_policies
-where schemaname = 'public';
-
--- 0e. Buckets: are they public? (A public bucket serves files at
---     /storage/v1/object/public/... to anyone, ignoring every policy.)
-select id, name, public from storage.buckets order by id;
-
--- 0f. Existing storage policies. Uploads work today, so there are probably
---     permissive ones (e.g. "allow all" for anon or authenticated).
---     Copy their names into section 3a before running section 3.
-select policyname, cmd, roles, qual, with_check
-from pg_policies
-where schemaname = 'storage' and tablename = 'objects';
-
--- 0g. Tables in the realtime publication (the app streams wounds,
---     wound_comparisons and appointments; realtime applies RLS).
-select * from pg_publication_tables where pubname = 'supabase_realtime';
-
--- 0h. Existing triggers on auth.users (expect none; section 5 adds one).
-select tgname, pg_get_triggerdef(t.oid)
-from pg_trigger t
-where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal;
-
--- 0i. Accounts with no profile row, and unconfirmed accounts.
-select
-  count(*) filter (where p.user_id is null)        as auth_users_without_profile,
-  count(*) filter (where u.email_confirmed_at is null) as unconfirmed_accounts,
-  count(*)                                          as auth_users_total
+-- A2. Backfill the 2 accounts without a profile row (0i). Same values as
+--     the trigger. All 9 accounts are the project owner's test accounts.
+insert into public.users (user_id, email, name)
+select u.id, u.email, coalesce(nullif(trim(u.raw_user_meta_data ->> 'name'), ''), '')
 from auth.users u
-left join public.users p on p.user_id::text = u.id::text;
+where not exists (select 1 from public.users p where p.user_id = u.id)
+on conflict do nothing;
 
--- 0j. Profile rows whose user_id matches no account (orphans).
-select count(*) as orphan_profiles
-from public.users p
-where not exists (select 1 from auth.users u where u.id::text = p.user_id::text);
-
-------------------------------------------------------------------------------
--- 1. ENABLE RLS on every app table.
---    Once enabled, a table with no policy for a role denies that role
---    everything. The service role (edge functions, dashboard) bypasses RLS.
-------------------------------------------------------------------------------
-
+-- A3. Enable RLS. appointments is already on (0a); repeating is harmless.
 alter table public.users             enable row level security;
 alter table public.wounds            enable row level security;
 alter table public.wound_comparisons enable row level security;
 alter table public.appointments      enable row level security;
 
-------------------------------------------------------------------------------
--- 2. TABLE POLICIES
-------------------------------------------------------------------------------
-
--- 2a. users: one profile row per account, key user_id.
---     App: select (eq user_id), upsert on sign-up and profile edits.
---     upsert needs insert + update (+ select to return the row).
---     No delete in the app.
+-- A4. users: read, insert and update own row. No delete in the app.
+--     (upsert = insert + update; the trigger now creates the row.)
 drop policy if exists "users: read own"   on public.users;
 drop policy if exists "users: insert own" on public.users;
 drop policy if exists "users: update own" on public.users;
 
 create policy "users: read own" on public.users
   for select to authenticated
-  using (user_id::text = (select auth.uid())::text);
+  using (user_id = (select auth.uid()));
 
 create policy "users: insert own" on public.users
   for insert to authenticated
-  with check (user_id::text = (select auth.uid())::text);
+  with check (user_id = (select auth.uid()));
 
 create policy "users: update own" on public.users
   for update to authenticated
-  using (user_id::text = (select auth.uid())::text)
-  with check (user_id::text = (select auth.uid())::text);
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
 
--- 2b. wounds: one row per check.
---     App: insert (saveWoundWithResults), select + realtime stream
---     (getWounds, getWoundsByImageNames, getWoundCategories).
---     No update or delete today (updateBoundingBoxes / deleteWound are
---     unimplemented), so none is granted. Add them when those features land.
+-- A5. wounds: read and insert own. No update or delete in the app yet
+--     (updateBoundingBoxes / deleteWound are unimplemented).
 drop policy if exists "wounds: read own"   on public.wounds;
 drop policy if exists "wounds: insert own" on public.wounds;
 
 create policy "wounds: read own" on public.wounds
   for select to authenticated
-  using (user_id::text = (select auth.uid())::text);
+  using (user_id = (select auth.uid()));
 
 create policy "wounds: insert own" on public.wounds
   for insert to authenticated
-  with check (user_id::text = (select auth.uid())::text);
+  with check (user_id = (select auth.uid()));
 
--- 2c. wound_comparisons.
---     App: insert ... select().single() (saveComparison), select + stream
---     (getComparisons). No update or delete.
+-- A6. wound_comparisons: read and insert own.
 drop policy if exists "wound_comparisons: read own"   on public.wound_comparisons;
 drop policy if exists "wound_comparisons: insert own" on public.wound_comparisons;
 
 create policy "wound_comparisons: read own" on public.wound_comparisons
   for select to authenticated
-  using (user_id::text = (select auth.uid())::text);
+  using (user_id = (select auth.uid()));
 
 create policy "wound_comparisons: insert own" on public.wound_comparisons
   for insert to authenticated
-  with check (user_id::text = (select auth.uid())::text);
+  with check (user_id = (select auth.uid()));
 
--- 2d. appointments.
---     App: select + stream (getAppointments); update status = 'cancelled'
---     by id (cancelAppointment). Inserts come ONLY from the book-slot edge
---     function with the service role, which bypasses RLS, so users get no
---     insert policy (they can't create appointments that skip the calendar).
---     Users may only change status, and only to 'cancelled'.
+-- A7. appointments: replace the 4 existing policies (0d). They let a user
+--     insert appointments directly (skipping book-slot and the calendar),
+--     delete them, and change any column.
+--     New: read own; update own, status column only, only to 'cancelled'.
+--     Inserts come only from book-slot (service role, bypasses RLS).
+drop policy if exists "Users can delete their own appointments" on public.appointments;
+drop policy if exists "Users can insert their own appointments" on public.appointments;
+drop policy if exists "Users can update their own appointments" on public.appointments;
+drop policy if exists "Users can view their own appointments"   on public.appointments;
 drop policy if exists "appointments: read own"   on public.appointments;
 drop policy if exists "appointments: cancel own" on public.appointments;
 
 create policy "appointments: read own" on public.appointments
   for select to authenticated
-  using (user_id::text = (select auth.uid())::text);
+  using (user_id = (select auth.uid()));
 
 create policy "appointments: cancel own" on public.appointments
   for update to authenticated
-  using (user_id::text = (select auth.uid())::text)
+  using (user_id = (select auth.uid()))
   with check (
-    user_id::text = (select auth.uid())::text
+    user_id = (select auth.uid())
     and status = 'cancelled'
   );
 
--- Column-level: signed-in users can update the status column only
--- (not date, time, user_id, meet_link, google_event_id...).
 revoke update on public.appointments from anon, authenticated;
 grant  update (status) on public.appointments to authenticated;
 
+commit;
+
 ------------------------------------------------------------------------------
--- 3. STORAGE
---    Buckets: wound-images, profile-picture. Every app path starts with the
---    owner's id:
---      wound-images/{uid}/original_wound/{name}
---      wound-images/{uid}/overlay_wound/{name}_overlay.webp
---      wound-images/{uid}/segmentation_mask/{name}_mask.webp
---      wound-images/{uid}/tissue_classification/{name}_tissue.webp
---      wound-images/{uid}/overlay_mask/{a}_{b}_{ts}_overlay_mask.png
---      profile-picture/{uid}/profile_{uid}.{ext}
---    The app only uses createSignedUrl (never getPublicUrl), so private
---    buckets need no app change. createSignedUrl needs SELECT;
---    upload(upsert: true) needs INSERT + SELECT + UPDATE. No deletes in app.
+-- PART B: storage (one transaction)
+--
+-- If the SQL editor says "must be owner of table objects", nothing has
+-- changed (the transaction rolls back). Then make the same changes in
+-- Dashboard > Storage > Policies instead.
 ------------------------------------------------------------------------------
 
--- 3a. Remove the existing permissive policies found in 0f.
---     FILL IN the names from 0f, e.g.:
--- drop policy if exists "<name from 0f>" on storage.objects;
+begin;
 
--- 3b. Make both buckets private.
+-- B0. Not needed: 0l found no stored profile-picture URLs, only a storage
+--     path, which the app signs. (If URLs appear later, rewrite them to
+--     paths before making a bucket private.)
+
+-- B1. Drop all 9 existing storage policies (0f).
+--     profile-picture: SELECT let any signed-in user read every photo.
+drop policy if exists "Allow users to view profile pictures"             on storage.objects;
+drop policy if exists "Allow users to upload profile pictures"           on storage.objects;
+drop policy if exists "Allow users to update their own profile pictures" on storage.objects;
+--     profile-picture 'private/' folder: unused (app paths start with the uid).
+drop policy if exists "Give users authenticated access to folder 8yg8gq_0" on storage.objects;
+drop policy if exists "Give users authenticated access to folder 8yg8gq_1" on storage.objects;
+drop policy if exists "Give users authenticated access to folder 8yg8gq_2" on storage.objects;
+--     wound-images own-folder select / insert / delete (no update).
+drop policy if exists "Give users access to own folder 6inywi_0" on storage.objects;
+drop policy if exists "Give users access to own folder 6inywi_1" on storage.objects;
+drop policy if exists "Give users access to own folder 6inywi_2" on storage.objects;
+
+-- B2. Both buckets private. wound-images already is (0e).
 update storage.buckets set public = false
 where id in ('wound-images', 'profile-picture');
 
--- 3c. Own-folder policies.
+-- B3. Own-folder read, upload and update for both buckets.
+--     upload(upsert: true) needs insert + select + update;
+--     createSignedUrl needs select. No delete in the app.
 drop policy if exists "app files: read own folder"   on storage.objects;
 drop policy if exists "app files: upload own folder" on storage.objects;
 drop policy if exists "app files: update own folder" on storage.objects;
@@ -234,73 +229,66 @@ create policy "app files: update own folder" on storage.objects
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
-------------------------------------------------------------------------------
--- 4. SHARED DATA
---    None. Appointment slots come from Google Calendar through the get-slots
---    edge function, and clinic search uses the Google Places API from the
---    app. There is no clinics or slots table, so no shared read-only policy
---    is needed. If section 0c lists other tables, decide on each before
---    enabling RLS on it.
-------------------------------------------------------------------------------
+commit;
 
 ------------------------------------------------------------------------------
--- 5. SIGN-UP TRIGGER (email confirmation is ON)
---    With confirmation on, auth.signUp returns no session, so the app can't
---    write its own users row: RLS (section 2a) rejects anon writes. The
---    server creates the row instead, when the account is created.
---    The app already sends the name as signUp metadata
---    (supabase_users_repo.dart: signUp(..., data: {'name': ...})), which
---    lands in auth.users.raw_user_meta_data ->> 'name'.
---    Signing up again with an existing email (confirmation on) creates no
---    auth.users row, so the trigger doesn't fire and nothing is overwritten.
---    Check 0b / 0b2 first: users.user_id must be unique, and every other
---    NOT NULL column without a default must be filled here.
+-- NOT CHANGED HERE
+-- * Realtime: 0g shows no table in the supabase_realtime publication.
+-- * NULL owners: none today (0k). wounds.user_id and appointments.user_id
+--   are still nullable; a row with a NULL owner would be invisible to every
+--   app user. Setting them NOT NULL is a separate schema change.
 ------------------------------------------------------------------------------
 
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  insert into public.users (user_id, email, name)
-  values (
-    new.id,
-    new.email,
-    coalesce(nullif(trim(new.raw_user_meta_data ->> 'name'), ''), '')
-  )
-  on conflict (user_id) do nothing;
-  return new;
-end;
-$$;
-
--- Only the trigger should run it.
-revoke execute on function public.handle_new_user() from public, anon, authenticated;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
--- 5b. OPTIONAL backfill, if 0i shows accounts without a profile row.
--- insert into public.users (user_id, email, name)
--- select u.id, u.email, coalesce(nullif(trim(u.raw_user_meta_data ->> 'name'), ''), '')
--- from auth.users u
--- where not exists (select 1 from public.users p where p.user_id::text = u.id::text)
--- on conflict (user_id) do nothing;
-
 ------------------------------------------------------------------------------
--- 6. ROLLBACK (if the app breaks after applying). Disabling RLS restores
---    today's behaviour immediately; the policies can stay in place.
+-- PART C: ROLLBACK (commented out). Restores the state from the preflight.
 ------------------------------------------------------------------------------
 
--- drop trigger if exists on_auth_user_created on auth.users;
--- drop function if exists public.handle_new_user();
+-- begin;
+--
+-- -- Tables: back to RLS off, except appointments (it was on).
 -- alter table public.users             disable row level security;
 -- alter table public.wounds            disable row level security;
 -- alter table public.wound_comparisons disable row level security;
--- alter table public.appointments      disable row level security;
 -- grant update on public.appointments to authenticated;
--- update storage.buckets set public = <value from 0e> where id = '...';
--- (and recreate the storage policies dropped in 3a, from the 0f output)
+--
+-- drop policy if exists "appointments: read own"   on public.appointments;
+-- drop policy if exists "appointments: cancel own" on public.appointments;
+-- create policy "Users can view their own appointments" on public.appointments
+--   for select using (auth.uid() = user_id);
+-- create policy "Users can insert their own appointments" on public.appointments
+--   for insert with check (auth.uid() = user_id);
+-- create policy "Users can update their own appointments" on public.appointments
+--   for update using (auth.uid() = user_id);
+-- create policy "Users can delete their own appointments" on public.appointments
+--   for delete using (auth.uid() = user_id);
+--
+-- -- Trigger (keep it unless it is the problem; the backfilled rows stay).
+-- drop trigger if exists on_auth_user_created on auth.users;
+-- drop function if exists public.handle_new_user();
+--
+-- -- Storage: back to the 0f policies and a public profile-picture bucket.
+-- drop policy if exists "app files: read own folder"   on storage.objects;
+-- drop policy if exists "app files: upload own folder" on storage.objects;
+-- drop policy if exists "app files: update own folder" on storage.objects;
+-- update storage.buckets set public = true where id = 'profile-picture';
+-- create policy "Allow users to view profile pictures" on storage.objects
+--   for select to authenticated using (bucket_id = 'profile-picture');
+-- create policy "Allow users to upload profile pictures" on storage.objects
+--   for insert to authenticated with check (bucket_id = 'profile-picture'
+--   and (storage.foldername(name))[1] = auth.uid()::text);
+-- create policy "Allow users to update their own profile pictures" on storage.objects
+--   for update to authenticated
+--   using (bucket_id = 'profile-picture' and (storage.foldername(name))[1] = auth.uid()::text)
+--   with check (bucket_id = 'profile-picture' and (storage.foldername(name))[1] = auth.uid()::text);
+-- create policy "Give users access to own folder 6inywi_0" on storage.objects
+--   for select using (bucket_id = 'wound-images'
+--   and (select auth.uid()::text) = (storage.foldername(name))[1]);
+-- create policy "Give users access to own folder 6inywi_1" on storage.objects
+--   for insert with check (bucket_id = 'wound-images'
+--   and (select auth.uid()::text) = (storage.foldername(name))[1]);
+-- create policy "Give users access to own folder 6inywi_2" on storage.objects
+--   for delete using (bucket_id = 'wound-images'
+--   and (select auth.uid()::text) = (storage.foldername(name))[1]);
+-- -- (The three unused 8yg8gq 'private/' policies are not restored.)
+--
+-- commit;

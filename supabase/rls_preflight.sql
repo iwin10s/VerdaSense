@@ -71,3 +71,22 @@ select count(*) as orphan_profiles
 from public.users p
 where not exists (select 1 from auth.users u where u.id::text = p.user_id::text);
 
+
+-- 0k. Rows with no owner. Under RLS these become invisible to every app
+--     user (only the dashboard / service role still sees them).
+select 'wounds' as table_name, count(*) filter (where user_id is null) as null_user_id, count(*) as total from public.wounds
+union all
+select 'wound_comparisons', count(*) filter (where user_id is null), count(*) from public.wound_comparisons
+union all
+select 'appointments', count(*) filter (where user_id is null), count(*) from public.appointments;
+
+-- 0l. Profile photos stored as full URLs instead of storage paths. A stored
+--     public URL stops working once the profile-picture bucket is private
+--     (the app only signs values that don't start with "http").
+select
+  count(*) filter (where profile_image_url like 'http%/profile-picture/%') as stored_bucket_urls,
+  count(*) filter (where profile_image_url like 'http%'
+                   and profile_image_url not like '%/profile-picture/%')    as stored_external_urls,
+  count(*) filter (where profile_image_url is not null
+                   and profile_image_url not like 'http%')                  as stored_paths
+from public.users;

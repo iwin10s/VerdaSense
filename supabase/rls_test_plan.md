@@ -62,6 +62,7 @@ Both accounts must be confirmed (email confirmation is on).
 | 13 | B can't upload into A's folder | `curl -s -X POST "$URL/storage/v1/object/wound-images/$A_UID/x.jpg" -H "apikey: $ANON" -H "Authorization: Bearer $B_JWT" -H "Content-Type: image/jpeg" --data-binary @some.jpg` | 403 |
 | 14 | A still works | repeat 2 and 10 with `$A_JWT` and A's own data | A's rows; a signed URL |
 | 15 | Profile pictures | repeat 10–13 with bucket `profile-picture` and path `$A_UID/profile_$A_UID.<ext>` | same as 10–13 |
+| 16a | Profile photo bucket is private | `curl -sI "$URL/storage/v1/object/public/profile-picture/$A_UID/profile_$A_UID.<ext>"` | 400/404 (it was public before) |
 
 ## Sign-up trigger
 
@@ -93,7 +94,9 @@ afterwards.
 - New wound check: upload, results images, history images.
 - Comparison: save, history shows the overlay.
 - Appointments: slots load, book, the booking appears, cancel.
-- Realtime: a new check appears on Home without a refresh.
+- Realtime: no table is in the realtime publication (preflight 0g), so lists
+  don't update live today either. A new check shows after the screen reloads
+  its data (e.g. restart). Compare with the same steps before applying RLS.
 - Sign up (see 16–19).
 
 ## If something breaks
