@@ -1,56 +1,145 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:user_repository/user_repository.dart';
+
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/components/my_app_bar.dart';
-import 'package:verdasense/components/my_text_field.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/auth/auth_validation.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_up_bloc/sign_up_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
+import 'package:verdasense/screens/auth/widgets/password_rule_checklist.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/theme/app_spacing.dart';
+import 'package:verdasense/theme/app_typography.dart';
 
+/// Create account (Stitch: Create Account; component_inventory.md §6 Auth).
+///
+/// Email confirmation is on: a successful sign-up has no session, so this
+/// screen returns to Sign in (with the confirm-email banner and the email
+/// pre-filled) instead of entering the app.
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
+
+  static const String failureMessage =
+      "Couldn't create your account. Check your connection and try again.";
+
+  static const List<String> terms = [
+    'VerdaSense supports your care. It does not diagnose wounds.',
+    'A healthcare professional must check your results.',
+    'The AI can outline a wound or its tissue incorrectly.',
+    'Your photos and results may be used to retrain the AI and improve its accuracy.',
+  ];
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
-
-  final passwordController = TextEditingController();
-  final confirmPasswordController = TextEditingController();
-  final emailController = TextEditingController();
-  final nameController = TextEditingController();
-
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  
-  IconData iconPassword = CupertinoIcons.eye_fill;
-  IconData iconConfirmPassword = CupertinoIcons.eye_fill;
-  bool obscurePassword = true;
-  bool obscureConfirmPassword = true;
-  
-  // Password requirement booleans
-  bool has8Chars = false;
-  bool hasUpperLower = false;
-  bool hasNumberSpecial = false;
 
-  bool containsUpperCase = false;
-  bool containsLowerCase = false;
-  bool containsNumber = false;
-  bool containsSpecialChar = false;
-  bool contains8Length = false;
+  PasswordRules _rules = passwordRules('');
+  bool _signingUp = false;
+  bool _failed = false;
 
-  bool signUpRequired = false;
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_signingUp || !_formKey.currentState!.validate()) return;
+    _showTermsDialog();
+  }
+
+  Future<void> _showTermsDialog() {
+    var accepted = false;
+    return showAppDialog<void>(
+      context: context,
+      barrierDismissible: false, // User must interact with the dialog
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AppDialog(
+          title: 'Terms & Medical Disclaimer',
+          message: 'Read and accept these terms to continue.',
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final term in SignUpScreen.terms)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    '• $term',
+                    style: AppTypography.bodyMd.copyWith(color: AppColors.textBody),
+                  ),
+                ),
+              CheckboxListTile(
+                value: accepted,
+                onChanged: (value) => setDialogState(() => accepted = value ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'I accept the Terms of Use and Medical Disclaimer',
+                  style: AppTypography.bodyMd.copyWith(color: AppColors.textBody),
+                ),
+              ),
+            ],
+          ),
+          primaryAction: AppButton(
+            label: 'Accept and create account',
+            onPressed: accepted
+                ? () {
+                    Navigator.of(dialogContext).pop();
+                    _executeSignUp();
+                  }
+                : null, // Disabled until the box is ticked
+          ),
+          secondaryAction: AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.text,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _executeSignUp() {
+    // A new MyUser, not MyUser.empty: mutating the shared empty instance
+    // would leak this sign-up's email and name into it.
+    final myUser = MyUser(userId: '', email: _email.text, name: _name.text);
+    setState(() => _failed = false);
+    context.read<SignUpBloc>().add(SignUpRequired(myUser, _password.text));
+  }
+
+  void _openSignIn({bool afterSignUp = false}) {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BlocProvider(
+          create: (context) => SignInBloc(
+            context.read<AuthenticationBloc>().userRepository,
+          ),
+          child: afterSignUp
+              ? SignInScreen(showConfirmEmailBanner: true, initialEmail: _email.text)
+              : const SignInScreen(),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      //Sign Up app bar
-      appBar: MyAppBar(title: "Sign Up"),
-
-
       body: MultiBlocListener(
         listeners: [
           BlocListener<AuthenticationBloc, AuthenticationState>(
@@ -66,426 +155,174 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
           BlocListener<SignUpBloc, SignUpState>(
             listener: (context, state) {
-              if (state is SignUpSuccess) {
-                setState(() {
-                  signUpRequired = false;
-                });
+              if (state is SignUpProcess) {
+                setState(() => _signingUp = true);
+              } else if (state is SignUpSuccess) {
+                setState(() => _signingUp = false);
+                // Lets iOS offer to save the new password (only on success).
+                TextInput.finishAutofillContext();
                 // Email confirmation is on: there's no session yet, so go
                 // back to Sign in instead of entering the app.
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Check your email to confirm your account, then sign in.'),
-                  ),
-                );
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => BlocProvider(
-                      create: (context) => SignInBloc(
-                        context.read<AuthenticationBloc>().userRepository,
-                      ),
-                      child: const SignInScreen(),
-                    ),
-                  ),
-                );
-              } else if (state is SignUpProcess) {
-                setState(() {
-                  signUpRequired = true;
-                });
+                _openSignIn(afterSignUp: true);
               } else if (state is SignUpFailure) {
                 setState(() {
-                  signUpRequired = false;
+                  _signingUp = false;
+                  _failed = true;
                 });
               }
             },
           ),
         ],
-
-        child: Form(
-          key: _formKey,
-          child: SafeArea(
-            child: Column(
-              children: [
-                
-                // Form fields and button
-                Expanded(
-                  child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      
-                      // Name SizedBox
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start, // aligns text to the left
-                          children: [
-                            const Text(
-                              "Full Name",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 0), // spacing between label and field
-                            MyTextField(
-                              controller: nameController,
-                              hintText: 'Enter your full name',
-                              obscureText: false,
-                              keyboardType: TextInputType.name,
-                              // prefixIcon: const Icon(CupertinoIcons.person_fill),
-                              validator: (val) {
-                                if (val!.isEmpty) {
-                                  return 'Please fill in this field';
-                                } else if (val.length > 30) {
-                                  return 'Name too long';
-                                }
-                                return null;
-                              },
-                            ),
-                          ],
-                        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.pageMargin),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Create account',
+                        style: AppTypography.headlineMd
+                            .copyWith(color: AppColors.textHeading),
                       ),
-                      
-                      // Email field
-                      const SizedBox(height: 30),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start, // aligns text to the left
-                          children: [
-                            const Text(
-                              "Email Address",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 0), // spacing between label and field
-                            MyTextField(
-                              controller: emailController,
-                              hintText: 'Enter your email',
-                              obscureText: false,
-                              keyboardType: TextInputType.emailAddress,
-                              // prefixIcon: const Icon(CupertinoIcons.mail_solid),
-                              validator: (val) {
-                                if(val!.isEmpty){
-                                  return 'Please fill in this field';
-                                } else if (!RegExp(r'^[\w-\.]+@([\w-]+.)+[\w-]{2,4}$').hasMatch(val)) {
-                                  return 'Please enter a valid email';
-                                }
-                                return null;
-                              }
-                            ),
-                          ],
-                        ),
-                      ),
-                      
-                      // Password field
-                      const SizedBox(height: 30),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start, // aligns text to the left
-                          children: [
-                            const Text(
-                              "Password",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 0), // spacing between label and field
-                            MyTextField(
-                              controller: passwordController,
-                              hintText: 'Create a password',
-                              obscureText: obscurePassword,
-                              keyboardType: TextInputType.visiblePassword,
-                              // prefixIcon: const Icon(CupertinoIcons.lock_fill),
-                              onChanged: (val) {
-                                
-                                // 8 or more characters
-                                setState(() => has8Chars = val!.length >= 8);
-
-                                // Uppercase & lowercase
-                                setState(() => hasUpperLower = 
-                                  RegExp(r'(?=.*[A-Z])').hasMatch(val!) &&
-                                  RegExp(r'(?=.*[a-z])').hasMatch(val)
-                                );
-
-                                // Number & special character
-                                setState(() => hasNumberSpecial =
-                                  RegExp(r'(?=.*[0-9])').hasMatch(val!) &&
-                                  RegExp(r'(?=.*[!@#$&*~`)\%\-(_+=;:,.<>/?"[{\]}\|^])').hasMatch(val)
-                                );
-                                return null;
-                              },
-                              
-                              suffixIcon: IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    obscurePassword = !obscurePassword;
-                                    if (obscurePassword) {
-                                      iconPassword = CupertinoIcons.eye_fill;
-                                    } else {
-                                      iconPassword = CupertinoIcons.eye_slash_fill;
-                                    }
-                                  });
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Create an account to track your wound healing.',
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AppCard(
+                      padding: AppCardPadding.lg,
+                      child: Form(
+                        key: _formKey,
+                        child: AutofillGroup(
+                          onDisposeAction: AutofillContextAction.cancel,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AppTextField(
+                                controller: _name,
+                                label: 'Full name',
+                                hint: 'Your full name',
+                                keyboardType: TextInputType.name,
+                                textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.name],
+                                validator: (value) {
+                                  final v = value ?? '';
+                                  if (v.isEmpty) return 'Enter your name';
+                                  if (v.length > 30) return 'Use 30 characters or fewer';
+                                  return null;
                                 },
-                                icon: Icon(iconPassword),
                               ),
-
-                              validator: (val) {
-                                if(val!.isEmpty) {
-                                  return 'Please fill in this field';
-                                } else if (!RegExp(r'^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[!@#\$&*~`)\%\-(_+=;:,.<>/?"[{\]}\|^]).{8,}$').hasMatch(val)) {
-                                  return 'Please enter a valid password';
-                                }
-                                return null;
-                              }
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Confirm Password field
-                      const SizedBox(height: 5),
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: MyTextField(
-                          controller: confirmPasswordController,
-                          hintText: 'Confirm password',
-                          obscureText: obscureConfirmPassword,
-                          keyboardType: TextInputType.visiblePassword,
-                          // prefixIcon: const Icon(CupertinoIcons.lock_fill),
-                          suffixIcon: IconButton(
-                            onPressed: () {
-                              setState(() {
-                                obscureConfirmPassword = !obscureConfirmPassword;
-                                iconConfirmPassword = obscureConfirmPassword
-                                    ? CupertinoIcons.eye_fill
-                                    : CupertinoIcons.eye_slash_fill;
-                              });
-                            },
-                            icon: Icon(iconConfirmPassword),
-                          ),
-                          validator: (val) {
-                            if (val!.isEmpty) return 'Please confirm your password';
-                            if (val != passwordController.text) return 'Passwords do not match';
-                            return null;
-                          },
-                        ),
-                      ),
-                      
-                      // Requirements for the password
-                      const SizedBox(height: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Password must include: ",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold
-                            ),
-                          ),
-
-                          const SizedBox(height: 5),
-                          _buildPasswordRequirement("8 or more characters", has8Chars),
-                          _buildPasswordRequirement("Uppercase & Lowercase letter", hasUpperLower),
-                          _buildPasswordRequirement("At least one number & special character", hasNumberSpecial),
-                        ],
-                      ),
-
-                      
-                      // Sign-Up button
-                      const SizedBox(height: 30),
-                      SizedBox(height: MediaQuery.of(context).size.height * 0.02),
-                      !signUpRequired
-                        ? SizedBox(
-                          width: MediaQuery.of(context).size.width * 0.5,
-                          child: TextButton(
-                            onPressed: () {
-                              if (_formKey.currentState!.validate()) {
-                                // Show the Terms & Conditions dialog when user clicks the Sign Up button
-                                _showTermsDialog();
-                              }
-                            },
-
-                            style: TextButton.styleFrom(
-                              elevation: 3.0,
-                              backgroundColor: Theme.of(context).colorScheme.primary,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(60)
-                              )
-                            ),
-
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 25, vertical: 5),
-                              child: Text(
-                                'Sign Up',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600
+                              const SizedBox(height: AppSpacing.md),
+                              AppTextField(
+                                controller: _email,
+                                label: 'Email',
+                                hint: 'name@example.com',
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [
+                                  AutofillHints.email,
+                                  AutofillHints.username,
+                                ],
+                                validator: (value) {
+                                  final v = value ?? '';
+                                  if (v.isEmpty) return 'Enter your email';
+                                  if (!isValidEmail(v)) {
+                                    return 'Enter an email like name@example.com';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              AppTextField(
+                                controller: _password,
+                                label: 'Password',
+                                kind: AppTextFieldKind.password,
+                                hint: 'Create a password',
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.newPassword],
+                                onChanged: (value) =>
+                                    setState(() => _rules = passwordRules(value)),
+                                validator: (value) {
+                                  final v = value ?? '';
+                                  if (v.isEmpty) return 'Create a password';
+                                  if (!passwordRules(v).allMet) {
+                                    return "Your password doesn't meet all the rules";
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              PasswordRuleChecklist(rules: _rules),
+                              const SizedBox(height: AppSpacing.md),
+                              AppTextField(
+                                controller: _confirm,
+                                label: 'Confirm password',
+                                kind: AppTextFieldKind.password,
+                                hint: 'Re-enter your password',
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.newPassword],
+                                onSubmitted: (_) => _submit(),
+                                validator: (value) {
+                                  final v = value ?? '';
+                                  if (v.isEmpty) return 'Re-enter your password';
+                                  if (v != _password.text) return "Passwords don't match";
+                                  return null;
+                                },
+                              ),
+                              if (_failed) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                const InfoBanner(
+                                  tone: InfoBannerTone.danger,
+                                  message: SignUpScreen.failureMessage,
                                 ),
+                              ],
+                              const SizedBox(height: AppSpacing.lg),
+                              AppButton(
+                                label: 'Create account',
+                                isLoading: _signingUp,
+                                trailing: const Icon(Icons.arrow_forward),
+                                onPressed: _submit,
                               ),
-                            )
+                              const SizedBox(height: AppSpacing.md),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Already have an account?',
+                                    style: AppTypography.bodyMd
+                                        .copyWith(color: AppColors.textSecondary),
+                                  ),
+                                  AppButton(
+                                    label: 'Sign in',
+                                    variant: AppButtonVariant.text,
+                                    size: AppButtonSize.compact,
+                                    expand: false,
+                                    onPressed: _openSignIn,
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        )
-                      : const CircularProgressIndicator(),
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-
-                // Link to Sign In at bottom center
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  child: // Link to Sign In Screen
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text("Already have an account? "),
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (context) => BlocProvider(
-                                    create: (context) => SignInBloc(
-                                      context.read<AuthenticationBloc>().userRepository,
-                                    ),
-                                    child: const SignInScreen()),
-                              )
-                            );
-                          },
-                          child: Text(
-                            "Sign In",
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )
-                      ],
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ), 
+          ),
         ),
       ),
-    );
-  }
-
-
-  // Helper widget
-  Widget _buildPasswordRequirement(String text, bool isMet) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: isMet ? Colors.green : Colors.grey,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: isMet ? Colors.green : Colors.grey[700],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showTermsDialog() async {
-    bool localAccepted = false;
-
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,  // User must interact with the dialog
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Terms & Conditions'),
-              content: SingleChildScrollView(
-                child: ListBody(
-                  children: [
-                    const Text(
-                      "Please read and accept the following terms to continue:",
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      "• This app is a Decision Support Tool, NOT a diagnostic tool.\n"
-                      "• Results must be verified by a healthcare professional.\n"
-                      "• AI models may provide incorrect segmentations.\n"
-                      "• Data may be used for model retraining to improve accuracy.",
-                      style: TextStyle(fontSize: 13),
-                    ),
-                    const SizedBox(height: 15),
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: localAccepted,
-                          onChanged: (bool? value) {
-                            setDialogState((){
-                              localAccepted = value ?? false;
-                            });
-                          },
-                        ),
-                        const Expanded(
-                          child: Text("I accept the Terms of Use and Medical Disclaimer"),
-                        ),
-                      ],
-                    ),
-                  ]
-                ),
-              ),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('Cancel'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-                ElevatedButton(
-                  onPressed: localAccepted 
-                    ? () {
-                      Navigator.of(context).pop();
-                      _executeSignUp(); // Call the sign up logic
-                    } : null, // Disable if not check
-                  child: const Text('Accept & Sign Up'),
-                ),
-              ],
-            );
-        });
-      }
-    );
-  }
-
-  // Sign Up Logic
-  void _executeSignUp() {
-    MyUser myUser = MyUser.empty;
-    myUser.email = emailController.text;
-    myUser.name = nameController.text;
-
-    context.read<SignUpBloc>().add(
-      SignUpRequired(myUser, passwordController.text),
     );
   }
 }

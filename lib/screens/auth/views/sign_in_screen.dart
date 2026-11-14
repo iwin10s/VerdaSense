@@ -1,37 +1,127 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/components/my_app_bar.dart';
-import 'package:verdasense/components/my_text_field.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/auth/auth_validation.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_up_bloc/sign_up_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_up_screen.dart';
+import 'package:verdasense/screens/auth/widgets/forgot_password_sheet.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/theme/app_spacing.dart';
+import 'package:verdasense/theme/app_typography.dart';
 
+/// Sign in (Stitch: Sign in — Mobile; component_inventory.md §6 Auth).
+///
+/// [showConfirmEmailBanner] and [initialEmail] are passed only by Create
+/// account after a successful sign-up: the banner asks the user to confirm
+/// their email (it is announced to screen readers) and the email field is
+/// pre-filled.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({
+    super.key,
+    this.showConfirmEmailBanner = false,
+    this.initialEmail,
+  });
+
+  final bool showConfirmEmailBanner;
+  final String? initialEmail;
+
+  static const String confirmEmailMessage =
+      'Check your email (and spam folder) to confirm your account, then sign in.';
+  static const String failureMessage =
+      "Couldn't sign in. Check your email and password, and confirm your email if your account is new.";
+  static const String resetSentMessage =
+      "If an account uses that email, we've sent a reset link.";
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-
-  final passwordController = TextEditingController();
-  final emailController = TextEditingController();
+  late final TextEditingController _email =
+      TextEditingController(text: widget.initialEmail ?? '');
+  final TextEditingController _password = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  bool signInRequired = false;
-  IconData iconPassword = CupertinoIcons.eye_fill;
-  bool obscurePassword = true;
-  String? _errorMsg;
+
+  /// True only while this screen's own sign-in request runs. The reset sheet
+  /// also makes SignInBloc emit SignInProcess, which must not spin this button.
+  bool _signingIn = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showConfirmEmailBanner) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          SignInScreen.confirmEmailMessage,
+          Directionality.of(context),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_signingIn || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _signingIn = true;
+      _failed = false;
+    });
+    context.read<SignInBloc>().add(SignInRequired(_email.text, _password.text));
+  }
+
+  void _clearFailure(String _) {
+    if (_failed) setState(() => _failed = false);
+  }
+
+  Future<void> _openForgotPassword() async {
+    final sent = await ForgotPasswordSheet.show(
+      context,
+      initialEmail: _email.text.trim(),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(SignInScreen.resetSentMessage)),
+      );
+    }
+  }
+
+  void _openCreateAccount() {
+    Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => BlocProvider(
+          create: (context) => SignUpBloc(
+            context.read<AuthenticationBloc>().userRepository,
+          ),
+          child: const SignUpScreen(),
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          // Smooth fade transition
+          return FadeTransition(opacity: animation, child: child);
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Sign In app bar
-      appBar: const MyAppBar(title: "Sign In"),
-
       body: MultiBlocListener(
         listeners: [
           BlocListener<AuthenticationBloc, AuthenticationState>(
@@ -46,284 +136,140 @@ class _SignInScreenState extends State<SignInScreen> {
             },
           ),
           BlocListener<SignInBloc, SignInState>(
+            listenWhen: (_, state) =>
+                _signingIn && (state is SignInSuccess || state is SignInFailure),
             listener: (context, state) {
               if (state is SignInSuccess) {
-                setState(() => signInRequired = false);
-              } else if (state is SignInProcess) {
-                setState(() => signInRequired = true);
-              } else if (state is SignInFailure) {
+                // Lets iOS offer to save the password (only on success).
+                TextInput.finishAutofillContext();
+                setState(() => _signingIn = false);
+              } else {
                 setState(() {
-                  signInRequired = false;
-                  _errorMsg = state.message ?? 'Invalid email or password';
+                  _signingIn = false;
+                  _failed = true;
                 });
-              } else if (state is PasswordResetSent) {
-                setState(() => signInRequired = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Password reset link sent to your email!'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              } else if (state is PasswordResetFailure) {
-                setState(() => signInRequired = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Error: ${state.message}'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
               }
             },
           ),
         ],
-
-        child: Form(
-          key: _formKey,
-          child: SafeArea(
-            child: Column(
-              children: [
-
-                // Top illustration/logo to fill empty space
-                Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: const Text(
-                      "Welcome Back!",
-                      style: TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.bold,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.pageMargin),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.md),
+                    const BrandMark(tagline: 'Wound Care Monitoring'),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (widget.showConfirmEmailBanner) ...[
+                      const InfoBanner(
+                        tone: InfoBannerTone.success,
+                        message: SignInScreen.confirmEmailMessage,
                       ),
-                    ),
-                  ),
-                ),
-
-                // Form fields and button
-                Expanded(
-                  flex: 4,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Column(
-                      children: [
-
-                        // Email field
-                        const SizedBox(height: 20),
-                        SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start, // aligns text to the left
-                          children: [
-                            const Text(
-                              "Email Address",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 0), // spacing between label and field
-                            MyTextField(
-                              controller: emailController,
-                              hintText: 'Enter your email',
-                              obscureText: false,
-                              keyboardType: TextInputType.emailAddress,
-                              // prefixIcon: const Icon(CupertinoIcons.mail_solid),
-                              errorMsg: _errorMsg,
-                              validator: (val) {
-                                if (val!.isEmpty) return 'Please fill in this field';
-                                if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(val)) {
-                                  return 'Please enter a valid email';
-                                }
-                                return null;
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                        
-                        // Password
-                        const SizedBox(height: 20),
-                        SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.9,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start, // aligns text to the left
-                          children: [
-                            const Text(
-                              "Password",
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 0), // spacing between label and field
-                            MyTextField(
-                              controller: passwordController,
-                              hintText: 'Enter your password',
-                              obscureText: obscurePassword,
-                              keyboardType: TextInputType.visiblePassword,
-                              // prefixIcon: const Icon(CupertinoIcons.lock_fill),
-                              errorMsg: _errorMsg,
-                              validator: (val) {
-                                if (val!.isEmpty) return 'Please fill in this field';
-                                if (!RegExp(r'^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[!@#\$&*~`)\%\-(_+=;:,.<>/?"[{\]}\|^]).{8,}$').hasMatch(val)) {
-                                  return 'Please enter a valid password';
-                                }
-                                return null;
-                              },
-                              suffixIcon: IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    obscurePassword = !obscurePassword;
-                                    iconPassword = obscurePassword
-                                        ? CupertinoIcons.eye_fill
-                                        : CupertinoIcons.eye_slash_fill;
-                                  });
-                                },
-                                icon: Icon(iconPassword),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Forgot Password button
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (dialogContext) {
-                                final resetEmailController =
-                                    TextEditingController(text: emailController.text);
-                                return AlertDialog(
-                                  title: const Text('Reset Password'),
-                                  content: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Text(
-                                          'Enter your email address to receive a password reset link.'),
-                                      const SizedBox(height: 15),
-                                      TextField(
-                                        controller: resetEmailController,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Email Address',
-                                          hintText: 'name@example.com',
-                                        ),
-                                        keyboardType: TextInputType.emailAddress,
-                                      ),
-                                    ],
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(dialogContext),
-                                      child: const Text('Cancel'),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        if (resetEmailController.text.isNotEmpty) {
-                                          context.read<SignInBloc>().add(
-                                              PasswordResetRequired(
-                                                  resetEmailController.text.trim()));
-                                          Navigator.pop(dialogContext);
-                                        }
-                                      },
-                                      child: const Text('Send Reset Link'),
-                                    ),
-                                  ],
-                                );
-                              },
-                            );
-                          },
-                          child: Text(
-                            "Forgot Password?",
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-                        // Sign In button or loading spinner
-                        !signInRequired
-                          ? SizedBox(
-                              width: MediaQuery.of(context).size.width * 0.5,
-                              child: TextButton(
-                                onPressed: () {
-                                  if (_formKey.currentState!.validate()) {
-                                    context.read<SignInBloc>().add(SignInRequired(
-                                      emailController.text,
-                                      passwordController.text,
-                                    ));
-                                  }
-                                },
-                                style: TextButton.styleFrom(
-                                  elevation: 3.0,
-                                  backgroundColor: Theme.of(context).colorScheme.primary,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(60),
-                                  ),
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 25, vertical: 5),
-                                  child: Text(
-                                    'Sign In',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : const CircularProgressIndicator(),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Link to Sign Up at bottom center
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 20.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text("Don't have an account? "),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pushReplacement(
-                            context,
-                            PageRouteBuilder(
-                              pageBuilder: (context, animation, secondaryAnimation) =>
-                                  BlocProvider(
-                                    create: (context) => SignUpBloc(
-                                      context.read<AuthenticationBloc>().userRepository,
-                                    ),
-                                    child: const SignUpScreen(),
-                                  ),
-                              transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                                // Smooth fade transition
-                                return FadeTransition(opacity: animation, child: child);
-                              },
-                              transitionDuration: const Duration(milliseconds: 300),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          "Sign Up",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
+                      const SizedBox(height: AppSpacing.md),
                     ],
-                  ),
+                    AppCard(
+                      padding: AppCardPadding.lg,
+                      child: Form(
+                        key: _formKey,
+                        child: AutofillGroup(
+                          onDisposeAction: AutofillContextAction.cancel,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  'Sign in',
+                                  style: AppTypography.headlineMd
+                                      .copyWith(color: AppColors.textHeading),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                'Track your wound healing.',
+                                style: AppTypography.bodyMd
+                                    .copyWith(color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              AppTextField(
+                                controller: _email,
+                                label: 'Email',
+                                hint: 'name@example.com',
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [
+                                  AutofillHints.email,
+                                  AutofillHints.username,
+                                ],
+                                onChanged: _clearFailure,
+                                validator: (value) {
+                                  final v = value ?? '';
+                                  if (v.isEmpty) return 'Enter your email';
+                                  if (!isValidEmail(v)) {
+                                    return 'Enter an email like name@example.com';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              AppTextField(
+                                controller: _password,
+                                label: 'Password',
+                                kind: AppTextFieldKind.password,
+                                hint: 'Enter your password',
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.password],
+                                errorText: _failed ? SignInScreen.failureMessage : null,
+                                onChanged: _clearFailure,
+                                onSubmitted: (_) => _submit(),
+                                validator: (value) => (value ?? '').isEmpty
+                                    ? 'Enter your password'
+                                    : null,
+                                labelTrailing: AppButton(
+                                  label: 'Forgot password?',
+                                  variant: AppButtonVariant.text,
+                                  size: AppButtonSize.compact,
+                                  expand: false,
+                                  onPressed: _openForgotPassword,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              AppButton(
+                                label: 'Sign in',
+                                isLoading: _signingIn,
+                                onPressed: _submit,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'New here?',
+                                    style: AppTypography.bodyMd
+                                        .copyWith(color: AppColors.textSecondary),
+                                  ),
+                                  AppButton(
+                                    label: 'Create account',
+                                    variant: AppButtonVariant.text,
+                                    size: AppButtonSize.compact,
+                                    expand: false,
+                                    onPressed: _openCreateAccount,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

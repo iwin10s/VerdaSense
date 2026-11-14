@@ -836,7 +836,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 | | Labels / hints | "Email" / "name@example.com"; "Password" / "Enter your password"; label link "Forgot password?" |
 | | Button / link | "Sign in"; "New here?" + "Create account" |
 | | Privacy line | **dropped** (Stitch "Your health data is private and encrypted."). RLS is now live (`fix/rls`); a privacy line can be reconsidered after the two-account test passes. |
-| | After sign-up | `InfoBanner(success)` above the card: "Check your email to confirm your account, then sign in." |
+| | After sign-up | `InfoBanner(success)` above the card: "Check your email (and spam folder) to confirm your account, then sign in." |
 | | Validators | "Enter your email" / "Enter an email like name@example.com" / "Enter your password" |
 | | Failure (`SignInFailure`, password field) | "Couldn't sign in. Check your email and password, and confirm your email if your account is new." |
 | | Reset sent (SnackBar) | "If an account uses that email, we've sent a reset link." |
@@ -849,7 +849,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 | | Checklist | "8+ characters" / "Upper and lowercase" / "A number and symbol" (existing regexes) |
 | | Button / link | "Create account" →; "Already have an account? Sign in" |
 | | Validators | "Enter your name", "Use 30 characters or fewer", "Create a password", "Your password doesn't meet all the rules", "Re-enter your password", "Passwords don't match" |
-| | Success | return to Sign in (`pushReplacement`), which shows the success banner. The app does **not** enter AppShell (no session until the email is confirmed). |
+| | Success | return to Sign in (`pushReplacement`) with `showConfirmEmailBanner: true` and `initialEmail`, which shows the success banner and pre-fills the email. The app does **not** enter AppShell (no session until the email is confirmed). |
 | | Failure (`SignUpFailure`) | `InfoBanner(danger)` above the button: "Couldn't create your account. Check your connection and try again." |
 | Terms dialog | Title / lead | "Terms & Medical Disclaimer" / "Read and accept these terms to continue." |
 | | Bullets | "VerdaSense supports your care. It does not diagnose wounds." / "A healthcare professional must check your results." / "The AI can outline a wound or its tissue incorrectly." / "Your photos and results may be used to retrain the AI and improve its accuracy." |
@@ -870,7 +870,19 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 
 **Behaviour decisions (approved):** Sign-in validator checks only "not empty" (no sign-up strength rules); the sheet adds the email format check; Reset password uses `Navigator.maybePop` on success (it can be the root route).
 
-**Already on `redesign` from `fix/rls` (merged 15 Nov 2026):** `setUserData` skips its upsert when there's no session (the `on_auth_user_created` trigger creates the profile row); `SignUpSuccess` shows a SnackBar "Check your email…" and replaces the screen with Sign in. The rebuild replaces that SnackBar with the Sign-in banner (see the Auth build plan check).
+**Sign-in after sign-up (approved 15 Nov 2026):**
+- `SignInScreen({bool showConfirmEmailBanner = false, String? initialEmail})`. Only the sign-up success path passes them; every other route keeps the defaults.
+- `showConfirmEmailBanner` shows the `InfoBanner(success)` above the card; it stays until the user signs in or leaves the screen.
+- `initialEmail` pre-fills the email field with the address just used to sign up.
+- The banner text is announced to screen readers when the screen opens.
+- Replaces the merged "Check your email…" SnackBar; navigation is unchanged (`pushReplacement` with a fresh `SignInBloc`).
+
+**Build notes (approved 15 Nov 2026):**
+- One email check for all three forms (`isValidEmail` in `lib/screens/auth/auth_validation.dart`, Sign in's pattern). Create account's old pattern had an unescaped dot and accepted addresses like `a@bcom`.
+- Create account builds a new `MyUser` for sign-up instead of writing into the shared `MyUser.empty`.
+- Reset password's column scrolls (keyboard / large text); its 20 / 30 gaps are now `lg` / `xl`.
+
+**Already on `redesign` from `fix/rls` (merged 15 Nov 2026):** `setUserData` skips its upsert when there's no session (the `on_auth_user_created` trigger creates the profile row); `SignUpSuccess` shows a SnackBar "Check your email…" and replaces the screen with Sign in. The rebuild replaces that SnackBar with the Sign-in banner (above).
 
 **Deleted afterwards:** `lib/components/my_text_field.dart` (+ export); auth-screen Cupertino imports, `_buildPasswordRequirement`, unused booleans, inline button styling. Kept: `MyAppBar`, `MainBottomNav`, `ConfirmButton`, `ActionCard` (used elsewhere).
 
@@ -881,8 +893,8 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 4. Validation: empty fields; "abc" as the email.
 5. Forgot password: sheet opens prefilled; field stays above the keyboard on the SE; empty / "abc" errors; real address: button loads, sheet closes, SnackBar; Wi-Fi off: error under the field, sheet stays open; Cancel, swipe down and tap outside close it.
 6. Reset link: open the email on the Mac, `xcrun simctl openurl booted "<link>"`; "New password" opens; weak and mismatched passwords; valid one: SnackBar, then Sign in (not a blank screen); sign in with the new password; a used link shows the expired-link message.
-7. Create account: rules switch unmet → met while typing; confirm mismatch; Terms dialog scrolls and its primary stays disabled until ticked; Cancel sends nothing; Accept: **returns to Sign in with "Check your email to confirm your account, then sign in." and does not enter the app.** Sign in before confirming: the sign-in failure mentioning confirmation. Open the confirmation email, `xcrun simctl openurl booted "<link>"`: either the app opens signed in or a browser page opens and you sign in manually (note which). After the first sign-in, Profile shows the full name from sign-up (written by the trigger).
-8. Sign-up failures: the same email again shows the same "Check your email…" result (no new account is sent); Wi-Fi off shows the danger banner.
+7. Create account: rules switch unmet → met while typing; confirm mismatch; Terms dialog scrolls and its primary stays disabled until ticked; Cancel sends nothing; Accept: **returns to Sign in with "Check your email (and spam folder) to confirm your account, then sign in.", the email pre-filled, and does not enter the app.** With VoiceOver on, the banner is read out when Sign in opens. Sign in before confirming: the sign-in failure mentioning confirmation. Open the confirmation email, `xcrun simctl openurl booted "<link>"`: either the app opens signed in or a browser page opens and you sign in manually (note which). After the first sign-in, Profile shows the full name from sign-up (written by the trigger).
+8. Sign-up failures: the same email again shows the same "Check your email…" banner (no new account is sent); Wi-Fi off shows the danger banner.
 9. Autofill: QuickType suggests a saved password; "Save password?" needs Associated Domains and may not appear.
 10. Switching Create account ↔ Sign in with typed text: no save-password prompt.
 11. VoiceOver: field names, "Show password" / "Hide password", checklist "met / not met", errors announced.
