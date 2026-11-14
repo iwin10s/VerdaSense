@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_repository/home_repository.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 part 'home_event.dart';
@@ -18,7 +19,11 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeRefreshRequested>(_onRefresh);
 
     on<_HomeWoundsUpdated>((event, emit) {
-      emit(state.copyWith(status: HomeStatus.success, wounds: event.wounds));
+      emit(state.copyWith(
+        status: HomeStatus.success,
+        wounds: event.wounds,
+        sites: groupWoundSites(event.wounds),
+      ));
     });
   }
 

@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 14: reviews 1–12 applied, Auth plan recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 15: reviews 1–13 applied, Batch IA plan recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -804,6 +804,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
   - `switchTab(int)` with magic indices: Home → `switchTab(2)` (Upload), UploadMain → `switchTab(3)` (Analysis), avatar → `switchTab(5)` (Profile). Replace with `switchTab(AppTab)` (see Batch IA).
   - `_titleForIndex` / `_gradientForIndex` switch statements.
   - `ProfileBloc` creation inside `build()`.
+- **R1 rebuild (after Batches IA, 4, 5; decision AE):** `AppTopBar.brand` (fixed, on both Home variants) on Home; `AppTopBar.title` on Wounds / Appointments / Profile; `AppAvatar` (initials or photo from `ProfileBloc`) in actions → Profile; bell removed; gradients removed (`app_gradients.dart` deleted once Book appointment and Appointment details no longer import it); flat canvas.
 
 ### Auth
 **Plan approved (review 12, decision AD); updated 15 Nov 2026 for email confirmation (on) and the `fix/rls` merge.** Stitch screens: Sign in — Mobile, Create Account, Reset Password (the forgot-password sheet). Reset password (set new password) is not in Stitch: theme only. BLoCs (`SignInBloc`, `SignUpBloc`, `ResetPasswordBloc`, `AuthenticationBloc`) are unchanged.
@@ -910,12 +911,18 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
   - Latest area, delta, sparkline series and `HealingStatus` per wound site are computed in the BLoC.
   - Next appointment for Home needs `AppointmentBloc` / `AppointmentRepository` access on Home (Batch IA).
   - Comparison A/B selection UI moves to Compare.
+- **R2 rebuild (after Batches IA, 4, 5; Home completes in Batch 6; decision AE):**
+  - Returning: `GreetingCard` ("Good morning / Good afternoon / Good evening, <name>" from the device clock; no name → greeting only; "Last check: <date>"), `SectionHeader` "Monitored wounds" + "<n> wounds", `WoundSummaryCard` carousel (cards 86% wide, peek): `IconTile` (`healing`, primary, every site), site name, `WoundThumbnail.lg`, latest area (`metricDisplay` text until `MetricValue` in Batch 6), `AreaDeltaChip`, "View wound details" → `WoundDetailScreen`. Under the carousel: `InfoBanner(caption)` "Measured by AI. Ask your clinic if you're unsure." Then `AppButton(primary)` "New wound check" and the appointment section.
+  - Not shown: Stitch's wound subtitle ("Post-surgical incision"; no data), per-site icons / colours, "active" in the count, sparkline (Batch 6), "Stable closure" (dropped, §4e).
+  - New patient: `GreetingCard` "Welcome, <name>" + "You haven't recorded any wounds yet. Start your first wound check to begin AI-assisted monitoring."; `StateView.empty` in an `AppCard` ("Start tracking your wound", "Take first photo"); the appointment section.
+  - **Interim appointment section until Batch 8:** `lib/screens/home/widgets/next_appointment_section.dart`, from `HomeBloc.nextAppointment`. With one: `AppCard`, `IconTile(event)`, "Next appointment", `StatusChip` "Booked" (check icon), date · time (formatters), clinic name from the profile (line hidden when none), `AppButton.compact` secondary "View" → Appointments tab. Without: "No upcoming appointments", "Book a check with your clinic.", `AppButton.compact` "Book one" → Book appointment. No "In-clinic wound review", room, "Message team" or "Call clinic". Replaced by `AppointmentCard.highlight` in Batch 8, then deleted.
 
 ### My Wounds — `past_records_screen.dart` (Stitch 7, redesign; new tab)
 - **Uses:** `AppTopBar.title` ("Wounds", with a "New wound" top-bar action), `SectionHeader` ("Your wounds (n)"), `WoundSiteListCard`, `StateView` (empty / loading / error, not in Stitch). One flat list; no Active / Healed split (wound status dropped).
 - **Move:**
   - Grouping by `woundType` (same as Home) goes into a BLoC. Shares a helper with Home; see Batch IA.
   - `DateFormat('dd/MM/yyyy')` with the "asiaTime" offset conversion happens in the widget. Replace with the shared formatter on local time.
+- **R3 rebuild (after Batches IA, 4, 5; decision AE):** `AppTopBar.title('Wounds')` + compact tonal "New wound" → `openUploadFlow`; `SectionHeader` "Your wounds (n)"; `WoundSiteListCard` rows → `WoundDetailScreen`; `StateView` loading / empty ("No wounds yet" + "New wound check") / error. Until `WoundImageFrame` (Batch 7) the card is a row (`WoundThumbnail.lg`, site, "Latest check: <date>", latest area, chevron); the 16:10 photo arrives with Batch 7. Old per-check lists and "Wound Images / Tissue Segmentation" tabs are deleted (the wound detail tabs replace them).
 
 ### Wound detail container — **new** `wound_detail_screen.dart`
 - **Uses:** `AppTopBar.detail` (site name), `SegmentedControl.tabs` (Latest / Progress / Compare).
@@ -1241,27 +1248,21 @@ The extraction is approved with conditions (review 4):
 **Batch 3 — Overlays and chrome:** `AppSheet`, `AppDialog`, `AppTopBar`, `AppBottomNav`.
 - Unlocks: the Auth forgot-password sheet and Terms dialog. Also the chrome for **App shell**, but the shell itself waits for Batch IA.
 
-**Batch IA — Navigation and BLoC work for the Stitch IA** (new; not components). It must land before App shell, Home, Wounds or the wound detail container are rebuilt. The listed BLoC events and states are additions; existing events and states keep their behaviour.
-1. **`AppTab` enum** (`home, wounds, appointments, profile`) in the shell.
-   - Change `switchTab(int)` to `switchTab(AppTab)`.
-   - Remove the magic indices: Home `2`, UploadMain `3`, avatar `5`.
-   - Remove `_titleForIndex` / `_gradientForIndex`.
-   - The Upload, Analysis and Dashboard tabs leave the `IndexedStack`.
-   - Upload becomes a pushed route. On success it navigates to the wound detail container for that `woundType`, on the Latest tab. This replaces `onAnalysisRequested` → `switchTab(3)`.
-   - **On cancel** (back or close at any step, decided): pop the whole upload flow and return to the tab it was opened from, i.e. Home or Wounds. The originating `AppTab` is passed in when the flow is pushed, and the shell doesn't switch tabs on cancel.
-2. **Wound-site grouping helper.** One pure function: `List<WoundImageModel>` → per-`woundType` summaries (latest check, latest area, delta, sparkline series, healing status). Used by `HomeBloc` and the Wounds tab. It replaces the grouping now in `_RecordsPreview` and `past_records_screen.dart`.
-3. **Per-site filtering in `AnalysisBloc`.** Add an event or parameter for selecting a `woundType`; `latest` becomes "latest check for this site". Keep the current all-sites behaviour as the default until the old screens are gone.
-4. **Per-site filtering in `DashboardBloc`.** Filter `wounds` / `filteredTissueCompositions` by `woundType`. It also exposes per-check area, delta, calibration state, overall %, `HealingStatus`, and the most recent doctor note (when fields exist).
-   - **4a.** It exposes "recent checks" (the newest `kRecentChecksCount` = 5) for both Progress views: "Progress history" (Wound size) and the tissue list (Tissue). It also maps `HealingTrend` → `HealingStatus`.
-   - **4b. Wound history per site.**
-     - Replace the `WoundHistoryScreen(woundType, wounds)` constructor with `WoundHistoryScreen(woundSite: …)`, pushed from Progress's "View all".
-     - The screen reads that site's full check list (newest-first, with area, delta and calibration from `lib/measurement/`) from `DashboardBloc` through `BlocProvider.value`, or through a small dedicated event/state if the selected site could differ.
-     - The filtering and ordering now done in `dashboard_screen.dart` (`filteredWounds.reversed`) move into the BLoC.
-     - Existing events and states keep their behaviour.
-5. **Compare per site.** `ComparisonBloc` gets the site so the record picker only offers that site's checks. Move the `getComparisons()` stream out of `build()` in `comparison_history_screen.dart`.
-6. **Home next appointment.** Provide `AppointmentBloc` (or a read-only "next upcoming" stream from `AppointmentRepository`) above Home. Expose `nextAppointment` (nullable) to the screen. Existing repository methods are used; no interface change expected. I'll confirm before building.
-7. **Remove from Home:** `ComparisonBloc` provider and the comparisons `StreamBuilder`.
-- Unlocks: **App shell**, then Home, Wounds and the wound detail container.
+**Batch IA — Navigation and BLoC work for the Stitch IA** (not components; plan approved 15 Nov 2026, decision AE). It must land before the App shell, Home and My Wounds rebuilds. BLoC events and states listed are additions; existing ones keep their behaviour. **No repository interface changes:** per-site filtering happens in the BLoCs on the `getWounds()` stream; comparisons are matched to a site through their two image names (`WoundComparisonModel` has no `woundType`); Home's next appointment uses the existing `getAppointments()`. One commit per step; the app runs after each.
+
+1. **IA-1 · Wound-site grouping helper.** `lib/screens/home/wound_sites.dart` (pure Dart; used by Home and the Wounds tab, both in `lib/screens/home/`; **not** in `lib/measurement/`, which stays pure maths). `List<WoundImageModel>` → `List<WoundSiteSummary>`, one per `woundType` (null → `'Default Wound'`, as today): checks newest first, latest check, latest area + calibrated flag (via `boxArea`), delta vs the previous check measured the same way (null when none), area series for the sparkline, check count. Sites sorted by latest check. No `HealingStatus` (T-c). Replaces the grouping in `_RecordsPreview` and `past_records_screen.dart`. Unit-tested.
+2. **IA-2 · Per-site selection.** `AnalysisBloc`: `AnalysisSiteSelected(String? woundType)`; latest / recent become that site's; `null` = today's all-sites behaviour. `DashboardBloc` already filters (`DashboardWoundTypeSelected`); IA adds `recentChecks` (newest `kRecentChecksCount` = 5). `WoundHistoryScreen(woundSite: …)` reads the site's checks newest first from `DashboardBloc` (`BlocProvider.value`); the `filteredWounds.reversed` ordering moves into the BLoC. **Per-check area / delta / calibration / overall % / `HealingStatus` move to the Progress rebuild** (decision AE-3).
+3. **IA-3 · ComparisonBloc per site.** `ComparisonStarted` gets an optional `woundType` (picker offers only that site's checks); new state field `comparisons` (that site's history, matched by image names). The `getComparisons()` `StreamBuilder`s leave `build()` (`comparison_history_screen.dart`, `home_screen.dart`). The A/B picker (`_WoundSelectionCard`, picker sheet, Compare Now) moves as is from Home into `lib/screens/comparison/widgets/compare_picker.dart`.
+4. **IA-4 · Interim wound detail container.** `lib/screens/wound_detail/views/wound_detail_screen.dart`: `WoundDetailScreen({required String woundSite, WoundDetailTab initialTab = latest})`, `AppTopBar.detail(title: site)` + a themed `TabBar` Latest / Progress / Compare hosting the **existing** `AnalysisResultsScreen`, `DashboardScreen` (its site dropdown hidden by a flag) and `compare_picker` + history. Sends the per-site events on open; `AnalysisSiteSelected(null)` on close. Replaced in place by the real container (Batches 6–7).
+5. **IA-5 · AppTab, 4-tab shell, Upload as a pushed route.**
+   - `enum AppTab { home, wounds, appointments, profile }` in `lib/screens/home/app_tab.dart`; `switchTab(AppTab)`; magic indices removed (Home `2`, UploadMain `3`, avatar `5`); title / gradient switches keyed by `AppTab` until the shell rebuild.
+   - `IndexedStack`: Home, Wounds (`PastRecordsScreen(showAppBar: false)` until R3), Appointments, Profile. `AppBottomNav` replaces `MainBottomNav` (deleted); icons `home` / `healing` / `event` / `person` with filled active versions.
+   - `openUploadFlow(context)` (`lib/screens/upload/upload_flow.dart`) pushes Step 1 in a `Scaffold` with `AppTopBar.detail('New wound check')`. On success: `AnalysisRefreshRequested` + `DashboardRefreshRequested` (realtime is off), `popUntil(isFirst)`, push `WoundDetailScreen(woundSite: <saved woundType>, initialTab: latest)`. The shell never switches tabs, so closing returns to the originating tab.
+   - **Cancel (decision AE-2):** back arrow = previous step; an **X** on every step's app bar cancels the whole flow. If a photo has been chosen, X first asks `AppDialog.destructive` "Discard this wound check?" with "Discard" / "Keep editing"; before a photo, X closes straight away. On Reference and BoundingBox the X goes in `MyAppBar` actions; the 57px height must not change (geometry guard).
+   - Entry points: Home quick action → `openUploadFlow`; Home site cards and Wounds rows → `WoundDetailScreen`; avatar → `switchTab(AppTab.profile)`.
+6. **IA-6 · Home.** `HomeBloc` also takes `AppointmentRepository` and exposes `nextAppointment` (earliest `confirmed`, not past; nullable). The shell sends `HomeRefreshRequested` when Home becomes the current tab (realtime off). Removed from Home: `ComparisonBloc` provider, comparisons `StreamBuilder`, the A/B picker (now in Compare), "Recent comparisons".
+- **Tests:** `wound_sites` unit tests; per-site BLoC tests (fake repository, `bloc.stream`; no `bloc_test` dependency); shell widget test (4 tabs, `switchTab(AppTab)`, `AppBottomNav`); `openUploadFlow` tests (success → `WoundDetailScreen` for the saved site; cancel → originating tab; discard dialog only after a photo); geometry guard and gallery smoke test keep passing.
+- Unlocks: Batches 4–5, then **R1 App shell**, **R2 Home**, **R3 My Wounds** (see §6).
 
 **Batch 4 — Chips and badges:** `StatusChip`, `HealingStatusBadge` (4 states), `ReviewChip`, `AreaDeltaChip`.
 - Unlocks: part of Home and Progress.
@@ -1361,6 +1362,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AB | Batch 2 component details | AppTextField: label above the field (sentence case) + `labelTrailing` slot. StateView: no own card; secondary action + `details` slot; no `illustration`; error tone = warning; `fullPage` works in scrollables. InfoBanner: `banner` / `caption` layouts, bold lead-in title. BrandMark: no tagline inline. Create account copy "Create an account to track your wound healing." Auth after Batch 3, with AutofillGroup + `finishAutofillContext` (review 11) |
 | AC | Batch 3 component details | AppTopBar 64px: no logo on title bars; detail back icon `textHeading`, subtitle `bodySm` in normal case; tab roots `headlineSm`, detail `titleMd`; flat, no blur; text scale capped at 1.3. `MyAppBar` (57px) kept on ReferenceObject / BoundingBox. AppBottomNav: generic items + index (no `AppTab`), active = filled icon + primary + bold, no pill, text scale capped at 1.3. AppSheet radius 24, keyboard-safe. Sheets and dialogs stack actions, primary on top. AppDialog: title scrolls with the body, actions pinned except while the keyboard is open; success centred with 56px check circle; standard / destructive left-aligned; theme scrim, no blur. Cancel appointment copy (§6 Appointments) (review 12) |
 | AD | Auth rebuild | Plan in §6 Auth: Stitch differences 1–9, copy (privacy line dropped; copy never promises a new account), `AutofillGroup` with `onDisposeAction: cancel` + `finishAutofillContext` on success, fixed copy for BLoC errors, `ForgotPasswordSheet` owns its controller, sign-in validator checks only non-empty, `maybePop` on reset success. Email confirmation is on: Create account returns to Sign in with an `InfoBanner(success)` instead of entering the app (review 12, updated 15 Nov 2026) |
+| AE | Batch IA and the R1–R3 rebuilds | (1) `wound_sites.dart` in `lib/screens/home/`, not `lib/measurement/`. (2) Upload cancel: back = previous step; X = cancel the whole flow, with "Discard this wound check?" (`AppDialog.destructive`, "Discard" / "Keep editing") once a photo is chosen; X in `MyAppBar` actions on Reference / BoundingBox, 57px unchanged. (3) Interim wound detail container hosting the existing screens; A/B picker moves to Compare; Progress display fields move to the Progress rebuild. R1: fixed `AppTopBar.brand` on both Home variants. R2: no wound subtitle; one `healing` icon in primary; "<n> wounds" (matches the Wounds tab); sparkline in Batch 6; AI caption "Measured by AI. Ask your clinic if you're unsure." under the carousel; greeting by time of day (morning / afternoon / evening). Interim Home appointment section until Batch 8 (review 13, 15 Nov 2026) |
 
 ### 9b. Still open
 

@@ -111,9 +111,7 @@ class _WoundImagesTab extends StatelessWidget {
           );
         }
 
-        final filteredWounds = woundType == null
-            ? state.wounds
-            : state.wounds.where((w) => (w.woundType ?? 'Default Wound') == woundType).toList();
+        final filteredWounds = state.checksFor(woundType);
 
         if (filteredWounds.isEmpty) {
           return Center(
@@ -294,10 +292,8 @@ class _TissueSegmentationTab extends StatelessWidget {
         }
 
         // Filter wounds that have tissue classification images
-        final woundsWithTissue = state.wounds.where((wound) {
-          final typeMatch = woundType == null || (wound.woundType ?? 'Default Wound') == woundType;
-          return typeMatch &&
-                 state.tissueUrls.containsKey(wound.originalImageName) &&
+        final woundsWithTissue = state.checksFor(woundType).where((wound) {
+          return state.tissueUrls.containsKey(wound.originalImageName) &&
                  state.tissueUrls[wound.originalImageName] != null &&
                  state.tissueUrls[wound.originalImageName]!.isNotEmpty;
         }).toList();

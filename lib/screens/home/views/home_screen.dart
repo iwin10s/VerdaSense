@@ -9,6 +9,7 @@ import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/views/comparison_history_screen.dart';
 import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import '../../../main.dart';
@@ -148,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                     label: homeState.errorMessage ?? 'Failed to load records',
                                   )
                                 else
-                                  _RecordsPreview(records: homeState.wounds),
+                                  _RecordsPreview(sites: homeState.sites),
                               ],
                             ),
                           ),
@@ -598,33 +599,25 @@ class _LoadingPanel extends StatelessWidget {
 
 // Horizontal scrolling list of wound folders (View Past Records section)
 class _RecordsPreview extends StatelessWidget {
-  final List<WoundImageModel> records;
-  const _RecordsPreview({required this.records});
+  final List<WoundSiteSummary> sites;
+  const _RecordsPreview({required this.sites});
 
   @override
   Widget build(BuildContext context) {
-    if (records.isEmpty) {
+    if (sites.isEmpty) {
       return const _PlaceholderPanel(height: 140, label: 'No records yet');
     }
 
-    // Group records by woundType
-    final groupedWounds = <String, List<WoundImageModel>>{};
-    for (final record in records) {
-      final type = record.woundType ?? 'Default Wound';
-      groupedWounds.putIfAbsent(type, () => []).add(record);
-    }
-
-    final woundTypes = groupedWounds.keys.toList();
 
     return SizedBox(
       height: 150,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: woundTypes.length,
+        itemCount: sites.length,
         itemBuilder: (context, index) {
-          final type = woundTypes[index];
-          final folderRecords = groupedWounds[type]!;
-          final latestRecord = folderRecords.first; // Already sorted descending
+          final site = sites[index];
+          final type = site.site;
+          final latestRecord = site.latestCheck;
 
           return GestureDetector(
             onTap: () {
@@ -637,7 +630,7 @@ class _RecordsPreview extends StatelessWidget {
             },
             child: Container(
               width: 160,
-              margin: EdgeInsets.only(right: index < woundTypes.length - 1 ? 12 : 0),
+              margin: EdgeInsets.only(right: index < sites.length - 1 ? 12 : 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -707,7 +700,7 @@ class _RecordsPreview extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    '${folderRecords.length} records',
+                                    '${site.checkCount} records',
                                     style: TextStyle(
                                       color: Colors.grey.shade600,
                                       fontSize: 12,

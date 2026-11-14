@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 part 'past_records_event.dart';
@@ -74,6 +75,7 @@ class PastRecordsBloc extends Bloc<PastRecordsEvent, PastRecordsState> {
     emit(state.copyWith(
       status: PastRecordsStatus.success,
       wounds: sortedWounds,
+      sites: groupWoundSites(sortedWounds),
       tissueUrls: tissueUrls,
     ));
   }
