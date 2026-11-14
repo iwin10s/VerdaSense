@@ -40,6 +40,10 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _CardSection(),
         _SectionHeaderSection(),
         _IconTileSection(),
+        _TextFieldSection(),
+        _StateViewSection(),
+        _InfoBannerSection(),
+        _BrandMarkSection(),
         _ThemeSections(),
       ],
     );
@@ -375,6 +379,276 @@ class _IconTileSection extends StatelessWidget {
             child: Text('From your clinic', style: AppTypography.titleMd),
           ),
         ],
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------ AppTextField
+
+class _TextFieldSection extends StatefulWidget {
+  const _TextFieldSection();
+
+  @override
+  State<_TextFieldSection> createState() => _TextFieldSectionState();
+}
+
+class _TextFieldSectionState extends State<_TextFieldSection> {
+  final _formKey = GlobalKey<FormState>();
+  final _empty = TextEditingController();
+  final _filled = TextEditingController(text: 'wingteng@example.com');
+  final _password = TextEditingController(text: 'CareRecovery2026!');
+  final _error = TextEditingController(text: 'wingteng@example.com');
+  final _validated = TextEditingController();
+  final _disabled = TextEditingController(text: 'Not editable');
+  final _dob = TextEditingController(text: '18 Aug 1985');
+  final _long = TextEditingController();
+
+  @override
+  void dispose() {
+    for (final c in [
+      _empty,
+      _filled,
+      _password,
+      _error,
+      _validated,
+      _disabled,
+      _dob,
+      _long,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppTextField', [
+      AppTextField(
+        controller: _empty,
+        label: 'Email',
+        hint: 'name@example.com',
+      ),
+      AppTextField(
+        controller: _filled,
+        label: 'Email',
+        keyboardType: TextInputType.emailAddress,
+      ),
+      AppTextField(
+        controller: _password,
+        label: 'Password',
+        kind: AppTextFieldKind.password,
+        labelTrailing: TextButton(
+          onPressed: _noop,
+          child: const Text('Forgot password?'),
+        ),
+      ),
+      AppTextField(
+        controller: _error,
+        label: 'Password',
+        kind: AppTextFieldKind.password,
+        errorText: 'Incorrect email or password',
+      ),
+      Form(
+        key: _formKey,
+        child: AppTextField(
+          controller: _validated,
+          label: 'Full name (validator)',
+          hint: 'Leave empty and tap Validate',
+          validator: (v) =>
+              (v == null || v.trim().isEmpty) ? 'Enter your full name' : null,
+        ),
+      ),
+      AppButton(
+        label: 'Validate',
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.compact,
+        expand: false,
+        onPressed: () => _formKey.currentState?.validate(),
+      ),
+      AppTextField(controller: _disabled, label: 'Disabled', enabled: false),
+      AppTextField(
+        controller: _dob,
+        label: 'Date of birth (read-only)',
+        readOnly: true,
+        onTap: _noop,
+        suffix: const Icon(Icons.calendar_today_outlined),
+      ),
+      AppTextField(
+        controller: _long,
+        label: 'Email address for your recovery link',
+        hint: 'name@example.com',
+        prefix: const Icon(Icons.mail_outline),
+        helperText:
+            'Make sure you have access to this inbox to receive your recovery link. It can take a few minutes to arrive.',
+      ),
+      AppTextField(
+        controller: _long,
+        label: 'Long error',
+        errorText:
+            'This email address is already registered. Sign in instead, or use a different email address.',
+      ),
+    ]);
+  }
+}
+
+// --------------------------------------------------------------- StateView
+
+class _StateViewSection extends StatelessWidget {
+  const _StateViewSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('StateView', [
+      const _Label('Inline · loading'),
+      const AppCard(
+        child: StateView(
+          kind: StateViewKind.loading,
+          title: 'Loading your wounds…',
+        ),
+      ),
+      const _Label('Inline · empty, wrapped in AppCard by the screen'),
+      const AppCard(
+        padding: AppCardPadding.lg,
+        child: StateView(
+          kind: StateViewKind.empty,
+          icon: Icons.photo_camera_outlined,
+          title: 'Start tracking your wound',
+          message:
+              'Take a photo and VerdaSense will measure the wound area and track changes over time.',
+          actionLabel: 'Take first photo',
+          onAction: _noop,
+        ),
+      ),
+      const _Label('Inline · empty, no card'),
+      const StateView(
+        kind: StateViewKind.empty,
+        icon: Icons.history,
+        title: 'No past appointments',
+        message: 'Completed appointments will appear here.',
+      ),
+      const _Label('Inline · error'),
+      const StateView(
+        kind: StateViewKind.error,
+        title: "Couldn't load your checks",
+        message: 'Check your internet connection and try again.',
+        actionLabel: 'Try again',
+        onAction: _noop,
+      ),
+      const _Label('Full page · error, bounded height (500)'),
+      const SizedBox(
+        height: 500,
+        child: StateView(
+          kind: StateViewKind.error,
+          layout: StateViewLayout.fullPage,
+          icon: Icons.no_photography_outlined,
+          title: "We couldn't read this photo clearly",
+          details: InfoBanner(
+            tone: InfoBannerTone.neutral,
+            icon: Icons.light_mode_outlined,
+            message:
+                'Try better lighting and keep the reference object in view.',
+          ),
+          actionLabel: 'Retake photo',
+          onAction: _noop,
+          secondaryActionLabel: 'Back to home',
+          onSecondaryAction: _noop,
+        ),
+      ),
+      const _Label('Full page · loading, bounded height (300)'),
+      const SizedBox(
+        height: 300,
+        child: StateView(
+          kind: StateViewKind.loading,
+          layout: StateViewLayout.fullPage,
+          title: 'Loading…',
+        ),
+      ),
+      const _Label('Full page · inside a scroll view (unbounded height)'),
+      const StateView(
+        kind: StateViewKind.empty,
+        layout: StateViewLayout.fullPage,
+        title: 'No wounds yet',
+        message:
+            'This full-page state sits directly in the gallery ListView. It uses its natural height '
+            'instead of filling the screen, so it never throws inside scrollable parents.',
+        actionLabel: 'New wound check',
+        onAction: _noop,
+      ),
+    ]);
+  }
+}
+
+// -------------------------------------------------------------- InfoBanner
+
+class _InfoBannerSection extends StatelessWidget {
+  const _InfoBannerSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('InfoBanner', [
+      for (final tone in InfoBannerTone.values)
+        InfoBanner(
+          tone: tone,
+          message: '${tone.name} banner with its own icon.',
+        ),
+      const InfoBanner(
+        tone: InfoBannerTone.warning,
+        title: 'Emergency?',
+        message:
+            "Go to the nearest emergency department. Don't wait for an appointment.",
+      ),
+      const InfoBanner(
+        tone: InfoBannerTone.neutral,
+        message: 'Measured by AI. Ask your clinic if you\'re unsure.',
+      ),
+      const InfoBanner(
+        message: 'Select two records to compare.',
+        trailing: AppButton(
+          label: 'Capture now',
+          size: AppButtonSize.compact,
+          variant: AppButtonVariant.tonal,
+          expand: false,
+          onPressed: _noop,
+        ),
+      ),
+      const InfoBanner(
+        tone: InfoBannerTone.info,
+        message:
+            'Changes are measured from your photos. Ask your clinic about healing. This longer message '
+            'wraps over several lines on narrow phones and at larger text sizes without overflowing.',
+      ),
+      const _Label('Caption'),
+      const InfoBanner(
+        layout: InfoBannerLayout.caption,
+        icon: Icons.lock_outline,
+        message: 'Your health data is private and encrypted.',
+      ),
+      const InfoBanner(
+        layout: InfoBannerLayout.caption,
+        tone: InfoBannerTone.neutral,
+        message: 'Leave this screen open while the analysis is running.',
+      ),
+    ]);
+  }
+}
+
+// --------------------------------------------------------------- BrandMark
+
+class _BrandMarkSection extends StatelessWidget {
+  const _BrandMarkSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return const _GallerySection('BrandMark', [
+      _Label('Stacked with tagline'),
+      BrandMark(tagline: 'Wound Care Monitoring'),
+      _Label('Stacked without tagline'),
+      BrandMark(),
+      _Label('Inline (top bar)'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: BrandMark(layout: BrandMarkLayout.inline),
       ),
     ]);
   }

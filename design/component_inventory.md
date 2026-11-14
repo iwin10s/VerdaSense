@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 11: reviews 1–10 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 12: reviews 1–11 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -264,44 +264,62 @@ Common rules for every component below:
 - Screens: Home cards, empty states, doctor note, Step 1 options, Profile rows, booked dialog.
 - Replaces: the circle `Container` in `ActionCard`.
 
-**C5 `AppTextField`**
+**C5 `AppTextField`** *(Batch 2 final API, review 11.)*
 - Variant: `AppTextFieldKind { text, password }`. `password` starts obscured and shows the eye toggle.
-- Inputs: `TextEditingController controller`, `String label`, `String? hint`, `String? helperText`, `String? errorText`, `TextInputType keyboardType`, `TextInputAction? textInputAction`, `bool enabled`, `bool readOnly`, `FocusNode? focusNode`, `String? Function(String?)? validator`.
-- **Ephemeral state:** owns the obscure/visible toggle for `password`. The screen no longer holds that bool. The toggle has a semantics label ("Show password" / "Hide password").
-- Callbacks: `ValueChanged<String>? onChanged`, `VoidCallback? onTap`.
-- Slots: `Widget? prefix`, `Widget? suffix`.
-- States: empty, filled, focused (1.5px primary border), error (danger border **plus** an error icon and text below), disabled, read-only (date of birth picker), long helper text (wraps).
+- Inputs: `TextEditingController controller`, `String label`, `String? hint`, `String? helperText`, `String? errorText`, `String? Function(String?)? validator`, `TextInputType? keyboardType`, `TextInputAction? textInputAction`, `TextCapitalization textCapitalization`, `Iterable<String>? autofillHints`, `bool enabled`, `bool readOnly`, `FocusNode? focusNode`.
+- Callbacks: `ValueChanged<String>? onChanged`, `ValueChanged<String>? onSubmitted`, `VoidCallback? onTap`.
+- Slots: `Widget? prefix`, `Widget? suffix` (ignored for password), **`Widget? labelTrailing`** (e.g. "Forgot password?" on the label row; Stitch difference #2).
+- **Label above the field** (Stitch difference #1), sentence case, `labelMd` 14/600. Stitch uses 3 different label styles; this unifies them. Label and field are merged for screen readers.
+- **Ephemeral state:** owns the obscure/visible toggle only. The toggle is 48×48 and its icon carries the semantics label "Show password" / "Hide password". No tooltip: tooltips are exposed to screen readers as tooltips, not as the button's name.
+- The label row is a `Wrap`: at large text sizes `labelTrailing` moves under the label instead of overflowing. Found by the gallery smoke test at 360px / text scale 2.0.
+- States:
+  - empty, filled, focused (1.5px primary border)
+  - **error:** `danger` border **plus** an `error_outline` icon and text below. Rendered via `errorBuilder`, so validator errors and `errorText` look the same; announced when they appear.
+  - disabled, read-only (date of birth picker), long helper / error text (wraps)
+- Tokens: label `labelMd` / `textBody`; text `bodyMd`; helper `bodySm` / `textSecondary`; error `bodySm` / `danger`; radius `lg`; gaps `xs`.
 - Screens: Sign in, Create account, Reset sheet, Reset password, Profile edit, Change password, Add wound type, Reference length dialog.
 - Replaces: `MyTextField`. Also styles `ClinicAutocompleteTextField`'s field.
 
-**C6 `StateView`** — loading, empty and error.
-- Variants: `StateViewKind { loading, empty, error }` and `StateViewLayout { inline /*inside a card, min height 140*/, fullPage /*centred*/ }`.
-- Inputs: `String title`, `String? message`, `IconData? icon`.
-- Callbacks: `VoidCallback? onAction`, `String? actionLabel` (e.g. "Try again", "Take first photo", "Retake photo").
-- Slots: `Widget? illustration`.
-- States: loading (spinner + label), empty, error (always icon + text), each in inline and fullPage, with long message.
+**C6 `StateView`** — loading, empty and error. *(Batch 2 final API, review 11.)*
+- Variants: `StateViewKind { loading, empty, error }` and `StateViewLayout { inline, fullPage }`.
+- Inputs: `String title`, `String? message`, `IconData? icon` (defaults: empty → `inbox_outlined`, error → `error_outline`).
+- Callbacks: `actionLabel` + `onAction` (`AppButton` primary); **`secondaryActionLabel` + `onSecondaryAction`** (`AppButton` text; Stitch difference #4).
+- Slots: **`Widget? details`** (e.g. an InfoBanner tip). The `illustration` slot is **dropped**; the icon is always an `IconTile`.
+- **Never draws its own card** (Stitch difference #3). Screens wrap it in `AppCard` when needed (e.g. the Home new-patient card).
+- Tones: empty → `neutral`; **error → `warning`** (amber, calm; Stitch difference #5). Always icon and text.
+- Layouts:
+  - `inline`: min height 140, `IconTile.lg`, title `titleMd`, actions not full width
+  - `fullPage`: `IconTile.xl`, title `headlineMd`, full-width actions at the bottom
+  - **Inside scrollable parents (review 11):** `fullPage` fills the available height when it is bounded and lays out at its natural height when unbounded (e.g. inside a `ListView` or `SingleChildScrollView`). It never throws. Tested and shown in the gallery.
+- States: each kind × layout, with and without a message, one or two actions, long message.
+- Semantics: loading and error are live regions; the title is a heading.
 - Screens: Home (records, new-patient empty), My Wounds empty (not in Stitch), Progress 0 checks, Appointments past empty, Analysis Incomplete (fullPage error), all list loading states.
 - Replaces: `_LoadingPanel` ×2 (home, analysis), `_PlaceholderPanel` ×2 (home, analysis), `_EmptyDashboard`, `_EmptyCard`, `_FailureView` (dashboard), the Analysis failure `Center`, the "No image selected" text, the comparison bottom-sheet empty state.
 
-**C7 `InfoBanner`**
-- Variants: `InfoBannerTone { info, neutral, warning, success, danger }`.
-- Inputs: `String message`, `String? title` (e.g. bold "Emergency?"), `IconData? icon` (defaults per tone).
-- Slots: `Widget? trailing` (e.g. "Capture now" compact button).
-- States: per tone; long text.
+**C7 `InfoBanner`** *(Batch 2 final API, review 11.)*
+- Variants: `InfoBannerTone { info, neutral, warning, success, danger }` and **`InfoBannerLayout { banner, caption }`** (Stitch difference #6).
+  - `banner`: tinted fill, radius `lg`, padding `md`, icon 20 at the top-left
+  - `caption`: no fill, centred, icon 16 in `textSecondary`, `bodySm` 14 (Stitch uses 11–12px)
+- Inputs: `String message`, `String? title`, `IconData? icon` (default per tone: info `info`, neutral `info_outline`, warning `warning_amber`, success `check_circle`, danger `error_outline`).
+  - The **`title` is a bold lead-in in the same paragraph**, e.g. "**Emergency?** Go to the nearest…" (Stitch difference #7).
+- Slots: `Widget? trailing` (e.g. "Capture now" compact button). Text and trailing share a `Wrap`, so trailing drops below the text at large text sizes (found by the gallery smoke test).
+- Text is always `textBody` (captions `textSecondary`) for contrast. Every tone has its own icon, so tone is never colour alone.
+- States: per tone × layout; with or without title; with trailing; long text.
 - Screens:
   - AI disclaimer (Latest, Tissue map)
   - Emergency (Appointments)
   - Compare helper ("Select two records…")
   - "Measured by AI. Ask your clinic if you're unsure." (default AI line, used until doctor review is live)
   - "Measured change only. Ask your clinic about healing." (Comparison result)
-  - "Try better lighting…" (Analysis Incomplete)
-  - "Leave screen open…" (Analysing)
-  - Sign-in privacy line
+  - "Try better lighting…" (Analysis Incomplete, banner)
+  - "Leave screen open…" (Analysing, caption)
+  - Sign-in privacy line (caption)
 - Replaces: `_AIDisclaimerBanner`, the emergency banner inside `appointment_main_screen.dart`.
 
-**C8 `BrandMark`**
-- Variants: `BrandMarkLayout { stacked /*logo 64 + "VerdaSense" + "Wound Care Monitoring"*/, inline /*logo 36 + "VerdaSense" + tagline*/ }`.
-- Inputs: `String? tagline`.
+**C8 `BrandMark`** *(Batch 2 final API, review 11.)*
+- Variants: `BrandMarkLayout { stacked /*logo 64 circle + "VerdaSense" headlineMd + optional overline tagline*/, inline /*logo 36 radius lg + "VerdaSense" titleMd, no tagline*/ }`.
+- Inputs: `String? tagline`. Used by `stacked` only, shown as a `labelSm` uppercase overline (e.g. "Wound Care Monitoring"). **`inline` has no tagline** (Stitch's 11px "Wound Care AI" is dropped; Stitch difference #8).
+- "VerdaSense" is the app name, a constant inside the component, never "HealingVision". It reads as one semantics label, "VerdaSense", and the logo image is excluded.
 - Screens: Sign in, Create account (optional), AppTopBar brand variant.
 - Replaces: the inline logo `Row` in `AppShell`.
 - Note: the logo asset is `assets/icon/healingVision_icon.png`. The file name is not user-facing, so it stays.
@@ -770,6 +788,12 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 ### Auth
 - **Sign in** (Stitch 1, redesign). Uses `BrandMark.stacked`, `AppCard`, `AppTextField` (email + `password` kind, which owns the toggle), `AppButton(primary)`, `AppButton(text)` "Forgot password?" / "Create account", `InfoBanner`-style privacy line. Label "Email", not "Hospital Email or MRN". Forgot password becomes `AppSheet` (Stitch 4). Move: the screen's `obscurePassword` bool and toggle go away.
 - **Create account** (Stitch 3, redesign). Uses `AppTextField` ×4, `PasswordRuleChecklist`, `AppButton`, `AppDialog` (Terms & Medical Disclaimer, **kept**, decided). Move: the screen's obscure toggle state goes away.
+  - Subtitle copy (decided, review 11): **"Create an account to track your wound healing."** It replaces Stitch's "…connect with your clinical wound care team", which the app can't back up.
+- **Autofill (review 11, Sign in and Create account):**
+  - Screens wrap their email / password fields in an **`AutofillGroup`** and pass `autofillHints` (`email`, `password`, `newPassword`, `name`).
+  - On a **successful** sign in or sign up they call **`TextInput.finishAutofillContext()`**, so iOS offers and saves passwords.
+  - On failure they don't call it, or call it with `shouldSave: false`.
+- **Timing (decided, review 11):** Auth is rebuilt **after Batch 3**, in one pass: Sign in, Create account, the forgot-password `AppSheet` and Reset password. That way no screen is touched twice.
 - **Reset password** (theme only). Uses `AppTopBar.detail`, `AppTextField`, `AppButton`.
 
 ### Home — `home_screen.dart` (Stitch 5 and 6, redesign)
@@ -1223,6 +1247,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | Y | Batch T timing | T-a committed (`78e91e9`) without a manual run. T-b and T-c are deferred to just before Batch 6, together with the T-a manual run (review 9) |
 | Z | Length dialog | Inline error "Enter a length greater than 0 cm" under the field, with icon and text; dialog only (review 9; was 9b-3) |
 | AA | Batch 1 component details | Edit profile = `AppButton.tonal`; `SectionHeader.trailingText` in `textSecondary`; no circular `IconTile`; section titles wrap to 2 lines; `AppCard.selected` shows its own `check_circle` (opt out with `showSelectedIndicator: false`); loading buttons read "<label>, loading"; `AppSpacing.buttonPaddingH = 20` (review 10) |
+| AB | Batch 2 component details | AppTextField: label above the field (sentence case) + `labelTrailing` slot. StateView: no own card; secondary action + `details` slot; no `illustration`; error tone = warning; `fullPage` works in scrollables. InfoBanner: `banner` / `caption` layouts, bold lead-in title. BrandMark: no tagline inline. Create account copy "Create an account to track your wound healing." Auth after Batch 3, with AutofillGroup + `finishAutofillContext` (review 11) |
 
 ### 9b. Still open
 
