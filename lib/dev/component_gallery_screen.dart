@@ -44,6 +44,10 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _StateViewSection(),
         _InfoBannerSection(),
         _BrandMarkSection(),
+        _TopBarSection(),
+        _BottomNavSection(),
+        _SheetSection(),
+        _DialogSection(),
         _ThemeSections(),
       ],
     );
@@ -649,6 +653,396 @@ class _BrandMarkSection extends StatelessWidget {
       Align(
         alignment: Alignment.centerLeft,
         child: BrandMark(layout: BrandMarkLayout.inline),
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- AppTopBar
+
+class _TopBarSection extends StatelessWidget {
+  const _TopBarSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppTopBar', [
+      const _Label('Brand (Home)'),
+      const AppTopBar.brand(),
+      const _Label('Title (tab root)'),
+      const AppTopBar.title(title: 'Appointments'),
+      const _Label('Title with an action'),
+      AppTopBar.title(
+        title: 'Wounds',
+        actions: [
+          AppButton(
+            label: 'New wound',
+            onPressed: _noop,
+            variant: AppButtonVariant.tonal,
+            size: AppButtonSize.compact,
+            expand: false,
+            leading: const Icon(Icons.add),
+          ),
+        ],
+      ),
+      const _Label('Detail with subtitle'),
+      const AppTopBar.detail(
+        title: 'Left leg',
+        subtitle: '14 Oct 2026, 10:30 AM',
+        onBack: _noop,
+      ),
+      const _Label('Detail without subtitle'),
+      const AppTopBar.detail(title: 'Book appointment', onBack: _noop),
+      const _Label('Long title (ellipsis)'),
+      const AppTopBar.detail(
+        title: 'Right forearm, inner side near the elbow crease',
+        subtitle: '14 Oct 2026, 10:30 AM',
+        onBack: _noop,
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------- AppBottomNav
+
+class _BottomNavSection extends StatefulWidget {
+  const _BottomNavSection();
+
+  @override
+  State<_BottomNavSection> createState() => _BottomNavSectionState();
+}
+
+class _BottomNavSectionState extends State<_BottomNavSection> {
+  int _index = 0;
+
+  static const _items = [
+    AppNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: 'Home'),
+    AppNavItem(icon: Icons.healing_outlined, activeIcon: Icons.healing, label: 'Wounds'),
+    AppNavItem(icon: Icons.event_outlined, activeIcon: Icons.event, label: 'Appointments'),
+    AppNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: 'Profile'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppBottomNav', [
+      _Label('Tappable (index $_index)'),
+      AppBottomNav(
+        items: _items,
+        currentIndex: _index,
+        onSelected: (i) => setState(() => _index = i),
+      ),
+      for (var i = 0; i < _items.length; i++) ...[
+        _Label('${_items[i].label} active'),
+        AppBottomNav(items: _items, currentIndex: i, onSelected: (_) {}),
+      ],
+    ]);
+  }
+}
+
+/// Opens a modal with the gallery's text scale (the modal route sits outside
+/// the gallery body's MediaQuery override). The 360px frame doesn't apply.
+Widget _withGalleryScale(BuildContext galleryContext, BuildContext modalContext, Widget child) {
+  return MediaQuery(
+    data: MediaQuery.of(modalContext).copyWith(
+      textScaler: MediaQuery.textScalerOf(galleryContext),
+    ),
+    child: child,
+  );
+}
+
+/// Draws a sheet body the way the modal route does, for inline previews.
+class _SheetFrame extends StatelessWidget {
+  const _SheetFrame(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: AppRadii.sheetTop,
+      border: Border.fromBorderSide(BorderSide(color: AppColors.border)),
+    ),
+    child: child,
+  );
+}
+
+// ------------------------------------------------------------------ AppSheet
+
+class _SheetSection extends StatefulWidget {
+  const _SheetSection();
+
+  @override
+  State<_SheetSection> createState() => _SheetSectionState();
+}
+
+class _SheetSectionState extends State<_SheetSection> {
+  final _email = TextEditingController(text: 'wingteng@example.com');
+  final _previewEmail = TextEditingController(text: 'wingteng@example.com');
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _previewEmail.dispose();
+    super.dispose();
+  }
+
+  Widget _resetSheet(BuildContext sheetContext, TextEditingController controller) {
+    return AppSheet(
+      title: 'Reset password',
+      subtitle: "We'll email you a reset link.",
+      primaryAction: AppButton(
+        label: 'Send reset link',
+        onPressed: () => Navigator.maybePop(sheetContext),
+      ),
+      secondaryAction: AppButton(
+        label: 'Cancel',
+        variant: AppButtonVariant.text,
+        onPressed: () => Navigator.maybePop(sheetContext),
+      ),
+      child: AppTextField(
+        controller: controller,
+        label: 'Email',
+        hint: 'name@example.com',
+        helperText: 'Make sure you can open this inbox to get the reset link.',
+        keyboardType: TextInputType.emailAddress,
+        autofillHints: const [AutofillHints.email],
+      ),
+    );
+  }
+
+  Widget _longSheet() {
+    return AppSheet(
+      title: 'Select a wound image',
+      subtitle: 'Choose the check to compare with.',
+      child: Column(
+        children: [
+          for (var i = 1; i <= 24; i++)
+            SizedBox(
+              height: AppSpacing.minTouchTarget,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Check $i · ${i + 1} Oct 2026',
+                  style: AppTypography.bodyMd.copyWith(color: AppColors.textBody),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppSheet', [
+      const _Label('Open as modal (tap the field to test the keyboard)'),
+      AppButton(
+        label: 'Open reset password sheet',
+        variant: AppButtonVariant.secondary,
+        onPressed: () => showAppSheet<void>(
+          context: context,
+          builder: (c) => _withGalleryScale(context, c, _resetSheet(c, _email)),
+        ),
+      ),
+      AppButton(
+        label: 'Open long scrolling sheet',
+        variant: AppButtonVariant.secondary,
+        onPressed: () => showAppSheet<void>(
+          context: context,
+          builder: (c) => _withGalleryScale(context, c, _longSheet()),
+        ),
+      ),
+      const _Label('Inline preview'),
+      _SheetFrame(_resetSheet(context, _previewEmail)),
+      const _Label('Inline preview: no handle, no actions'),
+      const _SheetFrame(
+        AppSheet(
+          title: 'Choose a wound site',
+          showHandle: false,
+          child: Text('Picker rows go here.'),
+        ),
+      ),
+    ]);
+  }
+}
+
+// ----------------------------------------------------------------- AppDialog
+
+class _DialogSection extends StatefulWidget {
+  const _DialogSection();
+
+  @override
+  State<_DialogSection> createState() => _DialogSectionState();
+}
+
+class _DialogSectionState extends State<_DialogSection> {
+  final _length = TextEditingController();
+  final _previewLength = TextEditingController(text: '0');
+
+  @override
+  void dispose() {
+    _length.dispose();
+    _previewLength.dispose();
+    super.dispose();
+  }
+
+  Widget _booked(BuildContext c) => AppDialog(
+    tone: AppDialogTone.success,
+    title: 'Appointment booked',
+    showClose: true,
+    content: AppCard(
+      variant: AppCardVariant.subtle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Thu, 23 Oct 2026', style: AppTypography.labelMd.copyWith(color: AppColors.textBody)),
+          Text('10:30 AM', style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Wound Care Clinic', style: AppTypography.labelMd.copyWith(color: AppColors.textBody)),
+        ],
+      ),
+    ),
+    primaryAction: AppButton(label: 'Done', onPressed: () => Navigator.maybePop(c)),
+    secondaryAction: AppButton(
+      label: 'Add to calendar',
+      variant: AppButtonVariant.secondary,
+      leading: const Icon(Icons.event_available),
+      onPressed: _noop,
+    ),
+  );
+
+  Widget _cancelAppointment(BuildContext c) => AppDialog(
+    tone: AppDialogTone.destructive,
+    title: 'Cancel appointment?',
+    message: "This can't be undone.",
+    primaryAction: AppButton(
+      label: 'Cancel appointment',
+      variant: AppButtonVariant.destructive,
+      onPressed: () => Navigator.maybePop(c),
+    ),
+    secondaryAction: AppButton(
+      label: 'Keep appointment',
+      variant: AppButtonVariant.text,
+      onPressed: () => Navigator.maybePop(c),
+    ),
+  );
+
+  Widget _terms(BuildContext c) {
+    var accepted = false;
+    return StatefulBuilder(
+      builder: (c, setState) => AppDialog(
+        title: 'Terms & Medical Disclaimer',
+        message: 'Please read and accept the following terms to continue.',
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final line in _termsLines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Text(line, style: AppTypography.bodyMd.copyWith(color: AppColors.textBody)),
+              ),
+            CheckboxListTile(
+              value: accepted,
+              onChanged: (v) => setState(() => accepted = v ?? false),
+              title: const Text('I accept the Terms of Use and Medical Disclaimer'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
+        ),
+        primaryAction: AppButton(
+          label: 'Accept & sign up',
+          onPressed: accepted ? () => Navigator.maybePop(c) : null,
+        ),
+        secondaryAction: AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.text,
+          onPressed: () => Navigator.maybePop(c),
+        ),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext c, TextEditingController controller, {String? error}) => AppDialog(
+    title: 'Enter real-world length',
+    message: 'How long is the line you drew, in centimetres?',
+    content: AppTextField(
+      controller: controller,
+      label: 'Length (cm)',
+      errorText: error,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    ),
+    primaryAction: AppButton(label: 'OK', onPressed: () => Navigator.maybePop(c)),
+    secondaryAction: AppButton(
+      label: 'Cancel',
+      variant: AppButtonVariant.text,
+      onPressed: () => Navigator.maybePop(c),
+    ),
+  );
+
+  static const _termsLines = [
+    '• VerdaSense is a decision support tool, not a diagnostic tool.',
+    '• Results must be checked by a healthcare professional.',
+    '• The AI model may outline the wound or its tissue types incorrectly.',
+    '• Photos and results may be used to retrain the model and improve accuracy.',
+    '• In an emergency, go to the nearest emergency department. Do not wait for an appointment or a result in the app.',
+    '• You can ask your clinic about any result shown in the app.',
+    '• Keep your password private. You are responsible for activity on your account.',
+    '• These terms may change. We will ask you to accept them again when they do.',
+  ];
+
+  void _open(WidgetBuilder builder, {bool barrierDismissible = true}) {
+    showAppDialog<void>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (c) => _withGalleryScale(context, c, builder(c)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppDialog', [
+      const _Label('Open as modal'),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final (label, builder, dismissible) in <(String, WidgetBuilder, bool)>[
+            ('Booked (success)', _booked, true),
+            ('Cancel appointment', _cancelAppointment, true),
+            ('Terms (long)', _terms, false),
+            ('Form', (c) => _form(c, _length), true),
+          ])
+            AppButton(
+              label: label,
+              variant: AppButtonVariant.secondary,
+              size: AppButtonSize.compact,
+              expand: false,
+              onPressed: () => _open(builder, barrierDismissible: dismissible),
+            ),
+        ],
+      ),
+      const _Label('Inline: success with close'),
+      _booked(context),
+      const _Label('Inline: destructive confirm'),
+      _cancelAppointment(context),
+      const _Label('Inline: standard, message only'),
+      AppDialog(
+        title: 'Sign out?',
+        message: "You'll need your email and password to sign back in.",
+        primaryAction: AppButton(label: 'Sign out', onPressed: _noop),
+        secondaryAction: AppButton(label: 'Cancel', variant: AppButtonVariant.text, onPressed: _noop),
+      ),
+      const _Label('Inline: form with error'),
+      _form(context, _previewLength, error: 'Enter a length greater than 0 cm'),
+      const _Label('Inline: long terms (natural height here; scrolls as a modal)'),
+      _terms(context),
+      const _Label('Inline: long title'),
+      AppDialog(
+        tone: AppDialogTone.destructive,
+        title: 'Remove this wound check and its tissue analysis from your history?',
+        message: 'This removes the photo, the measured area and the tissue map.',
+        primaryAction: AppButton(label: 'Remove check', variant: AppButtonVariant.destructive, onPressed: _noop),
+        secondaryAction: AppButton(label: 'Keep check', variant: AppButtonVariant.text, onPressed: _noop),
       ),
     ]);
   }

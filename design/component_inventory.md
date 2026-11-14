@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 12: reviews 1–11 applied** · Created 13 Nov 2026 · Revised 13 Nov 2026 · Branch `redesign`
+Status: **revision 13: reviews 1–12 applied** · Created 13 Nov 2026 · Revised 14 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -197,8 +197,8 @@ Common rules for every component below:
 - **Data in, callbacks out.** Components take plain values and callbacks.
   - A component **may** own ephemeral UI state, such as password visibility, expand/collapse, "Show more" or a chart tooltip. Such a component is a `StatefulWidget` whose state never leaves it.
   - A component **never** owns data, and never touches BLoCs, repositories, entities or network calls.
-  - Components that own ephemeral state: `AppTextField` (obscure toggle), `TissueCompositionBar` (expanded), `DoctorNoteCard` (show more), `WoundSizeChart` (touched point / tooltip).
-- Imports only `lib/theme` and `lib/components`, plus `flutter`, `fl_chart`, `cached_network_image` and `intl` (all approved; `intl` is for `DateFormat` / `NumberFormat` in `formatters.dart`).
+  - Components that own ephemeral state: `AppTextField` (obscure toggle), `AppDialog` (scroll controller for its visible scrollbar), `TissueCompositionBar` (expanded), `DoctorNoteCard` (show more), `WoundSizeChart` (touched point / tooltip).
+- Imports only `lib/theme` and `lib/components`, plus `flutter`, `fl_chart`, `cached_network_image` and `intl` (all approved; `intl` is for `DateFormat` / `NumberFormat` in `formatters.dart`). Enforced by `test/components/import_rules_test.dart` (Batch 3).
 - Components never import `lib/measurement/`. BLoCs map measurement results (e.g. `HealingTrend`) to component enums (e.g. `HealingStatus`).
 - Never takes `WoundImageModel`, `TissueComposition`, `AppointmentModel` or any other entity. The screen or BLoC maps the entity into the value classes listed here.
 - Dates are passed as `DateTime` and formatted by `lib/components/formatters.dart` (decided; exported from `components.dart`): `"14 Oct 2026"`, `"10:30 AM"`, `"14 Oct 2026, 10:30 AM"`, area `"18.4 cm²"` / `"1,240 px²"`, signed delta with U+2212.
@@ -326,24 +326,30 @@ Common rules for every component below:
 
 ### Shell and navigation
 
-**C9 `AppTopBar`** (`PreferredSizeWidget`)
-- Variants: `AppTopBarVariant { brand /*BrandMark.inline*/, title /*headlineSm title*/, detail /*back + titleMd + optional subtitle*/ }`.
-- Inputs: `String? title`, `String? subtitle` (e.g. "14 Oct 2026, 10:30 AM").
-- Callbacks: `VoidCallback? onBack`.
-- Slots: `List<Widget> actions`.
-- States: with or without actions; long title (ellipsis).
-- Height 64, white, 1px bottom `border`, no blur or shadow.
-- Screens: all.
-- Replaces: `MyAppBar`, AppShell's inline Home bar.
-- Note: the back icon is always `arrow_back`; Stitch mixes in `arrow_back_ios_new`.
+**C9 `AppTopBar`** (`PreferredSizeWidget`) *(Batch 3 final API, review 12.)*
+- Variants: `AppTopBarVariant { brand, title, detail }`, built with named constructors:
+  - `AppTopBar.brand({actions})`: `BrandMark.inline`; Home only.
+  - `AppTopBar.title({required title, actions})`: `headlineSm` 20 title on every tab root. **No logo** (Stitch difference #1).
+  - `AppTopBar.detail({required title, subtitle, onBack, actions})`: back button + `titleMd` 17 title + optional subtitle.
+- Subtitle: `bodySm` 14 / `textSecondary`, in the formatter's normal case ("14 Oct 2026, 10:30 AM"), never uppercase (Stitch difference #2). A null subtitle hides the line.
+- Back: 48×48, `arrow_back` in `textHeading` (not primary), semantics "Back". `onBack` null → `Navigator.maybePop`.
+- Slots: `List<Widget> actions` (e.g. `AppButton.compact` tonal "New wound"; later `AppAvatar`). The bell stays removed (Stitch difference #4).
+- Height **64** fixed, white `surface`, 1px bottom `border`, no shadow, blur or scroll tint (Stitch difference #5). Horizontal padding `pageMargin`.
+- **Large text:** text scaling inside the bar is capped at **1.3** (`MediaQuery.withClampedTextScaling`), because `preferredSize` can't follow text scale. Title and subtitle are 1 line with ellipsis; the full title stays in semantics; the title is a heading.
+- Screens: all, **except ReferenceObjectScreen and BoundingBoxScreen** (see below).
+- Replaces: `MyAppBar` (except on the two measurement screens) and AppShell's inline Home bar.
+- **`MyAppBar` exception (review 12):** ReferenceObjectScreen and BoundingBoxScreen keep `MyAppBar` at `kToolbarHeight + 1` = 57px, because the app bar height feeds the body size sent as the UI image size (§7). `MyAppBar` is not deleted while they use it. At their restyle it gets token colours and text styles only, with the same `preferredSize`. `geometry_guard_test.dart` fails if either screen's app bar height changes.
 
-**C10 `AppBottomNav`**
-- Inputs: `List<AppNavItem> items` (`IconData icon`, `IconData activeIcon`, `String label`), `int currentIndex`.
-- Callbacks: `ValueChanged<int> onSelected`.
-- States: active (primary icon and label, filled icon, bold); inactive. Items are at least 48×48. Labels are `labelSm` 12px (allowed).
-- Screens: App shell. 4 items: Home (`home`), Wounds (`healing`), Appointments (`event`), Profile (`person`).
-- Replaces: `MainBottomNav`, whose `tabIndex` values 1/3/4/5 are hard-coded.
-- Note: the component stays index-based and generic. The **`AppTab` enum** (`home, wounds, appointments, profile`) lives in the shell, not in components, and maps to indices (§6, Batch IA).
+**C10 `AppBottomNav`** *(Batch 3 final API, review 12.)*
+- Inputs: `List<AppNavItem> items` (`IconData icon`, `IconData activeIcon`, `String label`; 2–5 items, asserted), `int currentIndex` (asserted in range).
+- Callbacks: `ValueChanged<int> onSelected`. Tapping the active item still fires it.
+- **Generic:** no `AppTab` dependency. The `AppTab` enum (`home, wounds, appointments, profile`) lives in the shell and maps to indices (§6, Batch IA). Enforced by `test/components/import_rules_test.dart`.
+- Look: white, 1px top `border`, height 64 + bottom safe area, equal-width items (each ≥ 48×48), icon 24, label `labelSm` 12.
+- Active: `activeIcon` + `primary` + w600 label, **no indicator pill** (Stitch difference #6). Inactive: `icon` + `textSecondary` + w500. Not colour alone: filled icon and bolder label.
+- Semantics: button, `selected`, "<label>, tab i of n".
+- **Large text:** labels capped at 1.3×, 1 line, `FittedBox(scaleDown)`; the full label stays in semantics.
+- Screens: App shell. Icons are chosen by the shell in Batch IA (proposed `home`, `healing`, `event`, `person` with filled active versions).
+- Replaces: `MainBottomNav` (deleted when the shell is rebuilt after Batch IA).
 
 **C11 `SegmentedControl`**
 - Variants: `SegmentedStyle { tabs /*full width; Latest|Progress|Compare, Upcoming|Past*/, pill /*compact; Wound size|Tissue, Outline|Tissue map*/ }`.
@@ -353,18 +359,32 @@ Common rules for every component below:
 - Screens: Wound detail, Progress, Latest, Appointments, Reference Zoom/Draw overlay (restyle only).
 - Replaces: Home's custom `TabBar`, `_ProgressViewToggle`, `_ToggleButton`, the Appointments `TabBar`, Reference `_buildModeButton`.
 
-**C12 `AppSheet`** — modal bottom sheet body.
-- Inputs: `String title`, `String? subtitle`, `bool showHandle = true`.
-- Slots: `Widget child`, `Widget? footer` (actions).
-- States: short content, scrollable long content (used inside `DraggableScrollableSheet`).
+**C12 `AppSheet`** — modal bottom sheet body. *(Batch 3 final API, review 12.)*
+- Helper: `showAppSheet<T>({context, builder, isDismissible = true})` → `showModalBottomSheet` with `isScrollControlled: true`, `useSafeArea: true`.
+- Inputs: `String title`, `String? subtitle`, `bool showHandle = true`, `ScrollController? scrollController` (for `DraggableScrollableSheet` pickers later).
+- Slots: `Widget child`, `Widget? primaryAction`, `Widget? secondaryAction`. Actions are stacked full width, **primary on top** (Stitch difference #8).
+- **Keyboard-safe (review 12):** the sheet pads by `viewInsets.bottom`, so it rises with the keyboard. Title, subtitle, child and actions are one scroll view limited to the height above the keyboard: on small phones it scrolls instead of overflowing, and the focused field stays visible. Actions scroll with the content (a pinned footer would cover the field on a 568px phone). Tested at 320×568 with a 260px keyboard inset.
+- Look: radius `sheetTop` **24** (Stitch 28; difference #7), 40×4 handle in `border`, padding `lg` with `xl` at the bottom, title `headlineSm` (heading, names the route), subtitle `bodyMd` / `textSecondary`, action gap `sm`.
+- Dismiss: drag, barrier tap, or the secondary "Cancel". No X.
+- States: short content, field with helper / error, long scrolling content, keyboard open.
 - Screens: Reset password (sign in), Select a wound image (Compare), wound picker (Step 1).
-- Replaces: the inline sheets in `home_screen.dart` and `compare_progress_screen.dart`, and the forgot-password `AlertDialog`.
+- Replaces: the inline sheet in `home_screen.dart` and the forgot-password `AlertDialog`.
 
-**C13 `AppDialog`**
-- Variants: `AppDialogTone { standard, success /*check icon*/, destructive /*warning icon, destructive confirm*/ }`.
-- Inputs: `String title`, `String? message`.
-- Slots: `Widget? content` (e.g. summary box, text field), `Widget? primaryAction`, `Widget? secondaryAction`, `bool showClose`.
-- States: info, success, destructive confirm, with form content, long message.
+**C13 `AppDialog`** *(Batch 3 final API, review 12.)*
+- Variants: `AppDialogTone { standard, success, destructive }`.
+- Helper: `showAppDialog<T>({context, builder, barrierDismissible = true})`.
+- Inputs: `String title`, `String? message`, `bool showClose = false` (48px X, semantics "Close").
+- Slots: `Widget? content` (summary box, text field, checkbox row, long terms), `Widget? primaryAction`, `Widget? secondaryAction`. Actions stacked full width, **primary on top** (Stitch difference #8).
+- **Layout (changed while building, review 12):** title + message + content scroll together, with a visible scrollbar; actions are **pinned** at the bottom. The dialog never grows past the screen minus its insets, and rises for the keyboard.
+  - The title scrolls with the body instead of staying fixed: at text scale 2.0 a long fixed title plus pinned actions overflowed a 360×640 screen.
+  - **While the keyboard is open the actions scroll with the content**, so a field keeps room on small phones (320×568 with a 260px keyboard). The widget tree stays the same shape, so the focused field keeps focus and the keyboard stays open (tested).
+- Tones:
+  - `standard`: left-aligned.
+  - `success`: centred, 56px `surfaceSelected` circle holding a 40px `primary` circle with a check (Stitch difference #9).
+  - `destructive`: left-aligned, `IconTile.md` danger `warning_amber` above the title; the confirm is `AppButton.destructive`.
+- Look: radius `sheetAll` 24, flat, 1px border, theme `scrim` with no blur (Stitch difference #10), padding `lg`, title `headlineSm`, message `bodyMd` / `textBody`.
+- States: info, success (with close X), destructive confirm, form content with keyboard, long scrolling terms, long title.
+- **Terms & Medical Disclaimer:** long terms scroll while "Accept & sign up" / "Cancel" stay visible; `barrierDismissible: false`. The checkbox and the primary's enabled state stay in the screen's `StatefulBuilder`; `AppDialog` holds no state.
 - Screens: Appointment booked, Cancel appointment, Change password, Terms & Conditions, Add wound type, Reference length, sign-out confirm (if any).
 - Replaces: every `AlertDialog` (profile ×3, sign_up, sign_in, upload_main, reference_object, bounding_box ×2, appointment card / details).
 
@@ -698,7 +718,7 @@ Sections, which are inline compositions and not widgets: profile groups (Section
 | `ActionCard` | **replace** with `ListRow` (+ `IconTile`). Upload Step 1 options; Home quick action becomes an `AppButton`. Then delete. |
 | `ConfirmButton` | **replace** with `AppButton(primary)`, then delete |
 | `MainBottomNav` | **replace** with `AppBottomNav`, then delete |
-| `MyAppBar` | **replace** with `AppTopBar`, then delete. Its `dynamic title` goes away. |
+| `MyAppBar` | **replace** with `AppTopBar` everywhere **except ReferenceObject / BoundingBox**, which keep it at 57px with a token restyle (review 12, C9). Not deleted while they use it. |
 | `MyTextField` | **replace** with `AppTextField`, then delete |
 | `components.dart` | **create** (barrel export) |
 
@@ -888,6 +908,14 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 ### Appointments — `appointment_main_screen.dart` (Stitch 18 and 19, redesign)
 - **Uses:** `AppTopBar.title` with a **top-bar "Book" action** (`AppButton.compact`; decided, no FAB), `SegmentedControl.tabs` (Upcoming / Past), `InfoBanner(warning)` Emergency, `AppointmentCard.list` + action row, `StateView.empty` ("No past appointments", "No upcoming appointments").
 - **Move:** `url_launcher` maps / phone calls happen inside `AppointmentCard`. Move them to screen callbacks (still UI-layer). The cancel confirm dialog becomes `AppDialog.destructive`.
+- **Cancel appointment copy (approved, review 12):** used by both `appointment_card.dart` and `appointment_details_screen.dart`.
+
+  | Part | Copy |
+  |---|---|
+  | Title | "Cancel appointment?" |
+  | Message | "This can't be undone." |
+  | Confirm (`AppButton.destructive`, on top) | "Cancel appointment" |
+  | Dismiss (`AppButton.text`) | "Keep appointment" |
 
 ### Book appointment — `book_appointment_screen.dart` (Stitch 20 and 21, redesign)
 - **Uses:** `AppTopBar.detail`, `AppCard` + `SectionHeader.overline` ("Step 1" / "Step 2"), `CalendarMonthGrid` (inline `table_calendar`), `TimeSlotGrid` (`SelectChip`; loading / empty / error), `AppButton(primary)` "Confirm booking", `AppDialog.success` Booked:
@@ -981,7 +1009,7 @@ The tests listed in §8 Batch T cover the conversion maths, including letterbox 
 - The 4:5 framed photo, side-by-side Retake / Analyse buttons and a separate step-header row from Stitch are **not** applied (decided). The step shows only as the app bar subtitle, at the same app bar height.
 
 **Safe to restyle:**
-- App bar title text and text style (via `AppTopBar`, same height).
+- App bar: **keep `MyAppBar`** (57px, `kToolbarHeight + 1`); token colours and title text style only, same `preferredSize` (review 12; not `AppTopBar`, which is 64px).
 - Bottom button visuals via `AppButton` (same 48 height, same padding). Label copy, e.g. "Analyse 1 wound region".
 - Instruction copy: "Draw a box slightly larger than the wound." Only as the app bar subtitle or inside the existing button area, so no new layout row.
 - `_BoxPainter` **colours only**: fill → `primary` at 20%, stroke → `primary`, delete circle → `danger`, cross → `onPrimary`.
@@ -997,7 +1025,7 @@ The tests listed in §8 Batch T cover the conversion maths, including letterbox 
 - `_ReferencePainter` geometry (dot radius 5, stroke width 3).
 
 **Safe to restyle:**
-- App bar (`AppTopBar`, same height).
+- App bar: **keep `MyAppBar`** (57px); token colours and title text style only, same `preferredSize` (review 12; not `AppTopBar`).
 - Bottom button visuals via `AppButton` (keep the 54 height, or change only together with tests).
 - Zoom / Draw toggle pill → `SegmentedControl.pill` look. It is positioned over the image, so keep its position and size.
 - "Scale: 1px = x mm" pill (colours, text style).
@@ -1248,6 +1276,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | Z | Length dialog | Inline error "Enter a length greater than 0 cm" under the field, with icon and text; dialog only (review 9; was 9b-3) |
 | AA | Batch 1 component details | Edit profile = `AppButton.tonal`; `SectionHeader.trailingText` in `textSecondary`; no circular `IconTile`; section titles wrap to 2 lines; `AppCard.selected` shows its own `check_circle` (opt out with `showSelectedIndicator: false`); loading buttons read "<label>, loading"; `AppSpacing.buttonPaddingH = 20` (review 10) |
 | AB | Batch 2 component details | AppTextField: label above the field (sentence case) + `labelTrailing` slot. StateView: no own card; secondary action + `details` slot; no `illustration`; error tone = warning; `fullPage` works in scrollables. InfoBanner: `banner` / `caption` layouts, bold lead-in title. BrandMark: no tagline inline. Create account copy "Create an account to track your wound healing." Auth after Batch 3, with AutofillGroup + `finishAutofillContext` (review 11) |
+| AC | Batch 3 component details | AppTopBar 64px: no logo on title bars; detail back icon `textHeading`, subtitle `bodySm` in normal case; tab roots `headlineSm`, detail `titleMd`; flat, no blur; text scale capped at 1.3. `MyAppBar` (57px) kept on ReferenceObject / BoundingBox. AppBottomNav: generic items + index (no `AppTab`), active = filled icon + primary + bold, no pill, text scale capped at 1.3. AppSheet radius 24, keyboard-safe. Sheets and dialogs stack actions, primary on top. AppDialog: title scrolls with the body, actions pinned except while the keyboard is open; success centred with 56px check circle; standard / destructive left-aligned; theme scrim, no blur. Cancel appointment copy (§6 Appointments) (review 12) |
 
 ### 9b. Still open
 
