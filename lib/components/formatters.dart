@@ -37,6 +37,30 @@ String formatDateCompact(DateTime value, {DateTime? now}) {
   return value.toLocal().year == year ? formatDayMonth(value) : formatDate(value);
 }
 
+/// Whole-number percentages that sum to exactly 100, by largest remainder
+/// (decision AO): each value is floored, then the leftover points go to the
+/// largest fractional parts (ties: earlier first). Negative or NaN values
+/// count as 0; an all-zero input stays all zero.
+List<int> roundPercentsTo100(List<double> values) {
+  final clean = [for (final v in values) (v.isNaN || v < 0) ? 0.0 : v];
+  final total = clean.fold<double>(0, (a, b) => a + b);
+  if (total <= 0) return List.filled(clean.length, 0);
+  final scaled = [for (final v in clean) v / total * 100];
+  final floors = [for (final v in scaled) v.floor()];
+  var left = 100 - floors.fold<int>(0, (a, b) => a + b);
+  final order = List.generate(scaled.length, (i) => i)
+    ..sort((a, b) {
+      final byFraction = (scaled[b] - floors[b]).compareTo(scaled[a] - floors[a]);
+      return byFraction != 0 ? byFraction : a.compareTo(b);
+    });
+  for (final i in order) {
+    if (left <= 0) break;
+    floors[i]++;
+    left--;
+  }
+  return floors;
+}
+
 /// No-break spaces inside a date or time, so "15 Nov 2026" and "10:30 AM"
 /// never wrap in the middle. Every date display goes through these
 /// formatters.

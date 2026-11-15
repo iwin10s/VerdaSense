@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:wound_repository/wound_repository.dart';
@@ -26,6 +27,7 @@ class AnalysisResultsScreen extends StatelessWidget {
       return _ResultsBody(
         overlayUrl: check.overlayUrl,
         tissueUrl: check.tissueUrl,
+        fileName: check.originalImageName,
         isLoading: false,
         header: metricValueFor(check),
       );
@@ -75,6 +77,7 @@ class AnalysisResultsScreen extends StatelessWidget {
           child: _ResultsBody(
             overlayUrl: state.latestOverlayUrl,
             tissueUrl: state.latestTissueUrl,
+            fileName: state.latestWound?.originalImageName ?? 'latest',
             isLoading: state.status == AnalysisStatus.loading,
           ),
         );
@@ -89,11 +92,15 @@ class _ResultsBody extends StatelessWidget {
     required this.overlayUrl,
     required this.tissueUrl,
     required this.isLoading,
+    required this.fileName,
     this.header,
   });
 
   final String? overlayUrl;
   final String? tissueUrl;
+
+  /// The check's stored file name (for unique hero tags).
+  final String fileName;
   final bool isLoading;
 
   /// The check's area (check mode only).
@@ -118,14 +125,14 @@ class _ResultsBody extends StatelessWidget {
           // Image Analysis Section
           const _SectionTitle(title: 'Image Analysis'),
           const SizedBox(height: 12),
-          _ImageAnalysisSection(overlayUrl: overlayUrl, isLoading: isLoading),
+          _ImageAnalysisSection(overlayUrl: overlayUrl, fileName: fileName, isLoading: isLoading),
 
           const SizedBox(height: 32),
 
           // Tissue Breakdown Section
           const _SectionTitle(title: 'Tissue Breakdown'),
           const SizedBox(height: 12),
-          _TissueBreakdownSection(tissueUrl: tissueUrl, isLoading: isLoading),
+          _TissueBreakdownSection(tissueUrl: tissueUrl, fileName: fileName, isLoading: isLoading),
 
           const SizedBox(height: 32),
 
@@ -198,10 +205,12 @@ class _SectionTitle extends StatelessWidget {
 class _ImageAnalysisSection extends StatelessWidget {
   const _ImageAnalysisSection({
     required this.overlayUrl,
+    required this.fileName,
     required this.isLoading,
   });
 
   final String? overlayUrl;
+  final String fileName;
   final bool isLoading;
 
   @override
@@ -252,13 +261,13 @@ class _ImageAnalysisSection extends StatelessWidget {
           MaterialPageRoute(
             builder: (_) => FullScreenImageViewer(
               imageUrl: overlayUrl!,
-              tag: 'latest_overlay', // Unique tag for Hero animation
+              heroTag: woundImageHeroTag(fileName, WoundImageView.outline),
             ),
           ),
         );
       },
       child: Hero(
-        tag: 'latest_overlay',
+        tag: woundImageHeroTag(fileName, WoundImageView.outline),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: CachedNetworkImage(
@@ -288,10 +297,12 @@ class _ImageAnalysisSection extends StatelessWidget {
 class _TissueBreakdownSection extends StatelessWidget {
   const _TissueBreakdownSection({
     required this.tissueUrl,
+    required this.fileName,
     required this.isLoading,
   });
 
   final String? tissueUrl;
+  final String fileName;
   final bool isLoading;
 
   @override
@@ -319,14 +330,14 @@ class _TissueBreakdownSection extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => FullScreenImageViewer(
                         imageUrl: tissueUrl!,
-                        tag: 'tissue_breakdown_hero',
+                        heroTag: woundImageHeroTag(fileName, WoundImageView.tissueMap),
                       ),
                     ),
                   );
                 }
               },
               child: Hero(
-                tag: 'tissue_breakdown_hero',
+                tag: woundImageHeroTag(fileName, WoundImageView.tissueMap),
                 child: Container(
                   height: 200,
                   decoration: BoxDecoration(
@@ -514,49 +525,6 @@ class _DoctorsNoteSection extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class FullScreenImageViewer extends StatelessWidget {
-  final String imageUrl;
-  final String tag;
-
-  const FullScreenImageViewer({
-    super.key,
-    required this.imageUrl,
-    required this.tag,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 0,
-      ),
-      body: Center(
-        child: Hero(
-          tag: tag,
-          child: InteractiveViewer(
-            panEnabled: true, 
-            minScale: 0.5,
-            maxScale: 4.0,
-            child: CachedNetworkImage(
-              imageUrl: imageUrl,
-              fit: BoxFit.contain,
-              // Since it was already loaded on the previous screen, 
-              // this will be nearly instantaneous.
-              placeholder: (context, url) => const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              ),
-              errorWidget: (context, url, error) => const Icon(Icons.error),
-            ),
-          ),
-        ),
       ),
     );
   }

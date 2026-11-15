@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:verdasense/components/components.dart';
-import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_radii.dart';
 import 'package:verdasense/theme/app_spacing.dart';
@@ -94,14 +93,14 @@ class _TissueThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final at = wound.createdAt;
-    final tag = 'tissue_dash_${wound.originalImageName}';
+    final tag = woundImageHeroTag(wound.originalImageName, WoundImageView.tissueMap);
     return GestureDetector(
       onTap: () {
         final url = wound.tissueUrl;
         if (url == null) return;
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => FullScreenImageViewer(imageUrl: url, tag: tag)),
+          MaterialPageRoute(builder: (_) => FullScreenImageViewer(imageUrl: url, heroTag: tag)),
         );
       },
       child: Column(

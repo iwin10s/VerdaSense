@@ -202,4 +202,22 @@ void main() {
     expect(formatDateCompact(DateTime(2026, 10, 7), now: now), '7\u00A0Oct');
     expect(formatDateCompact(DateTime(2025, 10, 7), now: now), '7\u00A0Oct\u00A02025');
   });
+
+  group('roundPercentsTo100 (decision AO)', () {
+    int sum(List<int> v) => v.fold(0, (a, b) => a + b);
+    test('always sums to 100 by largest remainder', () {
+      expect(roundPercentsTo100([71.6, 23.1, 5.3]), [72, 23, 5]);
+      expect(roundPercentsTo100([33.3, 33.3, 33.4]), [33, 33, 34]);
+      expect(roundPercentsTo100([33.33, 33.33, 33.33]), [34, 33, 33], reason: 'tie: earlier first');
+      expect(roundPercentsTo100([66.7, 33.4, 0]), [67, 33, 0], reason: 'input sums to 100.1');
+      for (final v in [[50.05, 49.95, 0.0], [99.9, 0.1, 0.0], [12.5, 12.5, 75.0]]) {
+        expect(sum(roundPercentsTo100(v)), 100, reason: '$v');
+      }
+    });
+    test('0, negative, NaN and all-zero input', () {
+      expect(roundPercentsTo100([100, 0, 0]), [100, 0, 0]);
+      expect(roundPercentsTo100([0, 0, 0]), [0, 0, 0]);
+      expect(sum(roundPercentsTo100([double.nan, -5, 40])), 100);
+    });
+  });
 }

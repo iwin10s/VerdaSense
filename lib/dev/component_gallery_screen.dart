@@ -60,6 +60,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _WoundSizeChartSection(),
         _CheckListRowSection(),
         _DoctorNoteSection(),
+        _TissueSection(),
+        _ImageFrameSection(),
         _ThemeSections(),
       ],
     );
@@ -1608,6 +1610,106 @@ class _DoctorNoteSection extends StatelessWidget {
         doctorName: 'Saw',
         notedAt: DateTime(2026, 10, 15),
       ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------ Tissue bar / legend
+
+class _TissueSection extends StatelessWidget {
+  const _TissueSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('TissueCompositionBar + TissueLegend', [
+      const _Label('full: 71.6 / 23.1 / 5.3 → rounds to 72 / 23 / 5 (sums to 100)'),
+      const TissueCompositionBar(granulationPercent: 71.6, sloughPercent: 23.1, necroticPercent: 5.3),
+      const _Label('full: one tissue only (bestK 1, shown as is)'),
+      const TissueCompositionBar(granulationPercent: 100, sloughPercent: 0, necroticPercent: 0),
+      const _Label('full: tiny segment (2%) drawn as a sliver; 0% not drawn'),
+      const TissueCompositionBar(granulationPercent: 78, sloughPercent: 20, necroticPercent: 2),
+      const _Label('full: not available (the common case)'),
+      const TissueCompositionBar(
+        granulationPercent: 0,
+        sloughPercent: 0,
+        necroticPercent: 0,
+        state: TissueDataState.notAvailable,
+      ),
+      const _Label('compact: Latest tag; plain row; not available (all three % with names, no headline)'),
+      TissueCompositionBar(
+        variant: TissueBarVariant.compact,
+        dateLabel: '14 Oct',
+        tag: const StatusChip(label: 'Latest', icon: Icons.schedule, tone: StatusTone.primary, size: ChipSize.sm),
+        granulationPercent: 78,
+        sloughPercent: 18,
+        necroticPercent: 4,
+      ),
+      const TissueCompositionBar(
+        variant: TissueBarVariant.compact,
+        dateLabel: '7 Oct',
+        granulationPercent: 70,
+        sloughPercent: 22,
+        necroticPercent: 8,
+      ),
+      const TissueCompositionBar(
+        variant: TissueBarVariant.compact,
+        dateLabel: '30 Sep',
+        state: TissueDataState.notAvailable,
+        granulationPercent: 0,
+        sloughPercent: 0,
+        necroticPercent: 0,
+      ),
+      const _Label('TissueLegend without percentages (tissue map key)'),
+      const TissueLegend(showPercentages: false),
+      const _Label('LegendItem with description, square swatch'),
+      const LegendItem(
+        color: AppColors.primary,
+        label: 'Earlier check only',
+        description: 'Outlined in the earlier photo, not the later one',
+        shape: SwatchShape.square,
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------- WoundImageFrame / viewer
+
+class _ImageFrameSection extends StatelessWidget {
+  const _ImageFrameSection();
+
+  // Public sample photos (need a network connection); dev-only sample data.
+  static const String _landscape = 'https://picsum.photos/id/1025/1200/800';
+  static const String _portrait = 'https://picsum.photos/id/1062/800/1200';
+
+  @override
+  Widget build(BuildContext context) {
+    void open(String url) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const FullScreenImageViewer(
+            imageUrl: _portrait,
+            heroTag: 'gallery-viewer',
+            title: 'Tissue map, 14 Oct 2026',
+          ),
+        ));
+    return _GallerySection('WoundImageFrame + FullScreenImageViewer', [
+      const _Label('contain (measurement views): portrait photo letterboxed, corner label'),
+      WoundImageFrame(
+        imageUrl: _portrait,
+        semanticLabel: 'Sample photo',
+        cornerLabel: 'A · 16 Sep',
+        onTap: () => open(_portrait),
+      ),
+      const _Label('cover (list cards), 16:10, with caption'),
+      const WoundImageFrame(
+        imageUrl: _landscape,
+        aspectRatio: 16 / 10,
+        fit: BoxFit.cover,
+        semanticLabel: 'Sample photo',
+        caption: Text('Caption under the frame'),
+      ),
+      const _Label('no image; error with Try again'),
+      const WoundImageFrame(imageUrl: null, semanticLabel: 'No image'),
+      WoundImageFrame(imageUrl: 'https://invalid.example/none.jpg', semanticLabel: 'Broken', onRetry: _noop),
+      const _Label('Tap the first frame to open the full-screen viewer'),
     ]);
   }
 }

@@ -7,8 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:verdasense/components/my_app_bar.dart';
-import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:wound_repository/wound_repository.dart';
@@ -250,23 +249,23 @@ class _SegmentedWoundsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _WoundDisplayItem(imageUrl: overlayA ?? previousWound.imageUrl, label: 'Image A (Previous)', date: previousWound.createdAt),
+        _WoundDisplayItem(imageUrl: overlayA ?? previousWound.imageUrl, heroTag: woundImageHeroTag(previousWound.originalImageName, overlayA != null ? WoundImageView.outline : WoundImageView.photo), label: 'Image A (Previous)', date: previousWound.createdAt),
         const SizedBox(height: 16),
-        _WoundDisplayItem(imageUrl: overlayB ?? currentWound.imageUrl, label: 'Image B (Latest)', date: currentWound.createdAt),
+        _WoundDisplayItem(imageUrl: overlayB ?? currentWound.imageUrl, heroTag: woundImageHeroTag(currentWound.originalImageName, overlayB != null ? WoundImageView.outline : WoundImageView.photo), label: 'Image B (Latest)', date: currentWound.createdAt),
       ],
     );
   }
 }
 
 class _WoundDisplayItem extends StatelessWidget {
-  const _WoundDisplayItem({required this.imageUrl, required this.label, this.date});
+  const _WoundDisplayItem({required this.imageUrl, required this.heroTag, required this.label, this.date});
   final String imageUrl;
+  final String heroTag;
   final String label;
   final DateTime? date;
 
   @override
   Widget build(BuildContext context) {
-    final String heroTag = 'wound_display_$imageUrl';
     
     return Container(
       padding: const EdgeInsets.all(12),
@@ -286,7 +285,7 @@ class _WoundDisplayItem extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => FullScreenImageViewer(
                       imageUrl: imageUrl,
-                      tag: heroTag,
+                      heroTag: heroTag,
                     ),
                   ),
                 );
@@ -343,23 +342,23 @@ class _TissueClassificationSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _TissueDisplayItem(imageUrl: tissueA, label: 'Image A (Previous)', date: previousWound.createdAt),
+        _TissueDisplayItem(imageUrl: tissueA, heroTag: woundImageHeroTag(previousWound.originalImageName, WoundImageView.tissueMap), label: 'Image A (Previous)', date: previousWound.createdAt),
         const SizedBox(height: 16),
-        _TissueDisplayItem(imageUrl: tissueB, label: 'Image B (Latest)', date: currentWound.createdAt),
+        _TissueDisplayItem(imageUrl: tissueB, heroTag: woundImageHeroTag(currentWound.originalImageName, WoundImageView.tissueMap), label: 'Image B (Latest)', date: currentWound.createdAt),
       ],
     );
   }
 }
 
 class _TissueDisplayItem extends StatelessWidget {
-  const _TissueDisplayItem({this.imageUrl, required this.label, this.date});
+  const _TissueDisplayItem({this.imageUrl, required this.heroTag, required this.label, this.date});
   final String? imageUrl;
+  final String heroTag;
   final String label;
   final DateTime? date;
 
   @override
   Widget build(BuildContext context) {
-    final String heroTag = 'tissue_display_${imageUrl ?? 'placeholder'}';
     
     return Container(
       padding: const EdgeInsets.all(12),
@@ -380,7 +379,7 @@ class _TissueDisplayItem extends StatelessWidget {
                         MaterialPageRoute(
                           builder: (_) => FullScreenImageViewer(
                             imageUrl: imageUrl!,
-                            tag: heroTag,
+                            heroTag: heroTag,
                           ),
                         ),
                       );

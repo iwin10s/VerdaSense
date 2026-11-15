@@ -45,9 +45,16 @@ abstract final class AppColors {
   static const Color primaryBorder = Color(0xFFBFDBFE);
 
   // Tissue (always shown next to a text label; see inventory §2b)
+  // Hue matches the Space's tissue map (pure red / yellow / black), not its
+  // 40% mix, which is too pale on white (decision AO).
   static const Color tissueGranulation = Color(0xFFDC2626);
-  static const Color tissueSlough = Color(0xFFEAB308);
+  static const Color tissueSlough = Color(0xFFFACC15);
   static const Color tissueNecrotic = Color(0xFF1E293B);
+  // Thin darker outlines on swatches and bar segments, so the yellow stays
+  // visible on white: slough fill is 1.5:1 on white, its edge 4.9:1.
+  static const Color tissueGranulationEdge = Color(0xFF991B1B);
+  static const Color tissueSloughEdge = Color(0xFFA16207);
+  static const Color tissueNecroticEdge = Color(0xFF0F172A);
 
   // Comparison overlay legend
   static const Color overlayHealed = Color(0xFF86EFAC);
