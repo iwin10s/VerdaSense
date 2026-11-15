@@ -68,9 +68,10 @@ void main() {
 
   Future<void> pumpShell(WidgetTester tester) async {
     // Navigation test, not a layout test: 600pt wide, because the old Home
-    // section header and the shell's current brand bar overflow at phone
-    // width with the test font (much wider than Inter). Both are replaced in
-    // R1 / R2, whose own tests check 360pt and text scale 2.0.
+    // section header overflows at phone width with the test font (much wider
+    // than Inter). R2 replaces it and its tests check 360pt and text scale
+    // 2.0; the R1 top bar and avatar are checked there by their component
+    // tests.
     tester.view.physicalSize = const Size(600, 1000) * tester.view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
@@ -166,5 +167,66 @@ void main() {
       await _steps(tester);
     }
     expect(appointments.subscriptions, greaterThan(before));
+  });
+
+  group('top bar (R1)', () {
+    AppTopBar bar(WidgetTester tester) => tester.widget<AppTopBar>(find.byType(AppTopBar));
+
+    testWidgets('Home: brand bar with the avatar; no bell', (tester) async {
+      await pumpShell(tester);
+      expect(bar(tester).variant, AppTopBarVariant.brand);
+      expect(
+        find.descendant(of: find.byType(AppTopBar), matching: find.byType(AppAvatar)),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.notifications_none_rounded), findsNothing);
+      expect(find.byIcon(Icons.notifications), findsNothing);
+      expect(find.byIcon(Icons.notifications_outlined), findsNothing);
+    });
+
+    testWidgets('Wounds and Appointments: title bar with the avatar', (tester) async {
+      await pumpShell(tester);
+      for (final (label, title) in [('Wounds', 'Wounds'), ('Appointments', 'Appointments')]) {
+        await tester.tap(_nav(label));
+        await _steps(tester);
+        expect(bar(tester).variant, AppTopBarVariant.title);
+        expect(bar(tester).title, title);
+        expect(bar(tester).actions.whereType<AppAvatar>(), hasLength(1), reason: label);
+      }
+    });
+
+    testWidgets('Profile: title bar without the avatar', (tester) async {
+      await pumpShell(tester);
+      await tester.tap(_nav('Profile'));
+      await _steps(tester);
+      expect(bar(tester).variant, AppTopBarVariant.title);
+      expect(bar(tester).title, 'Profile');
+      expect(bar(tester).actions, isEmpty);
+    });
+
+    testWidgets('avatar: initials from the profile name; "View profile" opens Profile',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpShell(tester);
+      final avatar = tester.widget<AppAvatar>(
+          find.descendant(of: find.byType(AppTopBar), matching: find.byType(AppAvatar)));
+      expect(avatar.name, 'Pat');
+      expect(avatar.image, isNull, reason: 'no photo in the fake profile');
+      expect(find.descendant(of: find.byType(AppTopBar), matching: find.text('P')),
+          findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel(AppShell.avatarSemanticLabel));
+      await _steps(tester);
+      expect(currentTab(tester), AppTab.profile.index);
+      handle.dispose();
+    });
+
+    testWidgets('flat canvas: no gradient decorations in the shell', (tester) async {
+      await pumpShell(tester);
+      final gradients = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .where((d) => d.decoration is BoxDecoration && (d.decoration as BoxDecoration).gradient != null);
+      expect(gradients, isEmpty);
+    });
   });
 }

@@ -7,7 +7,6 @@ import 'package:add_2_calendar/add_2_calendar.dart';
 import '../blocs/appointment_bloc.dart';
 import '../blocs/appointment_event.dart';
 import '../blocs/appointment_state.dart';
-import 'package:verdasense/theme/app_gradients.dart';
 
 class BookAppointmentScreen extends StatefulWidget {
   final String? userClinicLocation;
@@ -126,166 +125,150 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Container(color: Colors.transparent),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(gradient: AppGradients.topRight),
-          ),
-        ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(gradient: AppGradients.bottomLeft),
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: const Text('Book Appointment'),
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            foregroundColor: Colors.black,
-          ),
-          body: BlocConsumer<AppointmentBloc, AppointmentState>(
-            listener: (context, state) {
-              if (state.status == AppointmentStatus.bookSuccess) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Appointment booked successfully!')),
-                );
-                context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Book Appointment'),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.black,
+      ),
+      body: BlocConsumer<AppointmentBloc, AppointmentState>(
+        listener: (context, state) {
+          if (state.status == AppointmentStatus.bookSuccess) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Appointment booked successfully!')),
+            );
+            context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
 
-                if (selectedDate != null && selectedTime != null) {
-                  final timeParts = selectedTime!.split(':');
-                  final startDate = DateTime(
-                    selectedDate!.year,
-                    selectedDate!.month,
-                    selectedDate!.day,
-                    int.parse(timeParts[0]),
-                    int.parse(timeParts[1]),
-                  );
-                  Add2Calendar.addEvent2Cal(
-                    Event(
-                      title: 'Clinic Appointment',
-                      description: 'Wound care appointment booked via VerdaSense.',
-                      startDate: startDate,
-                      endDate: startDate.add(const Duration(hours: 1)),
-                    ),
-                  );
-                }
-
-                Navigator.pop(context);
-              } else if (state.status == AppointmentStatus.error) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error: \${state.errorMessage}')),
-                );
-                // Refresh slots in case the slot was just taken
-                if (selectedDate != null) {
-                  _fetchSlotsForDate(selectedDate!);
-                }
-              }
-            },
-            builder: (context, state) {
-              final isBooking = state.status == AppointmentStatus.booking;
-
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if ((widget.patientName?.isEmpty ?? true) || (widget.patientPhone?.isEmpty ?? true))
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 24),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.amber.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'Please update your Name and Phone Number in your Profile before booking.',
-                                style: TextStyle(color: Colors.black87),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                    _buildSectionHeader('STEP 1: SELECT DATE'),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: () => _selectDate(context),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.calendar_month, color: Colors.blueGrey),
-                            const SizedBox(width: 8),
-                            Text(
-                              selectedDate != null
-                                  ? DateFormat('MMM dd, yyyy').format(selectedDate!)
-                                  : 'Tap to select date',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: selectedDate != null ? FontWeight.bold : FontWeight.normal,
-                                color: selectedDate != null ? Colors.black : Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    if (selectedDate != null) ...[
-                      _buildSectionHeader('STEP 2: SELECT TIME SLOT'),
-                      const SizedBox(height: 8),
-                      _buildSlotsGrid(),
-                      const SizedBox(height: 40),
-                    ],
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: (isBooking || selectedTime == null) ? null : _bookAppointment,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Theme.of(context).colorScheme.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          disabledBackgroundColor: Colors.grey.shade300,
-                        ),
-                        child: isBooking
-                            ? const SizedBox(
-                                height: 24,
-                                width: 24,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                              )
-                            : const Text(
-                                'CONFIRM BOOKING',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                              ),
-                      ),
-                    ),
-                  ],
+            if (selectedDate != null && selectedTime != null) {
+              final timeParts = selectedTime!.split(':');
+              final startDate = DateTime(
+                selectedDate!.year,
+                selectedDate!.month,
+                selectedDate!.day,
+                int.parse(timeParts[0]),
+                int.parse(timeParts[1]),
+              );
+              Add2Calendar.addEvent2Cal(
+                Event(
+                  title: 'Clinic Appointment',
+                  description: 'Wound care appointment booked via VerdaSense.',
+                  startDate: startDate,
+                  endDate: startDate.add(const Duration(hours: 1)),
                 ),
               );
-            },
-          ),
-        ),
-      ],
+            }
+
+            Navigator.pop(context);
+          } else if (state.status == AppointmentStatus.error) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Error: \${state.errorMessage}')),
+            );
+            // Refresh slots in case the slot was just taken
+            if (selectedDate != null) {
+              _fetchSlotsForDate(selectedDate!);
+            }
+          }
+        },
+        builder: (context, state) {
+          final isBooking = state.status == AppointmentStatus.booking;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if ((widget.patientName?.isEmpty ?? true) || (widget.patientPhone?.isEmpty ?? true))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 24),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.amber.shade200),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Please update your Name and Phone Number in your Profile before booking.',
+                            style: TextStyle(color: Colors.black87),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                _buildSectionHeader('STEP 1: SELECT DATE'),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: () => _selectDate(context),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.calendar_month, color: Colors.blueGrey),
+                        const SizedBox(width: 8),
+                        Text(
+                          selectedDate != null
+                              ? DateFormat('MMM dd, yyyy').format(selectedDate!)
+                              : 'Tap to select date',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: selectedDate != null ? FontWeight.bold : FontWeight.normal,
+                            color: selectedDate != null ? Colors.black : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                if (selectedDate != null) ...[
+                  _buildSectionHeader('STEP 2: SELECT TIME SLOT'),
+                  const SizedBox(height: 8),
+                  _buildSlotsGrid(),
+                  const SizedBox(height: 40),
+                ],
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: (isBooking || selectedTime == null) ? null : _bookAppointment,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      disabledBackgroundColor: Colors.grey.shade300,
+                    ),
+                    child: isBooking
+                        ? const SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : const Text(
+                            'CONFIRM BOOKING',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

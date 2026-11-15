@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../blocs/appointment_bloc.dart';
 import '../blocs/appointment_event.dart';
 import '../blocs/appointment_state.dart';
-import 'package:verdasense/theme/app_gradients.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/appointment/views/book_appointment_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -38,169 +37,153 @@ class AppointmentDetailsScreen extends StatelessWidget {
       }
     }();
 
-    return Stack(
-      children: [
-        Container(color: Colors.transparent),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(gradient: AppGradients.topRight),
-          ),
-        ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(gradient: AppGradients.bottomLeft),
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            title: const Text('Appointment Details'),
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            foregroundColor: Colors.black,
-          ),
-          body: BlocConsumer<AppointmentBloc, AppointmentState>(
-            listener: (context, state) {
-              if (state.status == AppointmentStatus.cancelSuccess) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Appointment cancelled successfully.'),
-                    backgroundColor: Colors.redAccent,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Appointment Details'),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.black,
+      ),
+      body: BlocConsumer<AppointmentBloc, AppointmentState>(
+        listener: (context, state) {
+          if (state.status == AppointmentStatus.cancelSuccess) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Appointment cancelled successfully.'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+            context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
+            Navigator.pop(context);
+          } else if (state.status == AppointmentStatus.error) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Error: ${state.errorMessage}')),
+            );
+          }
+        },
+        builder: (context, state) {
+          final isCancelling = state.status == AppointmentStatus.cancelling;
+          final profileState = context.read<ProfileBloc>().state;
+          final clinicName = profileState.clinicName.isNotEmpty ? profileState.clinicName : 'Clinic';
+          final clinicPhone = profileState.clinicPhone;
+          final clinicLocation = profileState.clinicLocation;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Status Banner ──
+                _buildStatusBanner(context, isActive, daysUntil),
+                const SizedBox(height: 20),
+
+                // ── Patient Info Card ──
+                _buildInfoCard(
+                  context,
+                  icon: Icons.person_outline,
+                  iconColor: Colors.lightBlue.shade700,
+                  iconBgColor: Colors.lightBlue.withValues(alpha: 0.08),
+                  title: 'Patient Name',
+                  value: appointment.patientName,
+                ),
+                const SizedBox(height: 12),
+
+                // ── Phone Card ──
+                _buildPhoneCard(context),
+                const SizedBox(height: 12),
+
+                // ── Clinic Card ──
+                if (clinicPhone.isNotEmpty || clinicLocation.isNotEmpty)
+                  _buildClinicCard(context, clinicName, clinicPhone, clinicLocation),
+                if (clinicPhone.isNotEmpty || clinicLocation.isNotEmpty)
+                  const SizedBox(height: 12),
+
+                // ── Schedule Card ──
+                _buildScheduleCard(context, dateFormat),
+                const SizedBox(height: 12),
+
+                // ── Booking Info Card ──
+                if (appointment.createdAt != null)
+                  _buildInfoCard(
+                    context,
+                    icon: Icons.receipt_long_outlined,
+                    iconColor: Colors.lightBlue.shade700,
+                    iconBgColor: Colors.lightBlue.withValues(alpha: 0.08),
+                    title: 'Booked On',
+                    value: DateFormat('MMM dd, yyyy – hh:mm a').format(appointment.createdAt!),
                   ),
-                );
-                context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
-                Navigator.pop(context);
-              } else if (state.status == AppointmentStatus.error) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error: ${state.errorMessage}')),
-                );
-              }
-            },
-            builder: (context, state) {
-              final isCancelling = state.status == AppointmentStatus.cancelling;
-              final profileState = context.read<ProfileBloc>().state;
-              final clinicName = profileState.clinicName.isNotEmpty ? profileState.clinicName : 'Clinic';
-              final clinicPhone = profileState.clinicPhone;
-              final clinicLocation = profileState.clinicLocation;
 
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Status Banner ──
-                    _buildStatusBanner(context, isActive, daysUntil),
-                    const SizedBox(height: 20),
-
-                    // ── Patient Info Card ──
-                    _buildInfoCard(
-                      context,
-                      icon: Icons.person_outline,
-                      iconColor: Colors.lightBlue.shade700,
-                      iconBgColor: Colors.lightBlue.withValues(alpha: 0.08),
-                      title: 'Patient Name',
-                      value: appointment.patientName,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // ── Phone Card ──
-                    _buildPhoneCard(context),
-                    const SizedBox(height: 12),
-
-                    // ── Clinic Card ──
-                    if (clinicPhone.isNotEmpty || clinicLocation.isNotEmpty)
-                      _buildClinicCard(context, clinicName, clinicPhone, clinicLocation),
-                    if (clinicPhone.isNotEmpty || clinicLocation.isNotEmpty)
-                      const SizedBox(height: 12),
-
-                    // ── Schedule Card ──
-                    _buildScheduleCard(context, dateFormat),
-                    const SizedBox(height: 12),
-
-                    // ── Booking Info Card ──
-                    if (appointment.createdAt != null)
-                      _buildInfoCard(
-                        context,
-                        icon: Icons.receipt_long_outlined,
-                        iconColor: Colors.lightBlue.shade700,
-                        iconBgColor: Colors.lightBlue.withValues(alpha: 0.08),
-                        title: 'Booked On',
-                        value: DateFormat('MMM dd, yyyy – hh:mm a').format(appointment.createdAt!),
-                      ),
-
-                    if (isActive) ...[
-                      const SizedBox(height: 24),
-                      // ── 4-button action grid ──
-                      Row(
-                        children: [
-                          if (clinicPhone.isNotEmpty)
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.phone_rounded,
-                                label: 'Call Clinic',
-                                color: Colors.lightBlue.shade800,
-                                bg: Colors.lightBlue.withValues(alpha: 0.08),
-                                onTap: () => _launchPhone(context, clinicPhone),
-                              ),
-                            ),
-                          if (clinicPhone.isNotEmpty) const SizedBox(width: 10),
-                          if (clinicLocation.isNotEmpty)
-                            Expanded(
-                              child: _buildActionButton(
-                                icon: Icons.directions_rounded,
-                                label: 'Directions',
-                                color: Colors.lightBlue.shade800,
-                                bg: Colors.lightBlue.withValues(alpha: 0.08),
-                                onTap: () => _launchDirections(context, clinicLocation),
-                              ),
-                            ),
-                          if (clinicLocation.isNotEmpty) const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildActionButton(
-                              icon: Icons.event_repeat_rounded,
-                              label: 'Reschedule',
-                              color: Colors.lightBlue.shade800,
-                              bg: Colors.lightBlue.withValues(alpha: 0.08),
-                              onTap: () => _openReschedule(context, profileState),
-                            ),
+                if (isActive) ...[
+                  const SizedBox(height: 24),
+                  // ── 4-button action grid ──
+                  Row(
+                    children: [
+                      if (clinicPhone.isNotEmpty)
+                        Expanded(
+                          child: _buildActionButton(
+                            icon: Icons.phone_rounded,
+                            label: 'Call Clinic',
+                            color: Colors.lightBlue.shade800,
+                            bg: Colors.lightBlue.withValues(alpha: 0.08),
+                            onTap: () => _launchPhone(context, clinicPhone),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: isCancelling ? null : () => _showCancelConfirmation(context),
-                          icon: isCancelling
-                              ? const SizedBox(
-                                  height: 20, width: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.grey),
-                                )
-                              : Icon(Icons.cancel_outlined, color: Colors.lightBlue.shade700),
-                          label: Text(
-                            isCancelling ? 'CANCELLING...' : 'CANCEL APPOINTMENT',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87),
+                        ),
+                      if (clinicPhone.isNotEmpty) const SizedBox(width: 10),
+                      if (clinicLocation.isNotEmpty)
+                        Expanded(
+                          child: _buildActionButton(
+                            icon: Icons.directions_rounded,
+                            label: 'Directions',
+                            color: Colors.lightBlue.shade800,
+                            bg: Colors.lightBlue.withValues(alpha: 0.08),
+                            onTap: () => _launchDirections(context, clinicLocation),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.lightBlue.withValues(alpha: 0.08),
-                            foregroundColor: Colors.black87,
-                            disabledBackgroundColor: Colors.grey.shade200,
-                            disabledForegroundColor: Colors.black38,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            elevation: 0,
-                          ),
+                        ),
+                      if (clinicLocation.isNotEmpty) const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildActionButton(
+                          icon: Icons.event_repeat_rounded,
+                          label: 'Reschedule',
+                          color: Colors.lightBlue.shade800,
+                          bg: Colors.lightBlue.withValues(alpha: 0.08),
+                          onTap: () => _openReschedule(context, profileState),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: isCancelling ? null : () => _showCancelConfirmation(context),
+                      icon: isCancelling
+                          ? const SizedBox(
+                              height: 20, width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.grey),
+                            )
+                          : Icon(Icons.cancel_outlined, color: Colors.lightBlue.shade700),
+                      label: Text(
+                        isCancelling ? 'CANCELLING...' : 'CANCEL APPOINTMENT',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.lightBlue.withValues(alpha: 0.08),
+                        foregroundColor: Colors.black87,
+                        disabledBackgroundColor: Colors.grey.shade200,
+                        disabledForegroundColor: Colors.black38,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        elevation: 0,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/upload/upload_flow.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 
 import '../../../main.dart';
 import 'app_shell.dart';
@@ -53,7 +54,8 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 12),
+              // Gap under the AppTopBar (R1, decision AH).
+              const SizedBox(height: AppSpacing.md),
               const _GreetingHeader(),
               const SizedBox(height: 20),
               Expanded(

@@ -14,7 +14,6 @@ import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
-import 'package:verdasense/theme/app_gradients.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
@@ -26,6 +25,9 @@ class AppShell extends StatefulWidget {
 
   @override
   State<AppShell> createState() => _AppShellState();
+
+  /// Screen-reader label of the top-bar avatar ("Profile" is the nav tab).
+  static const String avatarSemanticLabel = 'View profile';
 
   static _AppShellState? of(BuildContext context) =>
       context.findAncestorStateOfType<_AppShellState>();
@@ -105,9 +107,8 @@ class _AppShellState extends State<AppShell> {
           );
         }
         
-        final gradients = _gradientFor(_tab);
         final user = state.user;
-        
+
         return BlocProvider(
           create: (context) => ProfileBloc(
             userRepository: context.read<AuthenticationBloc>().userRepository,
@@ -120,110 +121,14 @@ class _AppShellState extends State<AppShell> {
             },
             child: BlocBuilder<ProfileBloc, ProfileState>(
               builder: (context, profileState) {
-                return Stack(
-                  children: [
-                    Container(color: Colors.transparent),
-                    ...gradients.map(
-                      (gradient) => Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(gradient: gradient),
-                        ),
-                      ),
-                    ),
-                    Scaffold(
-                      backgroundColor: Colors.transparent,
-                      appBar: _tab == AppTab.home
-                          ? MyAppBar(
-                              centerTitle: false,
-                              title: Padding(
-                                padding: const EdgeInsets.only(left: 16.0),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: Colors.black, width: 2),
-                                      ),
-                                      child: CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor: Colors.white,
-                                        backgroundImage: const AssetImage('assets/icon/healingVision_icon.png'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    const Text(
-                                      'VerdaSense',
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              actions: [
-                                Stack(
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.notifications_none_rounded,
-                                        size: 28,
-                                        color: Colors.black,
-                                      ),
-                                      onPressed: () {},
-                                    ),
-                                    Positioned(
-                                      top: 12,
-                                      right: 12,
-                                      child: Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: BoxDecoration(
-                                          color: Colors.redAccent,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 8),
-                                GestureDetector(
-                                  onTap: () => switchTab(AppTab.profile),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.grey.shade200, width: 1),
-                                    ),
-                                    child: CircleAvatar(
-                                      radius: 18,
-                                      backgroundColor: Colors.grey.shade200,
-                                      backgroundImage: profileState.localImagePath != null
-                                          ? FileImage(File(profileState.localImagePath!)) as ImageProvider
-                                          : profileState.profileImageUrl != null
-                                              ? CachedNetworkImageProvider(profileState.profileImageUrl!) as ImageProvider
-                                              : null,
-                                      child: (profileState.localImagePath == null && profileState.profileImageUrl == null)
-                                          ? const Icon(Icons.person, size: 18, color: Colors.grey)
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                              ],
-                            )
-                          : MyAppBar(
-                              title: _titleFor(_tab),
-                            ),
-                      body: IndexedStack(index: _tab.index, children: _tabs),
-                      bottomNavigationBar: AppBottomNav(
-                        items: _navItems,
-                        currentIndex: _tab.index,
-                        onSelected: (i) => switchTab(AppTab.values[i]),
-                      ),
-                    ),
-                  ],
+                return Scaffold(
+                  appBar: _topBarFor(_tab, profileState),
+                  body: IndexedStack(index: _tab.index, children: _tabs),
+                  bottomNavigationBar: AppBottomNav(
+                    items: _navItems,
+                    currentIndex: _tab.index,
+                    onSelected: (i) => switchTab(AppTab.values[i]),
+                  ),
                 );
               },
             ),
@@ -233,6 +138,32 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// Home: brand bar. Other tabs: their title. The avatar opens Profile and
+  /// isn't shown on Profile itself (decision AH).
+  PreferredSizeWidget _topBarFor(AppTab tab, ProfileState profile) {
+    if (tab == AppTab.profile) return AppTopBar.title(title: _titleFor(tab));
+    final avatar = AppAvatar(
+      name: profile.name,
+      image: _avatarImage(profile),
+      onTap: () => switchTab(AppTab.profile),
+      semanticLabel: AppShell.avatarSemanticLabel,
+    );
+    return tab == AppTab.home
+        ? AppTopBar.brand(actions: [avatar])
+        : AppTopBar.title(title: _titleFor(tab), actions: [avatar]);
+  }
+
+  /// A just-picked photo (while it uploads), else the signed URL. Cached by
+  /// URL, never by storage path: profile photos are upserted to a fixed path
+  /// (decision AG).
+  static ImageProvider? _avatarImage(ProfileState profile) {
+    final local = profile.localImagePath;
+    if (local != null) return FileImage(File(local));
+    final url = profile.profileImageUrl;
+    if (url != null && url.isNotEmpty) return CachedNetworkImageProvider(url);
+    return null;
+  }
+
   String _titleFor(AppTab tab) => switch (tab) {
         AppTab.home => 'Home',
         AppTab.wounds => 'Wounds',
@@ -240,7 +171,3 @@ class _AppShellState extends State<AppShell> {
         AppTab.profile => 'Profile',
       };
 }
-
-// Removed with the gradients in the shell rebuild (R1).
-List<Gradient> _gradientFor(AppTab tab) =>
-    [AppGradients.topRight, AppGradients.bottomLeft];
