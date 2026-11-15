@@ -138,9 +138,19 @@ void main() {
 
   testWidgets('tapping an older check opens that check: its own area and images, not the latest',
       (tester) async {
+    final newer = _check('new', DateTime(2026, 11, 2), pixels: 900, overlay: 'https://x/new-overlay', tissue: 'https://x/new-tissue')
+      // Different tissue values from the older check.
+      ..tissueComposition = const TissueComposition(
+        granulationPercent: 90,
+        sloughPercent: 10,
+        necroticPercent: 0,
+        bestK: 2,
+        unclassifiedPixels: 0,
+        totalPixels: 900,
+      );
     wounds.emit([
       _check('old', DateTime(2026, 10, 14), pixels: 1400, overlay: 'https://x/old-overlay', tissue: 'https://x/old-tissue'),
-      _check('new', DateTime(2026, 11, 2), pixels: 900, overlay: 'https://x/new-overlay', tissue: 'https://x/new-tissue'),
+      newer,
     ]);
     await pumpProgress(tester);
     await tester.tap(find.byType(CheckListRow).at(1)); // the older check
@@ -154,14 +164,21 @@ void main() {
         find.descendant(of: find.byType(AnalysisResultsScreen), matching: find.byType(MetricValue)));
     expect(metric.value, 14.0);
     expect(metric.method, AreaMethod.mask);
-    // Its own overlay and tissue map.
-    final urls = tester
+    // Its own outline (the default view) ...
+    List<String> urls() => tester
         .widgetList<CachedNetworkImage>(
             find.descendant(of: find.byType(AnalysisResultsScreen), matching: find.byType(CachedNetworkImage)))
         .map((i) => i.imageUrl)
         .toList();
-    expect(urls, containsAll(['https://x/old-overlay', 'https://x/old-tissue']));
-    expect(urls.any((u) => u.contains('new')), isFalse);
+    expect(urls(), ['https://x/old-overlay']);
+    // ... and its own tissue map and tissue values.
+    await tester.tap(find.text('Tissue map'));
+    await tester.pump();
+    expect(urls(), ['https://x/old-tissue']);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('30%'), findsOneWidget);
+    expect(find.text('10%'), findsOneWidget);
+    expect(find.text('90%'), findsNothing, reason: "not the latest check's values");
     // Title = wound, subtitle = the check's date; no pull to refresh on the latest.
     expect(find.widgetWithText(AppTopBar, 'Leg'), findsOneWidget);
     expect(find.descendant(of: find.byType(AnalysisResultsScreen), matching: find.byType(RefreshIndicator)),

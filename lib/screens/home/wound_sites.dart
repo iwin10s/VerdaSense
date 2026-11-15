@@ -33,6 +33,13 @@ String woundSiteLabel(String site) =>
 String woundImageCacheKey(WoundImageModel check) =>
     '${check.userId}/${check.originalImageName}';
 
+/// Cache keys for a check's overlay (outline) and tissue-map images, built
+/// from the stored file name (decision AO). They're written once when the
+/// check is saved; **any feature that rewrites these files must change the
+/// key**, or the old image keeps showing.
+String woundOverlayCacheKey(WoundImageModel check) => '${woundImageCacheKey(check)}#overlay';
+String woundTissueMapCacheKey(WoundImageModel check) => '${woundImageCacheKey(check)}#tissue';
+
 /// One wound site and its checks.
 class WoundSiteSummary {
   const WoundSiteSummary({
@@ -129,6 +136,7 @@ class CheckRow {
     required this.delta,
     required this.deltaApproximate,
     required this.isBaseline,
+    this.previous,
   });
 
   final WoundImageModel check;
@@ -143,6 +151,10 @@ class CheckRow {
 
   /// Only the wound's oldest **dated** check (decision AM).
   final bool isBaseline;
+
+  /// The check [delta] is measured from (its date is the "since" date);
+  /// null when there's no change.
+  final WoundImageModel? previous;
 }
 
 /// Row values for one wound's [checks], **newest first**, undated checks
@@ -174,6 +186,7 @@ List<CheckRow> checkRowsOf(List<WoundImageModel> checks) {
           delta: change?.delta,
           deltaApproximate: change?.approximate ?? area.approximate,
           isBaseline: isBaseline,
+          previous: change == null ? null : previous,
         );
       }(),
   ];
