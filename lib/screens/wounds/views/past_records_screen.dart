@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
-import 'package:verdasense/screens/home/blocs/past_records_bloc.dart';
+import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 import 'package:wound_repository/wound_repository.dart';

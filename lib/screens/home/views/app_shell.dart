@@ -9,7 +9,7 @@ import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
-import 'package:verdasense/screens/home/views/past_records_screen.dart';
+import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';

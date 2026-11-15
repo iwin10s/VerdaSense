@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:verdasense/screens/home/blocs/past_records_bloc.dart';
+import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 

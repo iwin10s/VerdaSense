@@ -11,7 +11,7 @@ import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
-import 'package:verdasense/screens/home/views/past_records_screen.dart';
+import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
 import 'package:verdasense/theme/app_theme.dart';
