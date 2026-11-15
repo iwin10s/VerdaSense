@@ -196,4 +196,10 @@ void main() {
           reason: 'only the comma space can break');
     });
   });
+
+  test('formatDateCompact: year omitted only in the current year', () {
+    final now = DateTime(2026, 11, 15);
+    expect(formatDateCompact(DateTime(2026, 10, 7), now: now), '7\u00A0Oct');
+    expect(formatDateCompact(DateTime(2025, 10, 7), now: now), '7\u00A0Oct\u00A02025');
+  });
 }

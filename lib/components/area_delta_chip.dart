@@ -67,16 +67,19 @@ class AreaDeltaChip extends StatelessWidget {
     return (d * factor).roundToDouble() / factor;
   }
 
-  /// The visible value: "−2.1 cm²", "+4.0%", "No change" or "—".
+  /// The visible value (decision AN): "2.1 cm² smaller", "4.0% larger",
+  /// "approx. 2.1 cm² smaller", "No change" or "—". Words carry the
+  /// direction (with the arrow icon), so there's no sign.
   String get valueText {
     final rounded = _rounded;
     if (rounded == null) return kMissingNumber;
     if (rounded == 0) return noChangeLabel;
-    final text = switch (unit) {
-      DeltaUnit.cm2 => formatSignedArea(delta, calibrated: true),
-      DeltaUnit.px2 => formatSignedArea(delta, calibrated: false),
-      DeltaUnit.percent => formatPercent(delta),
+    final magnitude = switch (unit) {
+      DeltaUnit.cm2 => formatArea(rounded.abs(), calibrated: true),
+      DeltaUnit.px2 => formatArea(rounded.abs(), calibrated: false),
+      DeltaUnit.percent => formatPercent(rounded.abs(), signed: false),
     };
+    final text = '$magnitude ${rounded < 0 ? 'smaller' : 'larger'}';
     return approximate ? '$kApproxPrefix $text' : text;
   }
 
@@ -133,7 +136,12 @@ class AreaDeltaChip extends StatelessWidget {
       excludeSemantics: true,
       child: isChip
           ? DecoratedBox(
-              decoration: BoxDecoration(color: fill, borderRadius: AppRadii.fullAll),
+              // 1px outline in the chip's tone (decision AN).
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: AppRadii.fullAll,
+                border: Border.all(color: StatusChip.borderFor(tone)),
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: content,

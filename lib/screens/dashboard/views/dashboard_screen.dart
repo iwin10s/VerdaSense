@@ -20,7 +20,10 @@ import 'package:wound_repository/wound_repository.dart';
 ///
 /// The selected wound comes from [DashboardBloc] (set by WoundDetailScreen).
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.clock = DateTime.now});
+
+  /// The device clock (dates in the current year omit the year).
+  final DateTime Function() clock;
 
   static const String trendHeading = 'Wound size trend';
   static const String historyHeading = 'Check history';
@@ -171,7 +174,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : AreaDeltaChip(
             delta: site.areaDelta,
             unit: area.calibrated ? DeltaUnit.cm2 : DeltaUnit.px2,
-            suffix: since == null ? 'since last check' : 'since last check, ${formatDate(since)}',
+            suffix: since == null ? null : 'since ${formatDateCompact(since, now: widget.clock())}',
             approximate: site.deltaApproximate,
           );
 

@@ -30,6 +30,13 @@ final DateFormat _dayMonth = DateFormat('d MMM', _locale);
 /// "16 Sep" (chart axes and summaries).
 String formatDayMonth(DateTime value) => _noBreak(_dayMonth.format(value.toLocal()));
 
+/// "7 Oct" in [now]'s year, otherwise "7 Oct 2025" (change chips, decision
+/// AN). [now] defaults to the device clock.
+String formatDateCompact(DateTime value, {DateTime? now}) {
+  final year = (now ?? DateTime.now()).toLocal().year;
+  return value.toLocal().year == year ? formatDayMonth(value) : formatDate(value);
+}
+
 /// No-break spaces inside a date or time, so "15 Nov 2026" and "10:30 AM"
 /// never wrap in the middle. Every date display goes through these
 /// formatters.

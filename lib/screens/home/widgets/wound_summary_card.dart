@@ -15,10 +15,14 @@ import 'package:verdasense/theme/app_typography.dart';
 /// The measurement → component mapping is in lib/screens/shared/area_mapping.dart
 /// (decision AM).
 class WoundSummaryCard extends StatelessWidget {
-  const WoundSummaryCard({super.key, required this.site, required this.onTap});
+  const WoundSummaryCard({super.key, required this.site, required this.onTap, this.now});
 
   final WoundSiteSummary site;
   final VoidCallback onTap;
+
+  /// "Today" for dates in the current year (no year shown); device clock
+  /// when null.
+  final DateTime? now;
 
   static const String detailsLabel = 'View wound details';
 
@@ -45,7 +49,7 @@ class WoundSummaryCard extends StatelessWidget {
         : AreaDeltaChip(
             delta: site.areaDelta,
             unit: area.calibrated ? DeltaUnit.cm2 : DeltaUnit.px2,
-            suffix: since == null ? 'since last check' : 'since last check, ${formatDate(since)}',
+            suffix: since == null ? null : 'since ${formatDateCompact(since, now: now)}',
             approximate: site.deltaApproximate,
           );
 
@@ -180,10 +184,12 @@ class WoundSummaryCarousel extends StatelessWidget {
     super.key,
     required this.sites,
     required this.onOpen,
+    this.now,
   });
 
   final List<WoundSiteSummary> sites;
   final ValueChanged<WoundSiteSummary> onOpen;
+  final DateTime? now;
 
   static const double peekFraction = 0.86;
   static const double gap = AppSpacing.smd;
@@ -194,6 +200,7 @@ class WoundSummaryCarousel extends StatelessWidget {
       return WoundSummaryCard(
         site: sites.first,
         onTap: () => onOpen(sites.first),
+        now: now,
       );
     }
     return LayoutBuilder(
@@ -214,6 +221,7 @@ class WoundSummaryCarousel extends StatelessWidget {
                     child: WoundSummaryCard(
                       site: sites[i],
                       onTap: () => onOpen(sites[i]),
+                      now: now,
                     ),
                   ),
                 ],

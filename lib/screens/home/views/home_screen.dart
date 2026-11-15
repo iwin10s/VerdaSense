@@ -146,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           home.sites.length == 1 ? '1 wound' : '${home.sites.length} wounds',
                     ),
                     const SizedBox(height: AppSpacing.smd),
-                    WoundSummaryCarousel(sites: home.sites, onOpen: _openSite),
+                    WoundSummaryCarousel(sites: home.sites, onOpen: _openSite, now: widget.clock()),
                     const SizedBox(height: AppSpacing.smd),
                     const InfoBanner(
                       message: HomeScreen.aiCaption,

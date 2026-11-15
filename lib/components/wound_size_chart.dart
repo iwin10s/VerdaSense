@@ -151,6 +151,9 @@ class WoundSizeChart extends StatelessWidget {
         barWidth: 2.5,
         isStrokeCapRound: true,
         dashArray: dashed ? const [6, 4] : null,
+        // Flat tint under solid runs; dashed (box) runs stay unfilled
+        // (decision AN; no gradient).
+        belowBarData: BarAreaData(show: !dashed, color: AppColors.chartFill),
         dotData: FlDotData(
           show: showDots,
           getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(

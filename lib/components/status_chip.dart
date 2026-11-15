@@ -46,6 +46,15 @@ class StatusChip extends StatelessWidget {
         StatusTone.danger => (AppColors.dangerBg, AppColors.danger),
       };
 
+  /// A 1px outline colour in [tone] (used by AreaDeltaChip, decision AN).
+  static Color borderFor(StatusTone tone) => switch (tone) {
+        StatusTone.primary => AppColors.primaryBorder,
+        StatusTone.neutral => AppColors.border,
+        StatusTone.success => AppColors.successBorder,
+        StatusTone.warning => AppColors.warningBorder,
+        StatusTone.danger => AppColors.dangerBorder,
+      };
+
   @override
   Widget build(BuildContext context) {
     final (fill, foreground) = colorsFor(tone);

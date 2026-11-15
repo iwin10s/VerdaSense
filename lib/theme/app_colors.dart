@@ -39,6 +39,10 @@ abstract final class AppColors {
   static const Color danger = Color(0xFFB91C1C);
   static const Color dangerBg = Color(0xFFFEF2F2);
   static const Color dangerBorder = Color(0xFFFCA5A5);
+  // Chip outlines in each tone (AreaDeltaChip, decision AN).
+  static const Color successBorder = Color(0xFFA7F3D0);
+  static const Color warningBorder = Color(0xFFFDE68A);
+  static const Color primaryBorder = Color(0xFFBFDBFE);
 
   // Tissue (always shown next to a text label; see inventory §2b)
   static const Color tissueGranulation = Color(0xFFDC2626);
@@ -55,6 +59,8 @@ abstract final class AppColors {
 
   // Charts
   static const Color chartGrid = Color(0xFFE8EDFF);
+  // Flat fill under solid chart runs: primary (#2563EB) at 8% (decision AN).
+  static const Color chartFill = Color(0x142563EB);
 
   // Measurement drawing on the reference-object screen. Deliberately NOT brand
   // colours: high contrast on skin (decision 14). Same values as before the

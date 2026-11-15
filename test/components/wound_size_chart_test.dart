@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/theme/app_colors.dart';
 
 import 'test_harness.dart';
 
@@ -223,5 +224,15 @@ void main() {
     expect(last.right, closeTo(chart.right, 0.5));
     expect(tester.widget<LineChart>(find.byType(LineChart)).data.clipData.top, isFalse,
         reason: 'dots at the edge are not clipped');
+  });
+
+  testWidgets('flat tint under solid runs; dashed runs unfilled; no gradient', (tester) async {
+    await pumpComponent(tester, WoundSizeChart(points: _mixed, state: MeasurementState.calibrated));
+    final bars = _data(tester).lineBarsData;
+    expect(bars[0].dashArray, isNotNull);
+    expect(bars[0].belowBarData.show, isFalse, reason: 'dashed box run unfilled');
+    expect(bars[1].belowBarData.show, isTrue);
+    expect(bars[1].belowBarData.color, AppColors.chartFill);
+    expect(bars[1].belowBarData.gradient, isNull);
   });
 }

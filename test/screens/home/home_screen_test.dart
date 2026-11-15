@@ -175,7 +175,7 @@ void main() {
     final chip = tester.widget<AreaDeltaChip>(find.byType(AreaDeltaChip));
     expect(chip.delta, closeTo(-9, 1e-9));
     expect(chip.unit, DeltaUnit.cm2);
-    expect(chip.suffix, 'since last check, 7\u00A0Oct\u00A02026');
+    expect(chip.suffix, 'since 7\u00A0Oct', reason: 'year omitted in the current year');
     expect(chip.approximate, isTrue, reason: 'box-based change');
     final thumb = tester.widget<WoundThumbnail>(find.byType(WoundThumbnail));
     expect(thumb.cacheKey, 'u1/b.jpg');
@@ -402,7 +402,7 @@ void main() {
       await settle(tester);
       final label = tester.getSemantics(find.byType(WoundSummaryCard)).label;
       expect('Left leg'.allMatches(label), hasLength(1), reason: label);
-      expect(label, contains('since last check'));
+      expect(label, contains('smaller since 7\u00A0Oct'));
       expect(label, isNot(contains('Wound size chart')));
       expect(find.bySemanticsLabel(RegExp('Wound size chart')), findsNothing);
       handle.dispose();
