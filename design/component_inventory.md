@@ -1203,9 +1203,9 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 ✅ (`857cdca`, cache fix `8612db2`) → R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 ✅ (`857cdca`, cache fix `8612db2`) → R3 ✅ (`78bf1e6`) → T-a manual run ✅ → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
 
-**Batch T — Measurement maths and tests.** Split into three commits. T-a is done; **T-b and T-c are deferred to just before Batch 6**, together with the T-a manual run.
+**Batch T — Measurement maths and tests.** Split into three commits. T-a is done, including its manual run; **T-b and T-c are deferred to just before Batch 6**.
 
 `lib/measurement/` uses Dart plus **`dart:ui` geometry types** (`Offset`, `Size`, `Rect`) only. No `package:flutter`, BLoCs or repositories, and components never import it (decision V).
 
@@ -1214,7 +1214,7 @@ The extraction is approved with conditions (review 4):
 - only call sites change in widgets
 - no changes to widget trees, sizes or gestures in `reference_object.dart` / `bounding_box_screen.dart`
 
-**T-a — Pure extraction (behaviour identical).** ✅ Committed `78e91e9`. The manual run is deferred to the pre-Batch-6 gate.
+**T-a — Pure extraction (behaviour identical).** ✅ Committed `78e91e9`. **Manual run ✅ passed (15 Nov 2026):** phase2 vs redesign on 4 stored cm² checks (two of wound A, wound B, one with overlapping boxes): chart tooltips and Wound history identical; chart point counts, order and y-axis labels identical for A and B; a calibrated check saved in redesign (scale pill, Draw, boxes kept after zoom) shows the same area in phase2. **px² not tested by hand**: the app requires a reference before boxes can be drawn and the test account has no uncalibrated checks, so px² relies on the pinned unit tests.
 - **Files:**
   - `scale.dart`: `containFit`, `baseScaleFor`, `toImagePixels`, `pixelsPerCm`
   - `box_conversion.dart`: `uiBoxesToImage`
@@ -1293,7 +1293,7 @@ The extraction is approved with conditions (review 4):
 **Gate before Batch 6 (all required):**
 1. **T-b:** clamping, dropping, the empty-upload stop, the length-dialog error, the EXIF test, and the error → redraw → save bloc test.
 2. **T-c:** area-trend rules (`MeasuredAreaTrend`, provisional constants) and mask area with the same-method rule.
-3. **T-a manual run:** stored areas on Dashboard and Wound history match pre-extraction values; calibration and box drawing behave as before. Also in `design/release-checklist.md`.
+3. **T-a manual run:** stored areas on Dashboard and Wound history match pre-extraction values; calibration and box drawing behave as before. Also in `design/release-checklist.md`. ✅ Passed (cm² only; px² by unit tests).
 4. The stored-mask check and backfill proposal (9b-1).
 
 **Batch 6 — Measurement domain:** `MetricValue`, `WoundSizeChart` (full + sparkline), `CheckListRow`, `DoctorNoteCard`.
