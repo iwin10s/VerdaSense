@@ -39,12 +39,21 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     DashboardRefreshRequested event,
     Emitter<DashboardState> emit,
   ) async {
-    emit(DashboardState(
-      status: DashboardStatus.loading,
-      selectedWoundType: state.selectedWoundType,
-    ));
+    // Keeps the loaded wounds, so Progress shows its list (not a loading
+    // view) while it reloads (decision AN).
+    emit(_withStatus(DashboardStatus.loading));
     await _subscribe(emit);
   }
+
+  /// The current data with a new [status] (and [errorMessage]).
+  DashboardState _withStatus(DashboardStatus status, {String? errorMessage}) => DashboardState(
+        status: status,
+        allWounds: state.allWounds,
+        filteredWounds: state.filteredWounds,
+        woundTypes: state.woundTypes,
+        selectedWoundType: state.selectedWoundType,
+        errorMessage: errorMessage,
+      );
 
   Future<void> _subscribe(Emitter<DashboardState> emit) async {
     try {
@@ -61,11 +70,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     }
   }
 
+  /// A failed (re)load keeps any loaded wounds (decision AN).
   void _onFailed(_DashboardFailed event, Emitter<DashboardState> emit) {
-    emit(DashboardState(
-      status: DashboardStatus.failure,
-      errorMessage: event.message,
-    ));
+    emit(_withStatus(DashboardStatus.failure, errorMessage: event.message));
   }
 
   Future<void> _onCleared(

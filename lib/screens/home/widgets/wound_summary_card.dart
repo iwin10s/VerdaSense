@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:verdasense/components/components.dart';
-import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
@@ -12,8 +12,8 @@ import 'package:verdasense/theme/app_typography.dart';
 /// change since the last check, and the wound-size sparkline. The whole card
 /// is one button, read once.
 ///
-/// This screen-level widget is the **only** place that maps the measurement
-/// layer's types to the component enums (decision AM).
+/// The measurement → component mapping is in lib/screens/shared/area_mapping.dart
+/// (decision AM).
 class WoundSummaryCard extends StatelessWidget {
   const WoundSummaryCard({super.key, required this.site, required this.onTap});
 
@@ -22,37 +22,15 @@ class WoundSummaryCard extends StatelessWidget {
 
   static const String detailsLabel = 'View wound details';
 
-  // --- Measurement layer → component enums (one place, decision AM) -------
+  // Measurement layer → component enums: lib/screens/shared/area_mapping.dart
+  // (decision AM).
 
-  static AreaMethod methodOf(WoundArea area) =>
-      area.source == AreaSource.mask ? AreaMethod.mask : AreaMethod.boundingBox;
+  /// The bottom block (sparkline + link), pinned to the card's bottom.
+  static const Key detailsKey = ValueKey('wound-card-details');
 
-  static MeasurementState stateOf(WoundArea area) =>
-      area.calibrated ? MeasurementState.calibrated : MeasurementState.uncalibrated;
+  /// The "Wound size (n checks)" header above the sparkline.
+  static const Key sparklineHeaderKey = ValueKey('wound-card-sparkline-header');
 
-  static AreaTrend trendOf(MeasuredAreaTrend trend) => switch (trend) {
-        MeasuredAreaTrend.decreasing => AreaTrend.decreasing,
-        MeasuredAreaTrend.noClearChange => AreaTrend.noClearChange,
-        MeasuredAreaTrend.increasing => AreaTrend.increasing,
-        MeasuredAreaTrend.notEnoughData => AreaTrend.notEnoughData,
-      };
-
-  /// Chart points: this wound's dated checks in the latest check's unit,
-  /// oldest first, each with its own shown value.
-  static List<ChartPoint> chartPointsOf(WoundSiteSummary site) {
-    final calibrated = site.latestArea.calibrated;
-    final points = <ChartPoint>[];
-    for (final check in site.checks.reversed) {
-      final at = check.createdAt;
-      if (at == null) continue;
-      final area = checkArea(check);
-      if (area.calibrated != calibrated) continue;
-      points.add(ChartPoint(date: at, value: area.value, approximate: area.approximate));
-    }
-    return points;
-  }
-
-  // ------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -73,17 +51,17 @@ class WoundSummaryCard extends StatelessWidget {
 
     final metric = MetricValue(
       value: area.value,
-      state: stateOf(area),
-      method: methodOf(area),
+      state: measurementStateOf(area),
+      method: areaMethodOf(area),
       trailing: delta,
     );
 
-    final trend = trendOf(site.trend);
+    final trend = areaTrendFor(site.trend);
 
     // The sparkline draws only the latest run; n is that run's size.
     final sparkline = WoundSizeChart(
-      points: chartPointsOf(site),
-      state: stateOf(area),
+      points: chartPointsFor(site),
+      state: measurementStateOf(area),
       variant: ChartVariant.sparkline,
     );
     final runSize = sparkline.shownPoints.length;
@@ -107,9 +85,17 @@ class WoundSummaryCard extends StatelessWidget {
       // The card's label summarises its content; without this, AppCard would
       // merge the name, area, chart summary and photo label in again.
       child: ExcludeSemantics(
+        // Content on top; the sparkline and "View wound details" pinned to
+        // the bottom together. When the carousel gives every card the
+        // tallest card's height, the extra space goes between the area and
+        // the graph (decision AN, option B).
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+           Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -145,10 +131,19 @@ class WoundSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             metric,
+            ],
+           ),
+           // The graph and the link stay together at the bottom; the
+           // carousel's leftover height goes above them (option B).
+           Column(
+            key: detailsKey,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             if (showSparkline) ...[
               const SizedBox(height: AppSpacing.md),
               Text(
                 'Wound size ($runSize checks)',
+                key: sparklineHeaderKey,
                 style: AppTypography.labelMd.copyWith(color: AppColors.textSecondary),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -168,6 +163,8 @@ class WoundSummaryCard extends StatelessWidget {
                 const Icon(Icons.arrow_forward, size: 18, color: AppColors.primary),
               ],
             ),
+            ],
+           ),
           ],
         ),
       ),

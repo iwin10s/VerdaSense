@@ -107,6 +107,78 @@ AreaPoint areaPointOf(WoundImageModel check) => AreaPoint(
 MeasuredAreaTrend areaTrendOf(Iterable<WoundImageModel> checks) =>
     measuredAreaTrend([for (final c in checks) areaPointOf(c)]);
 
+/// The change in shown area from [previous] to [latest], or null when the
+/// two checks differ in unit (cm² / px²) or method (mask / box): never
+/// mask − box, and no box − box fallback (decisions AL, AM). Also null when
+/// either check is undated. The one rule for Home's change chip and
+/// Progress's rows.
+({double delta, bool approximate})? changeBetween(WoundImageModel latest, WoundImageModel previous) {
+  // Undated checks are never compared, as either side.
+  if (latest.createdAt == null || previous.createdAt == null) return null;
+  final now = checkArea(latest);
+  final before = checkArea(previous);
+  if (now.calibrated != before.calibrated || now.source != before.source) return null;
+  return (delta: now.value - before.value, approximate: now.approximate);
+}
+
+/// One check's values for a history row.
+class CheckRow {
+  const CheckRow({
+    required this.check,
+    required this.area,
+    required this.delta,
+    required this.deltaApproximate,
+    required this.isBaseline,
+  });
+
+  final WoundImageModel check;
+
+  /// The check's own shown area (mask, or box shown "approx.").
+  final WoundArea area;
+
+  /// Change from the previous check in the same unit, via [changeBetween];
+  /// null after a method change, for the baseline, or with no earlier check.
+  final double? delta;
+  final bool deltaApproximate;
+
+  /// Only the wound's oldest **dated** check (decision AM).
+  final bool isBaseline;
+}
+
+/// Row values for one wound's [checks], **newest first**, undated checks
+/// last. The oldest dated check is the baseline; the first check after a
+/// method change, and any undated check, has neither a change nor
+/// "Baseline" (decision AM).
+List<CheckRow> checkRowsOf(List<WoundImageModel> checks) {
+  final sorted = [...checks]..sort(_newestFirst);
+  final dated = sorted.where((c) => c.createdAt != null).toList();
+  final baseline = dated.isEmpty ? null : dated.last;
+  return [
+    for (var i = 0; i < sorted.length; i++)
+      () {
+        final check = sorted[i];
+        final area = checkArea(check);
+        final isBaseline = identical(check, baseline);
+        // The previous dated check in the same unit (older = later in the list).
+        WoundImageModel? previous;
+        for (final older in sorted.skip(i + 1)) {
+          if (older.createdAt != null && checkArea(older).calibrated == area.calibrated) {
+            previous = older;
+            break;
+          }
+        }
+        final change = (isBaseline || previous == null) ? null : changeBetween(check, previous);
+        return CheckRow(
+          check: check,
+          area: area,
+          delta: change?.delta,
+          deltaApproximate: change?.approximate ?? area.approximate,
+          isBaseline: isBaseline,
+        );
+      }(),
+  ];
+}
+
 /// Consecutive runs of [areas] measured the same way (indexes). A chart
 /// draws one line per run, so box and mask values are never joined
 /// (decision AL).
@@ -117,16 +189,6 @@ List<List<int>> sameSourceRuns(List<WoundArea> areas) {
     runs.last.add(i);
   }
   return runs;
-}
-
-/// Wound history's area text for [area], in that screen's interim format
-/// (2 decimals) until Batch 6: "approx. 18.40 cm²", "12.31 cm²",
-/// "Area: approx. 1240 px² (uncalibrated)".
-String historyAreaLabel(WoundArea area) {
-  final approx = area.approximate ? 'approx. ' : '';
-  return area.calibrated
-      ? '$approx${area.value.toStringAsFixed(2)} cm²'
-      : 'Area: $approx${area.value.toStringAsFixed(0)} px² (uncalibrated)';
 }
 
 Iterable<Size> _boxSizes(WoundImageModel check) =>
@@ -155,27 +217,17 @@ WoundSiteSummary _summarise(String site, List<WoundImageModel> siteChecks) {
   final latestArea = checkArea(checks.first);
 
   WoundImageModel? previous;
-  WoundArea? previousArea;
   final series = <WoundArea>[latestArea];
   for (final check in checks.skip(1)) {
     final area = checkArea(check);
     if (area.calibrated != latestArea.calibrated) continue;
     series.add(area);
-    if (previous == null) {
-      previous = check;
-      previousArea = area;
-    }
+    if (check.createdAt != null) previous ??= check;
   }
 
-  // Change since the last check, only when that check used the same method
-  // (decision AM): mask − mask, or box − box (shown "approx."). After a
-  // method change the change is hidden rather than computed another way.
-  double? delta;
-  var deltaApproximate = true;
-  if (previous != null && previousArea != null && previousArea.source == latestArea.source) {
-    delta = latestArea.value - previousArea.value;
-    deltaApproximate = latestArea.approximate;
-  }
+  final change = previous == null ? null : changeBetween(checks.first, previous);
+  final delta = change?.delta;
+  final deltaApproximate = change?.approximate ?? true;
 
   return WoundSiteSummary(
     site: site,

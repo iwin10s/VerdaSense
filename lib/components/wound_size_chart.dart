@@ -64,6 +64,9 @@ class WoundSizeChart extends StatelessWidget {
   static const double fullHeight = 200;
   static const double sparklineHeight = 48;
 
+  /// The sparkline's first / last value row.
+  static const Key sparklineLabelsKey = ValueKey('sparkline-labels');
+
   bool get _calibrated => state != MeasurementState.uncalibrated;
 
   List<ChartPoint> get _sorted => [...points]..sort((a, b) => a.date.compareTo(b.date));
@@ -406,6 +409,9 @@ class WoundSizeChart extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // The last point sits on the right edge, with the last label
+          // right-aligned under it (fl_chart doesn't clip dots by default, and
+          // the card's padding leaves room for them).
           SizedBox(
             height: sparklineHeight,
             child: LineChart(
@@ -432,9 +438,13 @@ class WoundSizeChart extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Row(
+            key: sparklineLabelsKey,
+            // spaceBetween (not a Spacer): a Spacer leaves the last label's
+            // unused flex share empty after it, so it stopped short of the edge.
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(_value(shown.first), style: labelStyle)),
-              const Spacer(),
+              const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(
                   _value(shown.last),

@@ -149,9 +149,9 @@ void main() {
     await settle(tester);
     final local = DateTime.utc(2026, 10, 14, 20, 30).toLocal();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final expected = 'Latest check: ${local.day} ${months[local.month - 1]} ${local.year}';
+    final expected = 'Latest check: ${local.day}\u00A0${months[local.month - 1]}\u00A0${local.year}';
     expect(find.text(expected), findsOneWidget,
-        reason: 'local date of 20:30 UTC (15 Oct on a Malaysian phone)');
+        reason: 'local date of 20:30 UTC (15\u00A0Oct on a Malaysian phone)');
   });
 
   testWidgets('thumbnail uses the stable cache key; each row is read once', (tester) async {
@@ -162,7 +162,7 @@ void main() {
     expect(tester.widget<WoundThumbnail>(find.byType(WoundThumbnail)).cacheKey, 'u1/b.jpg');
     final label = tester.getSemantics(find.byType(ListRow)).label;
     expect('Left leg'.allMatches(label), hasLength(1), reason: label);
-    expect(label, contains('Latest check: 14 Oct 2026'));
+    expect(label, contains('Latest check: 14\u00A0Oct\u00A02026'));
     expect(label, contains('approximately 1.0 cm²'));
     handle.dispose();
   });

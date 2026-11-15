@@ -36,7 +36,8 @@ class CheckListRow extends StatelessWidget {
 
   final String? thumbnailUrl;
   final String? cacheKey;
-  final DateTime capturedAt;
+  /// Null shows "Date not recorded" (the row is kept, not dropped).
+  final DateTime? capturedAt;
   final double? area;
   final MeasurementState measurement;
   final bool approximate;
@@ -52,6 +53,7 @@ class CheckListRow extends StatelessWidget {
   final Widget? trailing;
 
   static const String baselineLabel = 'Baseline';
+  static const String noDateLabel = 'Date not recorded';
 
   @override
   Widget build(BuildContext context) {
@@ -93,11 +95,11 @@ class CheckListRow extends StatelessWidget {
         child: WoundThumbnail(
           imageUrl: thumbnailUrl,
           cacheKey: cacheKey,
-          semanticLabel: 'Wound photo, ${formatDate(capturedAt)}',
+          semanticLabel: 'Wound photo',
         ),
       ),
-      title: formatDate(capturedAt),
-      subtitle: formatTime(capturedAt),
+      title: capturedAt == null ? noDateLabel : formatDate(capturedAt!),
+      subtitle: capturedAt == null ? null : formatTime(capturedAt!),
       trailing: value,
       footer: review == null
           ? null

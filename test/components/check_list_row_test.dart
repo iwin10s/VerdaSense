@@ -22,12 +22,12 @@ void main() {
       ),
     );
     expect(find.byType(ListRow), findsOneWidget);
-    expect(find.text('14 Oct 2026'), findsOneWidget);
-    expect(find.text('10:12 AM'), findsOneWidget);
+    expect(find.text('14\u00A0Oct\u00A02026'), findsOneWidget);
+    expect(find.text('10:12\u00A0AM'), findsOneWidget);
     expect(find.text('18.4 cm²'), findsOneWidget);
     expect(find.byType(AreaDeltaChip), findsOneWidget);
     final label = tester.getSemantics(find.byType(ListRow)).label;
-    expect('14 Oct 2026'.allMatches(label), hasLength(1), reason: label);
+    expect('14\u00A0Oct\u00A02026'.allMatches(label), hasLength(1), reason: label);
     await tester.tap(find.byType(CheckListRow));
     expect(taps, 1);
     handle.dispose();

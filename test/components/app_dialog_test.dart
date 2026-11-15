@@ -181,7 +181,7 @@ void main() {
         tone: AppDialogTone.success,
         title: 'Appointment booked',
         showClose: true,
-        content: const Text('Thu, 23 Oct 2026'),
+        content: const Text('Thu, 23\u00A0Oct\u00A02026'),
         primaryAction: AppButton(label: 'Done', onPressed: () => Navigator.pop(c)),
         secondaryAction: AppButton(label: 'Add to calendar', variant: AppButtonVariant.secondary, onPressed: () {}),
       ),

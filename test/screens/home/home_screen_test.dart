@@ -14,6 +14,7 @@ import 'package:verdasense/screens/home/widgets/greeting_card.dart';
 import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
 import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -152,7 +153,7 @@ void main() {
     ]);
     await settle(tester);
     expect(find.text('Good evening, Wing Teng'), findsOneWidget);
-    expect(find.text('Last check: 14 Oct 2026'), findsOneWidget);
+    expect(find.text('Last check: 14\u00A0Oct\u00A02026'), findsOneWidget);
     expect(find.text('2 wounds'), findsOneWidget);
     expect(find.byType(WoundSummaryCard), findsNWidgets(2));
     expect(find.text(HomeScreen.aiCaption), findsOneWidget);
@@ -174,7 +175,7 @@ void main() {
     final chip = tester.widget<AreaDeltaChip>(find.byType(AreaDeltaChip));
     expect(chip.delta, closeTo(-9, 1e-9));
     expect(chip.unit, DeltaUnit.cm2);
-    expect(chip.suffix, 'since last check, 7 Oct 2026');
+    expect(chip.suffix, 'since last check, 7\u00A0Oct\u00A02026');
     expect(chip.approximate, isTrue, reason: 'box-based change');
     final thumb = tester.widget<WoundThumbnail>(find.byType(WoundThumbnail));
     expect(thumb.cacheKey, 'u1/b.jpg');
@@ -233,7 +234,7 @@ void main() {
     await settle(tester);
     expect(find.text('Next appointment'), findsOneWidget);
     expect(find.text('Booked'), findsOneWidget);
-    expect(find.text('23 Oct 2099, 10:30 AM'), findsOneWidget);
+    expect(find.text('23\u00A0Oct\u00A02099, 10:30\u00A0AM'), findsOneWidget);
     expect(find.text('Specialist Wound Care Clinic'), findsOneWidget);
     expect(_button('View'), findsOneWidget);
 
@@ -435,5 +436,80 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('carousel: "View wound details" pinned to the bottom of each card', (tester) async {
+    await pumpHome(tester);
+    WoundImageModel box(String name, DateTime at, String site, double side) => WoundImageModel(
+          userId: 'u1',
+          imageUrl: '',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: at,
+          woundType: site,
+          pixelsPerCm: 10,
+        );
+    wounds.emit([
+      // Tall card: change chip + sparkline. Short card: one check.
+      box('b', DateTime(2026, 10, 14), 'Left leg', 40),
+      box('a', DateTime(2026, 10, 7), 'Left leg', 50),
+      box('h', DateTime(2026, 9, 3), 'Head', 30),
+    ]);
+    await settle(tester);
+    final cards = find.byType(WoundSummaryCard);
+    expect(cards, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      final card = tester.getRect(cards.at(i));
+      final details = tester.getRect(
+          find.descendant(of: cards.at(i), matching: find.byKey(WoundSummaryCard.detailsKey)));
+      // AppCardPadding.lg = 20 under the link.
+      expect(card.bottom - details.bottom, closeTo(20, 0.5), reason: 'card $i');
+    }
+    expect(tester.getRect(cards.at(0)).height, tester.getRect(cards.at(1)).height,
+        reason: 'equal heights in the carousel');
+  });
+
+  testWidgets('carousel: a shorter card\'s spare height goes above the graph, not below it',
+      (tester) async {
+    await pumpHome(tester);
+    WoundImageModel check(String name, DateTime at, String site, double side, {int? pixels}) =>
+        WoundImageModel(
+          userId: 'u1',
+          imageUrl: '',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: at,
+          woundType: site,
+          pixelsPerCm: 10,
+          tissueComposition: pixels == null
+              ? null
+              : TissueComposition(
+                  granulationPercent: 100,
+                  sloughPercent: 0,
+                  necroticPercent: 0,
+                  bestK: 1,
+                  unclassifiedPixels: 0,
+                  totalPixels: pixels,
+                ),
+        );
+    wounds.emit([
+      // Mask card (no approx. caption): shorter content.
+      check('m2', DateTime(2026, 11, 2), 'Leg', 40, pixels: 900),
+      check('m1', DateTime(2026, 10, 20), 'Leg', 40, pixels: 1000),
+      // Box card (approx. caption): the tallest, sets the carousel height.
+      check('b2', DateTime(2026, 10, 14), 'Head', 40),
+      check('b1', DateTime(2026, 10, 7), 'Head', 50),
+    ]);
+    await settle(tester);
+    final legCard = find.ancestor(of: find.text('Leg'), matching: find.byType(WoundSummaryCard));
+    final metric = tester.getRect(find.descendant(of: legCard, matching: find.byType(MetricValue)));
+    final header = tester.getRect(
+        find.descendant(of: legCard, matching: find.byKey(WoundSummaryCard.sparklineHeaderKey)));
+    final chart = tester.getRect(find.descendant(of: legCard, matching: find.byType(WoundSizeChart)));
+    final link = tester.getRect(find.descendant(of: legCard, matching: find.text(WoundSummaryCard.detailsLabel)));
+    // The gap sits between the area and the graph ...
+    expect(header.top - metric.bottom, greaterThan(AppSpacing.md + 4));
+    // ... while the graph and the link stay close together.
+    expect(link.top - chart.bottom, lessThan(AppSpacing.md + AppSpacing.smd + 4));
   });
 }

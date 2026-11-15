@@ -23,15 +23,20 @@ final NumberFormat _oneDecimal = NumberFormat('#,##0.0', _locale);
 final NumberFormat _whole = NumberFormat('#,##0', _locale);
 
 /// "14 Oct 2026"
-String formatDate(DateTime value) => _date.format(value.toLocal());
+String formatDate(DateTime value) => _noBreak(_date.format(value.toLocal()));
 
 final DateFormat _dayMonth = DateFormat('d MMM', _locale);
 
 /// "16 Sep" (chart axes and summaries).
-String formatDayMonth(DateTime value) => _dayMonth.format(value.toLocal());
+String formatDayMonth(DateTime value) => _noBreak(_dayMonth.format(value.toLocal()));
+
+/// No-break spaces inside a date or time, so "15 Nov 2026" and "10:30 AM"
+/// never wrap in the middle. Every date display goes through these
+/// formatters.
+String _noBreak(String text) => text.replaceAll(' ', '\u00A0');
 
 /// "10:30 AM"
-String formatTime(DateTime value) => _time.format(value.toLocal());
+String formatTime(DateTime value) => _noBreak(_time.format(value.toLocal()));
 
 /// "14 Oct 2026, 10:30 AM"
 String formatDateTime(DateTime value) =>

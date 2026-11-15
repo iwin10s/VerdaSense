@@ -6,8 +6,8 @@ import 'test_harness.dart';
 
 void main() {
   test('byline: "Dr. name · date", date only, or none', () {
-    expect(DoctorNoteCard.bylineFor('Lee', DateTime(2026, 10, 7)), 'Dr. Lee · 7 Oct 2026');
-    expect(DoctorNoteCard.bylineFor(null, DateTime(2026, 10, 7)), '7 Oct 2026');
+    expect(DoctorNoteCard.bylineFor('Lee', DateTime(2026, 10, 7)), 'Dr. Lee · 7\u00A0Oct\u00A02026');
+    expect(DoctorNoteCard.bylineFor(null, DateTime(2026, 10, 7)), '7\u00A0Oct\u00A02026');
     expect(DoctorNoteCard.bylineFor('Lee', null), 'Dr. Lee');
     expect(DoctorNoteCard.bylineFor(null, null), isNull);
     expect(DoctorNoteCard.bylineFor('  ', null), isNull);
@@ -21,7 +21,7 @@ void main() {
     expect(find.text(DoctorNoteCard.title), findsOneWidget);
     expect(find.byType(ReviewChip), findsOneWidget);
     expect(tester.widget<Text>(find.text('Healing well.')).style!.fontStyle, isNot(FontStyle.italic));
-    expect(find.text('Dr. Lee · 7 Oct 2026'), findsOneWidget);
+    expect(find.text('Dr. Lee · 7\u00A0Oct\u00A02026'), findsOneWidget);
     expect(find.text('Show more'), findsNothing, reason: 'short note');
   });
 

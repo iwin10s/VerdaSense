@@ -79,8 +79,8 @@ void main() {
   });
 
   testWidgets('subtitle shows when set and its line is hidden when null', (tester) async {
-    await _pumpBar(tester, const AppTopBar.detail(title: 'Left leg', subtitle: '14 Oct 2026, 10:30 AM'));
-    expect(find.text('14 Oct 2026, 10:30 AM'), findsOneWidget);
+    await _pumpBar(tester, const AppTopBar.detail(title: 'Left leg', subtitle: '14\u00A0Oct\u00A02026, 10:30\u00A0AM'));
+    expect(find.text('14\u00A0Oct\u00A02026, 10:30\u00A0AM'), findsOneWidget);
 
     await _pumpBar(tester, const AppTopBar.detail(title: 'Left leg'));
     final texts = tester.widgetList<Text>(
@@ -91,7 +91,7 @@ void main() {
 
   testWidgets('long title is one line with ellipsis; semantics keep the full title', (tester) async {
     final handle = tester.ensureSemantics();
-    await _pumpBar(tester, const AppTopBar.detail(title: longTitle, subtitle: '14 Oct 2026'), width: 360);
+    await _pumpBar(tester, const AppTopBar.detail(title: longTitle, subtitle: '14\u00A0Oct\u00A02026'), width: 360);
     final title = tester.widget<Text>(find.text(longTitle));
     expect(title.maxLines, 1);
     expect(title.overflow, TextOverflow.ellipsis);
@@ -115,7 +115,7 @@ void main() {
         tester,
         AppTopBar.detail(
           title: longTitle,
-          subtitle: '14 Oct 2026, 10:30 AM',
+          subtitle: '14\u00A0Oct\u00A02026, 10:30\u00A0AM',
           onBack: () {},
           actions: [AppButton(label: 'New wound', onPressed: () {}, variant: AppButtonVariant.tonal, size: AppButtonSize.compact, expand: false)],
         ),

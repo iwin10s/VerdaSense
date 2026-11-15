@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
@@ -210,13 +211,139 @@ void main() {
       ]);
       expect(sameSourceRuns(const []), isEmpty);
     });
+  });
 
-    test('Wound history label: own value, approx. for box', () {
-      expect(historyAreaLabel(const WoundArea(value: 18.4, calibrated: true)), 'approx. 18.40 cm²');
-      expect(historyAreaLabel(const WoundArea(value: 12.31, calibrated: true, source: AreaSource.mask)),
-          '12.31 cm²');
-      expect(historyAreaLabel(const WoundArea(value: 1240, calibrated: false)),
-          'Area: approx. 1240 px² (uncalibrated)');
+  group('checkRowsOf / changeBetween (Progress rows, decision AN)', () {
+    WoundImageModel c(String name, int day, {int? pixels, double side = 50, double? ppc = 10}) =>
+        WoundImageModel(
+          userId: 'u',
+          imageUrl: '',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: DateTime(2026, 10, day),
+          woundType: 'Leg',
+          pixelsPerCm: ppc,
+          tissueComposition: pixels == null
+              ? null
+              : TissueComposition(
+                  granulationPercent: 100,
+                  sloughPercent: 0,
+                  necroticPercent: 0,
+                  bestK: 1,
+                  unclassifiedPixels: 0,
+                  totalPixels: pixels,
+                ),
+        );
+
+    test('newest first; oldest is Baseline; first after a method change has neither', () {
+      final rows = checkRowsOf([
+        c('box1', 1, side: 60),
+        c('box2', 8, side: 50),
+        c('mask1', 15, pixels: 1200),
+        c('mask2', 22, pixels: 1000),
+      ]);
+      expect(rows.map((r) => r.check.originalImageName), ['mask2', 'mask1', 'box2', 'box1']);
+      // mask2 − mask1
+      expect(rows[0].delta, closeTo(-2, 1e-9));
+      expect(rows[0].deltaApproximate, isFalse);
+      // first mask check after box checks
+      expect(rows[1].delta, isNull);
+      expect(rows[1].isBaseline, isFalse);
+      // box2 − box1, approx.
+      expect(rows[2].delta, closeTo(25 - 36, 1e-9));
+      expect(rows[2].deltaApproximate, isTrue);
+      // oldest
+      expect(rows[3].isBaseline, isTrue);
+      expect(rows[3].delta, isNull);
     });
+
+    test('changeBetween: same unit and method only', () {
+      expect(changeBetween(c('a', 2, pixels: 1000), c('b', 1, pixels: 1200))!.delta, closeTo(-2, 1e-9));
+      expect(changeBetween(c('a', 2, pixels: 1000), c('b', 1)), isNull, reason: 'mask vs box');
+      expect(changeBetween(c('a', 2, ppc: null), c('b', 1)), isNull, reason: 'px² vs cm²');
+    });
+
+    test('Home summary uses the same rule', () {
+      final site = groupWoundSites([c('mask', 15, pixels: 1200), c('box', 8)]).single;
+      expect(site.areaDelta, isNull);
+      final same = groupWoundSites([c('m2', 15, pixels: 1000), c('m1', 8, pixels: 1200)]).single;
+      expect(same.areaDelta, changeBetween(same.checks.first, same.checks.last)!.delta);
+    });
+  });
+
+  group('undated checks (decision AN)', () {
+    WoundImageModel c(String name, DateTime? at, {double side = 50}) => WoundImageModel(
+          userId: 'u',
+          imageUrl: '',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: at,
+          woundType: 'Leg',
+          pixelsPerCm: 10,
+        );
+
+    test('history: undated last; never Baseline; no change either way', () {
+      final rows = checkRowsOf([
+        c('undated', null, side: 70),
+        c('old', DateTime(2026, 10, 1), side: 60),
+        c('new', DateTime(2026, 10, 8), side: 50),
+      ]);
+      expect(rows.map((r) => r.check.originalImageName), ['new', 'old', 'undated']);
+      expect(rows[0].delta, closeTo(25 - 36, 1e-9), reason: 'new − old, skipping the undated one');
+      expect(rows[1].isBaseline, isTrue, reason: 'oldest dated check');
+      expect(rows[2].isBaseline, isFalse);
+      expect(rows[2].delta, isNull);
+    });
+
+    test('changeBetween skips undated checks as current or previous', () {
+      expect(changeBetween(c('a', null), c('b', DateTime(2026, 10, 1))), isNull);
+      expect(changeBetween(c('a', DateTime(2026, 10, 8)), c('b', null)), isNull);
+    });
+
+    test('Home: the change never uses an undated check', () {
+      final site = groupWoundSites([c('new', DateTime(2026, 10, 8)), c('undated', null, side: 70)]).single;
+      expect(site.areaDelta, isNull);
+      expect(site.previousComparableCheck, isNull);
+    });
+
+    test('chart points leave undated checks off', () {
+      final site = groupWoundSites([
+        c('new', DateTime(2026, 10, 8)),
+        c('old', DateTime(2026, 10, 1)),
+        c('undated', null),
+      ]).single;
+      expect(chartPointsFor(site).map((p) => p.date), [DateTime(2026, 10, 1), DateTime(2026, 10, 8)]);
+    });
+  });
+
+  test('Leg case end to end: the summary trend is "not enough" (latest run only, AN)', () {
+    WoundImageModel leg(DateTime at, double ppc, double w, double h, int? pixels) => WoundImageModel(
+          userId: 'u',
+          imageUrl: '',
+          originalImageName: at.toIso8601String(),
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: w, height: h)],
+          createdAt: at,
+          woundType: 'Leg',
+          pixelsPerCm: ppc,
+          tissueComposition: pixels == null
+              ? null
+              : TissueComposition(
+                  granulationPercent: 100,
+                  sloughPercent: 0,
+                  necroticPercent: 0,
+                  bestK: 1,
+                  unclassifiedPixels: 0,
+                  totalPixels: pixels,
+                ),
+        );
+    final site = groupWoundSites([
+      leg(DateTime.utc(2026, 5, 7, 2, 26), 33.5571269162689, 308.955, 479.552, null),
+      leg(DateTime.utc(2026, 6, 17, 18, 4), 31.0695334872614, 306.269, 537.313, null),
+      leg(DateTime.utc(2026, 11, 15, 10, 28, 33), 19.2664993676515, 418.433, 430.858, 91856),
+      leg(DateTime.utc(2026, 11, 15, 10, 30, 22), 44.9962406538412, 348.582, 499.701, 75636),
+    ]).single;
+    expect(site.trend, MeasuredAreaTrend.notEnoughData);
+    // The chip stays mask − mask (option A): 37.4 − 247.5.
+    expect(site.areaDelta, closeTo(37.36 - 247.46, 0.1));
   });
 }

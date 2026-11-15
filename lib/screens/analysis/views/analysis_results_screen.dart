@@ -1,23 +1,35 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
+import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
-class AnalysisResultsScreen extends StatefulWidget {
-  const AnalysisResultsScreen({super.key});
+/// The Latest tab, or one specific check (decision AN).
+///
+/// With [check], **every value comes from that check** (overlay, tissue map
+/// and its area), never AnalysisBloc's latest, and actions that act on the
+/// latest check (pull to refresh, Try again) are hidden. Opened from
+/// Progress's check history. The old "Progress History" section is gone:
+/// Progress holds the only history until the Latest rebuild.
+class AnalysisResultsScreen extends StatelessWidget {
+  const AnalysisResultsScreen({super.key, this.check});
 
-  @override
-  State<AnalysisResultsScreen> createState() => _AnalysisResultsScreenState();
-}
-
-class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
-  ProgressViewType _progressViewType = ProgressViewType.woundSize;
+  /// The check to show; null shows the latest check (the Latest tab).
+  final WoundImageModel? check;
 
   @override
   Widget build(BuildContext context) {
+    final check = this.check;
+    if (check != null) {
+      return _ResultsBody(
+        overlayUrl: check.overlayUrl,
+        tissueUrl: check.tissueUrl,
+        isLoading: false,
+        header: metricValueFor(check),
+      );
+    }
     return BlocBuilder<AnalysisBloc, AnalysisState>(
       builder: (context, state) {
         if (state.status == AnalysisStatus.failure) {
@@ -60,71 +72,10 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
           onRefresh: () async {
             context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
           },
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Disclaimer Banner
-                const _AIDisclaimerBanner(),
-                const SizedBox(height: 24),
-
-                // Image Analysis Section
-                const _SectionTitle(title: 'Image Analysis'),
-                const SizedBox(height: 12),
-                _ImageAnalysisSection(
-                  overlayUrl: state.latestOverlayUrl,
-                  isLoading: state.status == AnalysisStatus.loading,
-                ),
-
-                const SizedBox(height: 32),
-
-                // Tissue Breakdown Section
-                const _SectionTitle(title: 'Tissue Breakdown'),
-                const SizedBox(height: 12),
-                _TissueBreakdownSection(
-                  tissueUrl: state.latestTissueUrl,
-                  isLoading: state.status == AnalysisStatus.loading,
-                ),
-
-                const SizedBox(height: 32),
-
-                // AI Dressing Recommendation Section
-                const _SectionTitle(title: 'AI Dressing Recommendation'),
-                const SizedBox(height: 12),
-                const _AIDressingRecommendationSection(),
-
-                const SizedBox(height: 32),
-
-                // Doctor's Note Section
-                const _SectionTitle(title: "Doctor's Note"),
-                const SizedBox(height: 12),
-                const _DoctorsNoteSection(),
-
-                const SizedBox(height: 32),
-
-                // Progress History Section
-                const _SectionTitle(title: 'Progress History'),
-                const SizedBox(height: 12),
-                _ProgressViewToggle(
-                  currentType: _progressViewType,
-                  onTypeChanged: (type) {
-                    setState(() {
-                      _progressViewType = type;
-                    });
-                  },
-                ),
-                const SizedBox(height: 12),
-                _ProgressHistorySection(
-                  wounds: state.recentWounds,
-                  overlayUrls: state.recentWoundsOverlayUrls,
-                  tissueUrls: state.recentWoundsTissueUrls,
-                  viewType: _progressViewType,
-                  isLoading: state.status == AnalysisStatus.loading,
-                ),
-              ],
-            ),
+          child: _ResultsBody(
+            overlayUrl: state.latestOverlayUrl,
+            tissueUrl: state.latestTissueUrl,
+            isLoading: state.status == AnalysisStatus.loading,
           ),
         );
       },
@@ -132,6 +83,68 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
   }
 }
 
+/// The scrolling results content, fed with one check's values.
+class _ResultsBody extends StatelessWidget {
+  const _ResultsBody({
+    required this.overlayUrl,
+    required this.tissueUrl,
+    required this.isLoading,
+    this.header,
+  });
+
+  final String? overlayUrl;
+  final String? tissueUrl;
+  final bool isLoading;
+
+  /// The check's area (check mode only).
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (header != null) ...[
+            header!,
+            const SizedBox(height: 24),
+          ],
+          // Disclaimer Banner
+          const _AIDisclaimerBanner(),
+          const SizedBox(height: 24),
+
+          // Image Analysis Section
+          const _SectionTitle(title: 'Image Analysis'),
+          const SizedBox(height: 12),
+          _ImageAnalysisSection(overlayUrl: overlayUrl, isLoading: isLoading),
+
+          const SizedBox(height: 32),
+
+          // Tissue Breakdown Section
+          const _SectionTitle(title: 'Tissue Breakdown'),
+          const SizedBox(height: 12),
+          _TissueBreakdownSection(tissueUrl: tissueUrl, isLoading: isLoading),
+
+          const SizedBox(height: 32),
+
+          // AI Dressing Recommendation Section
+          const _SectionTitle(title: 'AI Dressing Recommendation'),
+          const SizedBox(height: 12),
+          const _AIDressingRecommendationSection(),
+
+          const SizedBox(height: 32),
+
+          // Doctor's Note Section
+          const _SectionTitle(title: "Doctor's Note"),
+          const SizedBox(height: 12),
+          const _DoctorsNoteSection(),
+        ],
+      ),
+    );
+  }
+}
 
 class _AIDisclaimerBanner extends StatelessWidget {
   const _AIDisclaimerBanner();
@@ -165,8 +178,6 @@ class _AIDisclaimerBanner extends StatelessWidget {
   }
 }
 
-
-enum ProgressViewType { tissueClassification, woundSize }
 
 class _SectionTitle extends StatelessWidget {
   final String title;
@@ -503,321 +514,6 @@ class _DoctorsNoteSection extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ProgressViewToggle extends StatelessWidget {
-  const _ProgressViewToggle({
-    required this.currentType,
-    required this.onTypeChanged,
-  });
-
-  final ProgressViewType currentType;
-  final ValueChanged<ProgressViewType> onTypeChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _ToggleButton(
-              label: 'Wound Size',
-              isSelected: currentType == ProgressViewType.woundSize,
-              onTap: () => onTypeChanged(ProgressViewType.woundSize),
-            ),
-          ),
-          Expanded(
-            child: _ToggleButton(
-              label: 'Tissue Classification',
-              isSelected: currentType == ProgressViewType.tissueClassification,
-              onTap: () => onTypeChanged(ProgressViewType.tissueClassification),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleButton extends StatelessWidget {
-  const _ToggleButton({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.onPrimary
-                    : Theme.of(context).colorScheme.onSurface,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-              ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProgressHistorySection extends StatelessWidget {
-  const _ProgressHistorySection({
-    required this.wounds,
-    required this.overlayUrls,
-    required this.tissueUrls,
-    required this.viewType,
-    required this.isLoading,
-  });
-
-  final List<WoundImageModel> wounds;
-  final Map<String, String> overlayUrls;
-  final Map<String, String> tissueUrls;
-  final ProgressViewType viewType;
-  final bool isLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    if (isLoading) {
-      return const _LoadingPanel(height: 200, label: 'Loading progress history...');
-    }
-
-    if (wounds.isEmpty) {
-      return _PlaceholderPanel(
-        height: 150,
-        label: 'No progress records available',
-      );
-    }
-
-    return Column(
-      children: wounds.asMap().entries.map((entry) {
-        final index = entry.key;
-        final wound = entry.value;
-        return Padding(
-          padding: EdgeInsets.only(bottom: index < wounds.length - 1 ? 16 : 0),
-          child: _ProgressHistoryItem(
-            wound: wound,
-            overlayUrl: overlayUrls[wound.originalImageName],
-            tissueUrl: tissueUrls[wound.originalImageName],
-            viewType: viewType,
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-class _ProgressHistoryItem extends StatelessWidget {
-  const _ProgressHistoryItem({
-    required this.wound,
-    required this.overlayUrl,
-    required this.tissueUrl,
-    required this.viewType,
-  });
-
-  final WoundImageModel wound;
-  final String? overlayUrl;
-  final String? tissueUrl;
-  final ProgressViewType viewType;
-
-  @override
-  Widget build(BuildContext context) {
-    String? imageUrl;
-    if (viewType == ProgressViewType.tissueClassification) {
-      imageUrl = tissueUrl;
-    } else {
-      imageUrl = overlayUrl ?? wound.imageUrl;
-    }
-
-    final dateFormat = DateFormat('MMM dd, yyyy');
-    final dateString = wound.createdAt != null
-        ? dateFormat.format(wound.createdAt!)
-        : 'Unknown date';
-
-    // Use a unique key for Hero to prevent animation glitches
-    final String heroTag = 'history_${wound.createdAt?.millisecondsSinceEpoch}_$viewType';
-
-    return GestureDetector(
-      onTap: () {
-        if (imageUrl != null && imageUrl.isNotEmpty) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => FullScreenImageViewer(
-                imageUrl: imageUrl!,
-                tag: heroTag,
-              ),
-            ),
-          );
-        }
-      },
-      child: Container(
-        height: 200,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: Hero(
-                tag: heroTag,
-                child: Container(
-                  height: 120, // Fixed height frame
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _buildImageContent(context, imageUrl),
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            // Right side: Info
-            Expanded(
-              flex: 2,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    dateString,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Helper to build the image with BoxFit.contain
-  Widget _buildImageContent(BuildContext context, String? imageUrl) {
-    if (imageUrl == null || imageUrl.isEmpty) {
-      return Center(
-        child: Icon(
-          Icons.image_not_supported_outlined,
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-        ),
-      );
-    }
-
-    return CachedNetworkImage(
-      imageUrl: imageUrl,
-      fit: BoxFit.contain,
-      // Use placeholder instead of loadingBuilder for smoother transitions
-      placeholder: (context, url) => const Center(
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      errorWidget: (context, url, error) => const Icon(Icons.broken_image),
-    );
-  }
-}
-
-class _LoadingPanel extends StatelessWidget {
-  const _LoadingPanel({
-    required this.height,
-    required this.label,
-  });
-
-  final double height;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 12),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderPanel extends StatelessWidget {
-  const _PlaceholderPanel({
-    required this.height,
-    required this.label,
-  });
-
-  final double height;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Center(
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-        ),
       ),
     );
   }

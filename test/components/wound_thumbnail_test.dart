@@ -26,7 +26,7 @@ void main() {
       tester,
       const WoundThumbnail(
         imageUrl: 'https://example.com/signed?token=abc',
-        semanticLabel: 'Wound photo, 14 Oct 2026',
+        semanticLabel: 'Wound photo, 14\u00A0Oct\u00A02026',
         cacheKey: 'u1/original_wound/1700000000.jpg',
       ),
     );
@@ -48,11 +48,11 @@ void main() {
     final handle = tester.ensureSemantics();
     await pumpComponent(
       tester,
-      const WoundThumbnail(imageUrl: null, semanticLabel: 'Wound photo, 14 Oct 2026'),
+      const WoundThumbnail(imageUrl: null, semanticLabel: 'Wound photo, 14\u00A0Oct\u00A02026'),
     );
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Wound photo, 14 Oct 2026')),
-      matchesSemantics(label: 'Wound photo, 14 Oct 2026', isImage: true),
+      tester.getSemantics(find.bySemanticsLabel('Wound photo, 14\u00A0Oct\u00A02026')),
+      matchesSemantics(label: 'Wound photo, 14\u00A0Oct\u00A02026', isImage: true),
     );
     handle.dispose();
   });

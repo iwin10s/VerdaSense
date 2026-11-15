@@ -96,7 +96,7 @@ class _WoundDetailScreenState extends State<WoundDetailScreen>
                 controller: _tabs,
                 children: const [
                   AnalysisResultsScreen(),
-                  DashboardScreen(showSiteSelector: false),
+                  DashboardScreen(),
                   ComparePicker(),
                 ],
               ),

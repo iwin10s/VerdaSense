@@ -64,4 +64,17 @@ void main() {
     await pumpEventQueue();
     expect(bloc.state.selectedWoundType, 'Default Wound', reason: 'first site, as before');
   });
+
+  test('a refresh keeps the loaded wounds while loading (no flash)', () async {
+    await pumpEventQueue();
+    expect(bloc.state.allWounds, isNotEmpty);
+    final states = <DashboardState>[];
+    final sub = bloc.stream.listen(states.add);
+    bloc.add(const DashboardRefreshRequested());
+    await pumpEventQueue();
+    await sub.cancel();
+    final loading = states.firstWhere((s) => s.status == DashboardStatus.loading);
+    expect(loading.allWounds, hasLength(wounds.length));
+    expect(loading.filteredWounds, isNotEmpty);
+  });
 }

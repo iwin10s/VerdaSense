@@ -46,6 +46,10 @@ class AreaPoint {
 /// The area trend of one wound from its checks (any order).
 ///
 /// 1. Only calibrated (cm²), dated checks are used: px² is never compared.
+/// 1b. **Only the latest run** (decision AN): the newest consecutive checks
+///    measured the same way as the latest one (all mask, or all box) — the
+///    same checks the sparkline draws and the change chip compares. After a
+///    method change the trend starts again.
 /// 2. Fewer than 2, or under [kAreaTrendMinSpan] from first to latest →
 ///    [MeasuredAreaTrend.notEnoughData].
 /// 3. Main: latest vs the check 14–28 days before it nearest 21 days (tie →
@@ -54,8 +58,8 @@ class AreaPoint {
 ///    must span at least [kAreaTrendMinSpan] (else notEnoughData) and change
 ///    the same direction across both steps (else noClearChange). The
 ///    percentage is from the first of the three to the last.
-/// 5. Same method: mask area only if every compared check has it, otherwise
-///    box area for all of them.
+/// 5. Same method follows from 1b: the run is all mask or all box, so mask
+///    and box values are never mixed.
 /// 6. ≤ −10% decreasing, ≥ +10% increasing, otherwise noClearChange. A
 ///    baseline of 0 → notEnoughData.
 MeasuredAreaTrend measuredAreaTrend(List<AreaPoint> points) {
@@ -63,6 +67,15 @@ MeasuredAreaTrend measuredAreaTrend(List<AreaPoint> points) {
     for (final p in points)
       if (p.at != null && p.box.calibrated) p,
   ]..sort((a, b) => a.at!.compareTo(b.at!));
+  if (usable.isEmpty) return MeasuredAreaTrend.notEnoughData;
+
+  // 1b. Keep only the latest run (same method as the latest check).
+  final latestIsMask = usable.last.mask != null;
+  var start = usable.length - 1;
+  while (start > 0 && (usable[start - 1].mask != null) == latestIsMask) {
+    start--;
+  }
+  usable.removeRange(0, start);
 
   if (usable.length < 2) return MeasuredAreaTrend.notEnoughData;
   final latest = usable.last;

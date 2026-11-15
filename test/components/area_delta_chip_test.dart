@@ -33,8 +33,8 @@ void main() {
   });
 
   test('screen readers hear words, never a minus sign', () {
-    expect(const AreaDeltaChip(delta: -2.1, suffix: 'since 7 Oct 2026').semanticsLabel,
-        'Area 2.1 cm² smaller since 7 Oct 2026');
+    expect(const AreaDeltaChip(delta: -2.1, suffix: 'since 7\u00A0Oct\u00A02026').semanticsLabel,
+        'Area 2.1 cm² smaller since 7\u00A0Oct\u00A02026');
     expect(const AreaDeltaChip(delta: 1.3).semanticsLabel, 'Area 1.3 cm² larger');
     expect(const AreaDeltaChip(delta: -29.2, unit: DeltaUnit.percent, suffix: 'overall').semanticsLabel,
         'Area 29.2% smaller overall');
@@ -56,8 +56,8 @@ void main() {
   });
 
   testWidgets('one pattern: no extra "↓" glyph; suffix inside the chip', (tester) async {
-    await pumpComponent(tester, const AreaDeltaChip(delta: -2.1, suffix: 'since 7 Oct 2026'));
-    expect(_visible(tester), '${_minus}2.1 cm² since 7 Oct 2026');
+    await pumpComponent(tester, const AreaDeltaChip(delta: -2.1, suffix: 'since 7\u00A0Oct\u00A02026'));
+    expect(_visible(tester), '${_minus}2.1 cm² since 7\u00A0Oct\u00A02026');
     expect(_visible(tester), isNot(contains('↓')));
   });
 
@@ -76,8 +76,8 @@ void main() {
 
   testWidgets('semantics node carries the worded label', (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpComponent(tester, const AreaDeltaChip(delta: -2.1, suffix: 'since 7 Oct 2026'));
-    expect(find.bySemanticsLabel('Area 2.1 cm² smaller since 7 Oct 2026'), findsOneWidget);
+    await pumpComponent(tester, const AreaDeltaChip(delta: -2.1, suffix: 'since 7\u00A0Oct\u00A02026'));
+    expect(find.bySemanticsLabel('Area 2.1 cm² smaller since 7\u00A0Oct\u00A02026'), findsOneWidget);
     handle.dispose();
   });
 
@@ -86,7 +86,7 @@ void main() {
       tester,
       const AreaDeltaChip(
         delta: -2.1,
-        suffix: 'since the check on 7 Oct 2026, measured with the same scale',
+        suffix: 'since the check on 7\u00A0Oct\u00A02026, measured with the same scale',
       ),
       width: 360,
       textScale: 2.0,
@@ -96,9 +96,9 @@ void main() {
 
   testWidgets('approximate: "approx." in the value, "approximately" for screen readers',
       (tester) async {
-    const chip = AreaDeltaChip(delta: -2.1, approximate: true, suffix: 'since 7 Oct 2026');
+    const chip = AreaDeltaChip(delta: -2.1, approximate: true, suffix: 'since 7\u00A0Oct\u00A02026');
     expect(chip.valueText, 'approx. \u22122.1 cm²');
-    expect(chip.semanticsLabel, 'Area approximately 2.1 cm² smaller since 7 Oct 2026');
+    expect(chip.semanticsLabel, 'Area approximately 2.1 cm² smaller since 7\u00A0Oct\u00A02026');
     expect(const AreaDeltaChip(delta: -2.1).valueText, '\u22122.1 cm²');
     await pumpComponent(tester, chip);
     expect(tester.takeException(), isNull);

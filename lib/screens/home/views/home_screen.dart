@@ -5,6 +5,7 @@ import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/home/home_greeting.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
+import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:verdasense/screens/home/widgets/greeting_card.dart';
 import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
 import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
@@ -28,7 +29,7 @@ class HomeScreen extends StatefulWidget {
   final DateTime Function() clock;
 
   static const String newWoundCheckLabel = 'New wound check';
-  static const String aiCaption = "Measured by AI. Ask your clinic if you're unsure.";
+  static const String aiCaption = kAiMeasuredCaption;
   static const String newPatientMessage =
       "You haven't recorded any wounds yet. Start your first wound check to begin tracking it.";
 

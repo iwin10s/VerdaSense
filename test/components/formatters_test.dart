@@ -6,34 +6,34 @@ void main() {
 
   group('formatDate', () {
     test('day month year, no leading zero', () {
-      expect(formatDate(DateTime(2026, 10, 14)), '14 Oct 2026');
-      expect(formatDate(DateTime(2026, 9, 7)), '7 Sep 2026');
+      expect(formatDate(DateTime(2026, 10, 14)), '14\u00A0Oct\u00A02026');
+      expect(formatDate(DateTime(2026, 9, 7)), '7\u00A0Sep\u00A02026');
     });
 
     test('across month and year boundaries', () {
-      expect(formatDate(DateTime(2026, 12, 31)), '31 Dec 2026');
-      expect(formatDate(DateTime(2027, 1, 1)), '1 Jan 2027');
+      expect(formatDate(DateTime(2026, 12, 31)), '31\u00A0Dec\u00A02026');
+      expect(formatDate(DateTime(2027, 1, 1)), '1\u00A0Jan\u00A02027');
     });
   });
 
   group('formatTime', () {
     test('12-hour clock with AM/PM', () {
-      expect(formatTime(DateTime(2026, 10, 14, 10, 30)), '10:30 AM');
-      expect(formatTime(DateTime(2026, 10, 14, 14, 5)), '2:05 PM');
+      expect(formatTime(DateTime(2026, 10, 14, 10, 30)), '10:30\u00A0AM');
+      expect(formatTime(DateTime(2026, 10, 14, 14, 5)), '2:05\u00A0PM');
     });
 
     test('midnight and noon', () {
-      expect(formatTime(DateTime(2026, 10, 14, 0, 0)), '12:00 AM');
-      expect(formatTime(DateTime(2026, 10, 14, 12, 0)), '12:00 PM');
+      expect(formatTime(DateTime(2026, 10, 14, 0, 0)), '12:00\u00A0AM');
+      expect(formatTime(DateTime(2026, 10, 14, 12, 0)), '12:00\u00A0PM');
     });
 
     test('single-digit hour has no leading zero', () {
-      expect(formatTime(DateTime(2026, 10, 14, 9, 0)), '9:00 AM');
+      expect(formatTime(DateTime(2026, 10, 14, 9, 0)), '9:00\u00A0AM');
     });
   });
 
   test('formatDateTime joins date and time', () {
-    expect(formatDateTime(DateTime(2026, 10, 14, 10, 30)), '14 Oct 2026, 10:30 AM');
+    expect(formatDateTime(DateTime(2026, 10, 14, 10, 30)), '14\u00A0Oct\u00A02026, 10:30\u00A0AM');
   });
 
   test('UTC input is shown in local time', () {
@@ -181,6 +181,19 @@ void main() {
       expect(initialsOf('   '), isNull);
       expect(initialsOf(null), isNull);
       expect(initialsOf('bin'), isNull, reason: 'only a connector');
+    });
+  });
+
+  group('no-break dates and times (simulator review)', () {
+    final at = DateTime(2026, 11, 15, 10, 30);
+    test('dates and times never contain an ordinary space', () {
+      for (final text in [formatDate(at), formatDayMonth(at), formatTime(at), formatDateTime(at).split(', ').first]) {
+        expect(text.contains(' '), isFalse, reason: '"$text"');
+      }
+      expect(formatDate(at), '15\u00A0Nov\u00A02026');
+      expect(formatTime(at), '10:30\u00A0AM');
+      expect(formatDateTime(at), '15\u00A0Nov\u00A02026, 10:30\u00A0AM',
+          reason: 'only the comma space can break');
     });
   });
 }

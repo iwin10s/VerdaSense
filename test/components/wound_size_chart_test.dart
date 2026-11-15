@@ -61,11 +61,11 @@ void main() {
   testWidgets('full: the latest value is labelled in text; semantics summary', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpComponent(tester, WoundSizeChart(points: _mixed, state: MeasurementState.calibrated));
-    expect(find.text(_nb('Latest: ', '12.4 cm²', '2 Nov 2026')), findsOneWidget);
+    expect(find.text(_nb('Latest: ', '12.4 cm²', '2\u00A0Nov\u00A02026')), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-          'Wound size chart, 4 checks, from approximately 26.0 cm² on 16 Sep to 12.4 cm² on 2 Nov, '
-          'measured differently from 14 Oct'),
+          'Wound size chart, 4 checks, from approximately 26.0 cm² on 16\u00A0Sep to 12.4 cm² on 2\u00A0Nov, '
+          'measured differently from 14\u00A0Oct'),
       findsOneWidget,
     );
     handle.dispose();
@@ -91,7 +91,7 @@ void main() {
     expect(find.text('12.4 cm²'), findsOneWidget);
     expect(find.textContaining('26.0'), findsNothing);
     expect(find.bySemanticsLabel(
-        'Wound size chart, 2 checks, from 14.2 cm² on 14 Oct to 12.4 cm² on 2 Nov'), findsOneWidget);
+        'Wound size chart, 2 checks, from 14.2 cm² on 14\u00A0Oct to 12.4 cm² on 2\u00A0Nov'), findsOneWidget);
     handle.dispose();
   });
 
@@ -142,7 +142,7 @@ void main() {
       _p(9, 16, 26, approx: true),
       _p(10, 14, 18.4, approx: true),
     ], state: MeasurementState.calibrated));
-    expect(find.text(_nb('Latest: ', 'approx. 18.4 cm²', '14 Oct 2026')), findsOneWidget);
+    expect(find.text(_nb('Latest: ', 'approx. 18.4 cm²', '14\u00A0Oct\u00A02026')), findsOneWidget);
   });
 
   group('full chart axes (gallery review)', () {
@@ -205,5 +205,23 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('sparkline: last label right-aligned at the edge, under the last point', (tester) async {
+    await pumpComponent(
+      tester,
+      SizedBox(
+        width: 300,
+        child: WoundSizeChart(points: [
+          _p(10, 1, 20, approx: false),
+          _p(10, 20, 12, approx: false),
+        ], state: MeasurementState.calibrated, variant: ChartVariant.sparkline),
+      ),
+    );
+    final chart = tester.getRect(find.byType(LineChart));
+    final last = tester.getRect(find.text('12.0 cm²'));
+    expect(last.right, closeTo(chart.right, 0.5));
+    expect(tester.widget<LineChart>(find.byType(LineChart)).data.clipData.top, isFalse,
+        reason: 'dots at the edge are not clipped');
   });
 }
