@@ -95,7 +95,10 @@ serve(async (req) => {
 
       const deleteResponse = await fetch(
         `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}` +
-          `/events/${encodeURIComponent(appointment.google_event_id)}`,
+          `/events/${encodeURIComponent(appointment.google_event_id)}` +
+          // Decision AP: the patient is a guest, so Google emails them the
+          // cancellation.
+          `?sendUpdates=all`,
         {
           method: 'DELETE',
           headers: { 'Authorization': `Bearer ${tokenData.access_token}` },

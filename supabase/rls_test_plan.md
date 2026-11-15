@@ -115,6 +115,38 @@ cancel() { curl -s -w "\nHTTP %{http_code}\n" -X POST "$URL/functions/v1/cancel-
 | 32 | After part D (no direct cancelling) | `rest "appointments?id=eq.$B_APPT" $B_JWT -X PATCH -H "Content-Type: application/json" -d '{"status":"cancelled"}'` | 401/403 permission denied: cancelling only works through `cancel-slot` |
 | 33 | After part D, in the app | book, then cancel from the appointment card and from the details screen | both succeed; the appointment moves to History as cancelled at once (no restart); its calendar event is gone |
 
+## Batch 8b — types, clinic settings, double booking, reschedule
+
+Run after `supabase/batch8b_appointments.sql` parts 1–3 and the new
+`book-slot`, `cancel-slot` and `reschedule-slot` are deployed. These create
+real Google Calendar events and invite emails: use test accounts whose
+inboxes you can read, and check the clinic calendar after each step.
+`A_APPT3` is a new confirmed, future appointment of A's.
+
+```sh
+fn() { curl -s -w "\nHTTP %{http_code}\n" -X POST "$URL/functions/v1/$1" \
+  -H "Authorization: Bearer $2" -H "Content-Type: application/json" -d "$3"; }
+```
+
+| # | Check | Command | Expected |
+|---|---|---|---|
+| 34 | clinic_settings read | `rest "clinic_settings?select=*" $A_JWT` | 200, the one row |
+| 35 | clinic_settings write | `rest "clinic_settings" $A_JWT -X PATCH -H "Content-Type: application/json" -d '{"name":"x"}'` | 401/403 permission denied; row unchanged |
+| 36 | clinic_settings anon | `rest "clinic_settings?select=*" $ANON` | 401/403 or `[]`: nothing readable |
+| 37 | Book, no type (phase2 body) | `fn book-slot $A_JWT '{"date":"2030-01-08","time":"10:00","patientName":"A","phone":"0"}'` | 200; row `appointment_type = in_clinic`, `location` = clinic address, `meet_link` null; event has A's email as guest and the address; invite email arrives; `inviteSent: true` |
+| 38 | Book video | as 37 with `"type":"video"` and `"time":"11:00"` | 200; `meet_link` set (or null while Google finishes it); event has a Meet link and A as guest; no location |
+| 39 | Same slot, B | as 37 with `$B_JWT` | 409 `"code":"slot_taken"`; no second row, no second event |
+| 40 | Double-book race | run 39's command twice at the same time for a free slot (two terminals) | exactly one 200 and one 409; one row, one event |
+| 41 | Bad type / time | `"type":"zoom"`, or `"time":"10:30"` | 400; no row, no event |
+| 42 | B reschedules A's | `fn reschedule-slot $B_JWT "{\"appointmentId\":\"$A_APPT3\",\"date\":\"2030-01-09\",\"time\":\"09:00\"}"` | 404 "Appointment not found"; A's row and event unchanged |
+| 43 | A reschedules own | as 42 with `$A_JWT` | 200; row has the new date / time; **same** event id, moved on the calendar, Meet link and guest kept; A gets the update email |
+| 44 | Reschedule into a taken slot | as 43, target = a slot B holds | 409 `slot_taken`; A's appointment and event unchanged |
+| 45 | Same slot | reschedule to its current date / time | 400 `same_slot`; nothing changes |
+| 46 | Past or cancelled | reschedule a cancelled appointment, or one already started | 409; nothing changes |
+| 47 | Direct date change | `rest "appointments?id=eq.$A_APPT3" $A_JWT -X PATCH -H "Content-Type: application/json" -d '{"date":"2030-02-01"}'` | 401/403 permission denied (RLS: status only) |
+| 48 | Cancel email | `fn cancel-slot $A_JWT "{\"appointmentId\":\"$A_APPT3\"}"` | 200; event gone; A gets Google's cancellation email |
+| 49 | Live phase2 app | book and cancel once from the phase2 build | works as before (in clinic, invite email now arrives) |
+
 ## App regression run (simulator, A then B)
 
 - Sign in, sign out, sign in as the other account: nothing of the first account shows.

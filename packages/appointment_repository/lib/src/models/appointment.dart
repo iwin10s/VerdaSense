@@ -1,5 +1,20 @@
 import 'package:equatable/equatable.dart';
 
+/// In clinic or video call (decision AP). Stored as `appointment_type`
+/// ('in_clinic' | 'video'); a missing or unknown value is [inClinic], so rows
+/// from before the column, and the live phase2 app, keep working.
+enum AppointmentType {
+  inClinic('in_clinic'),
+  video('video');
+
+  const AppointmentType(this.value);
+
+  /// The database / edge-function value.
+  final String value;
+
+  static AppointmentType fromValue(Object? value) => value == 'video' ? video : inClinic;
+}
+
 class Appointment extends Equatable {
   final String id;
   final String userId;
@@ -12,6 +27,13 @@ class Appointment extends Equatable {
   final String status;
   final DateTime? createdAt;
 
+  /// Missing = in clinic.
+  final AppointmentType type;
+
+  /// The clinic address copied at booking time (in clinic only); null for
+  /// video calls and older rows.
+  final String? location;
+
   const Appointment({
     required this.id,
     required this.userId,
@@ -23,6 +45,8 @@ class Appointment extends Equatable {
     this.meetLink,
     required this.status,
     this.createdAt,
+    this.type = AppointmentType.inClinic,
+    this.location,
   });
 
   Appointment copyWith({
@@ -36,6 +60,8 @@ class Appointment extends Equatable {
     String? meetLink,
     String? status,
     DateTime? createdAt,
+    AppointmentType? type,
+    String? location,
   }) {
     return Appointment(
       id: id ?? this.id,
@@ -48,6 +74,8 @@ class Appointment extends Equatable {
       meetLink: meetLink ?? this.meetLink,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      type: type ?? this.type,
+      location: location ?? this.location,
     );
   }
 
@@ -63,6 +91,8 @@ class Appointment extends Equatable {
       meetLink: doc['meet_link'] as String?,
       status: doc['status'] as String,
       createdAt: doc['created_at'] != null ? DateTime.parse(doc['created_at'] as String) : null,
+      type: AppointmentType.fromValue(doc['appointment_type']),
+      location: doc['location'] as String?,
     );
   }
 
@@ -77,9 +107,12 @@ class Appointment extends Equatable {
       'google_event_id': googleEventId,
       'meet_link': meetLink,
       'status': status,
+      'appointment_type': type.value,
+      'location': location,
     };
   }
 
   @override
-  List<Object?> get props => [id, userId, date, time, patientName, phone, googleEventId, meetLink, status, createdAt];
+  List<Object?> get props =>
+      [id, userId, date, time, patientName, phone, googleEventId, meetLink, status, createdAt, type, location];
 }
