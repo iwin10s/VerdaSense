@@ -5,6 +5,7 @@ import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
+import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
 class ReferenceObjectScreen extends StatefulWidget {
   final VoidCallback onAnalysisRequested;
@@ -79,7 +80,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
     final bool isFinalized = _pixelsPerCm != null;
 
     return Scaffold(
-      appBar: const MyAppBar(title: "Mark Reference Object"),
+      appBar: const MyAppBar(title: "Mark Reference Object", actions: [UploadCloseButton()]),
       body: Column(
         children: [
           Expanded(

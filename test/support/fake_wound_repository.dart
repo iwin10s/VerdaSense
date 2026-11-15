@@ -47,6 +47,11 @@ class FakeWoundRepository implements WoundRepository {
     await _comparisons.close();
   }
 
+  List<String> categories = const ['Leg'];
+
+  @override
+  Future<List<String>> getWoundCategories() async => categories;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -5,21 +5,19 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:home_repository/home_repository.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/components/main_bottom_nav.dart';
-import 'package:verdasense/components/my_app_bar.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
+import 'package:verdasense/screens/home/views/past_records_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
-import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
-import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/theme/app_gradients.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
-import 'package:verdasense/screens/dashboard/views/dashboard_screen.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/appointment/views/appointment_main_screen.dart';
@@ -35,14 +33,21 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  AppTab _tab = AppTab.home;
   late final List<Widget> _tabs;
 
-  void switchTab(int index) {
+  void switchTab(AppTab tab) {
     setState(() {
-      _index = index;
+      _tab = tab;
     });
   }
+
+  static const List<AppNavItem> _navItems = [
+    AppNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: 'Home'),
+    AppNavItem(icon: Icons.healing_outlined, activeIcon: Icons.healing, label: 'Wounds'),
+    AppNavItem(icon: Icons.event_outlined, activeIcon: Icons.event, label: 'Appointments'),
+    AppNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: 'Profile'),
+  ];
 
   @override
   void initState() {
@@ -80,10 +85,9 @@ class _AppShellState extends State<AppShell> {
           );
         },
       ),
+      // Interim Wounds tab: the existing records list (My Wounds rebuild, R3).
+      const PastRecordsScreen(showAppBar: false),
       const AppointmentMainScreen(),
-      const UploadMainScreen(),
-      const AnalysisResultsScreen(),
-      const DashboardScreen(),
       Builder(
         builder: (context) {
           return const ProfileScreen();
@@ -103,7 +107,7 @@ class _AppShellState extends State<AppShell> {
           );
         }
         
-        final gradients = _gradientForIndex(_index);
+        final gradients = _gradientFor(_tab);
         final user = state.user;
         
         return BlocProvider(
@@ -130,7 +134,7 @@ class _AppShellState extends State<AppShell> {
                     ),
                     Scaffold(
                       backgroundColor: Colors.transparent,
-                      appBar: _index == 0
+                      appBar: _tab == AppTab.home
                           ? MyAppBar(
                               centerTitle: false,
                               title: Padding(
@@ -188,7 +192,7 @@ class _AppShellState extends State<AppShell> {
                                 ),
                                 const SizedBox(width: 8),
                                 GestureDetector(
-                                  onTap: () => switchTab(5), // Profile is tab 5
+                                  onTap: () => switchTab(AppTab.profile),
                                   child: Container(
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
@@ -212,12 +216,13 @@ class _AppShellState extends State<AppShell> {
                               ],
                             )
                           : MyAppBar(
-                              title: _titleForIndex(_index),
+                              title: _titleFor(_tab),
                             ),
-                      body: IndexedStack(index: _index, children: _tabs),
-                      bottomNavigationBar: MainBottomNav(
-                        currentIndex: _index,
-                        onTap: (i) => setState(() => _index = i),
+                      body: IndexedStack(index: _tab.index, children: _tabs),
+                      bottomNavigationBar: AppBottomNav(
+                        items: _navItems,
+                        currentIndex: _tab.index,
+                        onSelected: (i) => switchTab(AppTab.values[i]),
                       ),
                     ),
                   ],
@@ -230,41 +235,14 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  String _titleForIndex(int i) {
-    switch (i) {
-      case 0:
-        return 'Home';
-      case 1:
-        return 'Appointments';
-      case 2:
-        return 'Upload Image';
-      case 3:
-        return 'Analysis Results';
-      case 4:
-        return 'Dashboard';
-      case 5:
-        return 'Profile';
-      default:
-        return '';
-    }
-  }
+  String _titleFor(AppTab tab) => switch (tab) {
+        AppTab.home => 'Home',
+        AppTab.wounds => 'Wounds',
+        AppTab.appointments => 'Appointments',
+        AppTab.profile => 'Profile',
+      };
 }
 
-List<Gradient> _gradientForIndex(int i) {
-  switch (i) {
-    case 0:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    case 1:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    case 2:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    case 3:
-      return [AppGradients.topRight];
-    case 4:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    case 5:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-    default:
-      return [AppGradients.topRight, AppGradients.bottomLeft];
-  }
-}
+// Removed with the gradients in the shell rebuild (R1).
+List<Gradient> _gradientFor(AppTab tab) =>
+    [AppGradients.topRight, AppGradients.bottomLeft];

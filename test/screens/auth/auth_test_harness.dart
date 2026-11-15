@@ -28,6 +28,9 @@ class FakeUserRepository implements UserRepository {
   final resetCalls = <String>[];
   final updateCalls = <String>[];
 
+  /// Pushes a user to the stream (e.g. to sign in for shell tests).
+  void emitUser(MyUser? user) => _user.add(user);
+
   @override
   Stream<MyUser?> get user => _user.stream;
 

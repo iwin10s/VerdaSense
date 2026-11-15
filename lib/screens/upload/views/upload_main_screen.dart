@@ -6,24 +6,20 @@ import 'package:image_picker/image_picker.dart';
 import 'package:verdasense/components/action_card.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
-import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
-import 'package:wound_repository/wound_repository.dart';
+import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 
-// Main Upload screen with two actions (Capture or Upload) and a tips section.
+// Step 1 of the upload flow: two actions (Capture or Upload) and a tips
+// section. Pushed by openUploadFlow (upload_flow.dart), which provides the
+// UploadBloc and the app bar.
 class UploadMainScreen extends StatelessWidget {
   const UploadMainScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => UploadBloc(woundRepository: context.read<WoundRepository>())
-        ..add(const UploadCategoriesFetchRequested()),
-      child: const _UploadMainView(),
-    );
-  }
+  Widget build(BuildContext context) => const _UploadMainView();
 }
 
 class _UploadMainView extends StatelessWidget {
@@ -64,14 +60,17 @@ class _UploadMainView extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width * 0.85;
 
+    // Success: refresh (realtime is off), close the flow, and open the
+    // wound detail container for the saved site on its Latest tab.
     void navigateToAnalysis() {
-      final appShell = AppShell.of(context);
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      if (appShell != null) {
-        appShell.switchTab(3);
-        context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
-        context.read<DashboardBloc>().add(const DashboardRefreshRequested());
-      }
+      final site = context.read<UploadBloc>().state.woundType ?? kDefaultWoundSite;
+      context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
+      context.read<DashboardBloc>().add(const DashboardRefreshRequested());
+      final navigator = Navigator.of(context);
+      navigator.popUntil((route) => route.isFirst);
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => WoundDetailScreen(woundSite: site)),
+      );
     }
 
     return BlocBuilder<UploadBloc, UploadState>(

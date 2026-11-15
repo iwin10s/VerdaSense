@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
+import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
 /// Screen to capture a wound image using the in-app camera with a reference overlay.
 class CaptureScreen extends StatefulWidget {
@@ -48,7 +49,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: MyAppBar(title: 'Camera'),
+      appBar: MyAppBar(title: 'Camera', actions: const [UploadCloseButton()]),
       body: SafeArea(
         child: Column(
           children: [

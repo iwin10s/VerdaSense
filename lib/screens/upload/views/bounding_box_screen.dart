@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/components/confirm_button.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
+import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
 /// Screen allowing user to draw/adjust a bounding box on the selected image.
 class BoundingBoxScreen extends StatefulWidget {
@@ -27,7 +28,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MyAppBar(title: "Mark Wound Regions"),
+      appBar: const MyAppBar(title: "Mark Wound Regions", actions: [UploadCloseButton()]),
       // FIX: Move button to bottomNavigationBar to prevent overlap
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -152,7 +153,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Text('Analysis Ready'),
-        content: const Text('The wound segmentation is successful. You will be directed to the Analysis Tab.'),
+        content: const Text("The wound segmentation is successful. You'll see the results for this wound next."),
         actions: [
           TextButton(
             onPressed: () {

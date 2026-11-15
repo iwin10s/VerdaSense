@@ -7,11 +7,13 @@ import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/screens/upload/upload_flow.dart';
+import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 
 import '../../../main.dart';
 import 'app_shell.dart';
-import 'past_records_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -121,21 +123,14 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                                   child: _QuickActionCard(
                                     icon: Icons.camera_alt,
                                     title: 'Capture Wound',
-                                    onTap: () {
-                                      AppShell.of(context)?.switchTab(2);
-                                    },
+                                    onTap: () => openUploadFlow(context),
                                   ),
                                 ),
                                 const SizedBox(height: 24),
                                 _SectionHeader(
                                   title: 'View Past Records',
-                                  onViewAll: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => const PastRecordsScreen(),
-                                      ),
-                                    );
-                                  },
+                                  onViewAll: () =>
+                                      AppShell.of(context)?.switchTab(AppTab.wounds),
                                 ),
                                 const SizedBox(height: 12),
                                 if (homeState.status == HomeStatus.loading && homeState.wounds.isEmpty)
@@ -399,7 +394,7 @@ class _RecordsPreview extends StatelessWidget {
               // Navigate to PastRecordsScreen but filter by woundType
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => PastRecordsScreen(initialWoundType: type),
+                  builder: (_) => WoundDetailScreen(woundSite: type),
                 ),
               );
             },

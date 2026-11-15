@@ -16,7 +16,6 @@ export 'confirm_button.dart';
 export 'formatters.dart';
 export 'icon_tile.dart';
 export 'info_banner.dart';
-export 'main_bottom_nav.dart';
 export 'my_app_bar.dart';
 export 'section_header.dart';
 export 'state_view.dart';

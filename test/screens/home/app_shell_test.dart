@@ -1,0 +1,136 @@
+import 'package:appointment_repository/appointment_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:user_repository/user_repository.dart';
+import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
+import 'package:verdasense/screens/appointment/views/appointment_main_screen.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/screens/home/app_tab.dart';
+import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/screens/home/views/home_screen.dart';
+import 'package:verdasense/screens/home/views/past_records_screen.dart';
+import 'package:verdasense/screens/profile/views/profile_screen.dart';
+import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
+import 'package:verdasense/theme/app_theme.dart';
+import 'package:wound_repository/wound_repository.dart';
+
+import '../../support/fake_wound_repository.dart';
+import '../auth/auth_test_harness.dart';
+
+class _FakeAppointments implements AppointmentRepository {
+  @override
+  Stream<List<Appointment>> getAppointments() => Stream.value(const []);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _steps(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+void main() {
+  late FakeWoundRepository wounds;
+  late FakeUserRepository users;
+  late AnalysisBloc analysis;
+  late DashboardBloc dashboard;
+
+  setUp(() {
+    wounds = FakeWoundRepository()
+      ..emit(const [])
+      ..emitComparisons(const []);
+    users = FakeUserRepository();
+    analysis = AnalysisBloc(woundRepository: wounds);
+    dashboard = DashboardBloc(woundRepository: wounds);
+  });
+
+  tearDown(() async {
+    await wounds.close();
+    await analysis.close();
+    await dashboard.close();
+  });
+
+  Future<void> pumpShell(WidgetTester tester) async {
+    // Navigation test, not a layout test: 600pt wide, because the old Home
+    // section header and the shell's current brand bar overflow at phone
+    // width with the test font (much wider than Inter). Both are replaced in
+    // R1 / R2, whose own tests check 360pt and text scale 2.0.
+    tester.view.physicalSize = const Size(600, 1000) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<WoundRepository>.value(value: wounds),
+          RepositoryProvider<AppointmentRepository>.value(value: _FakeAppointments()),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider(create: (_) => AuthenticationBloc(userRepository: users)),
+            BlocProvider.value(value: analysis),
+            BlocProvider.value(value: dashboard),
+          ],
+          child: MaterialApp(theme: AppTheme.light(), home: const AppShell()),
+        ),
+      ),
+    );
+    users.emitUser(MyUser(userId: 'u1', email: 'pat@example.com', name: 'Pat'));
+    await _steps(tester);
+  }
+
+  int currentTab(WidgetTester tester) =>
+      tester.widget<AppBottomNav>(find.byType(AppBottomNav)).currentIndex;
+
+  testWidgets('four tabs in AppTab order: Home, Wounds, Appointments, Profile', (tester) async {
+    await pumpShell(tester);
+    final nav = tester.widget<AppBottomNav>(find.byType(AppBottomNav));
+    expect(nav.items.map((i) => i.label), ['Home', 'Wounds', 'Appointments', 'Profile']);
+    expect(AppTab.values.map((t) => t.name), ['home', 'wounds', 'appointments', 'profile']);
+    expect(currentTab(tester), AppTab.home.index);
+
+    final stack = tester.widget<IndexedStack>(find.byType(IndexedStack).first);
+    expect(stack.children, hasLength(4));
+    expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(PastRecordsScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(AppointmentMainScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(ProfileScreen, skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('tapping nav items switches tabs; the Wounds tab has no second app bar',
+      (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('Wounds').last);
+    await _steps(tester);
+    expect(currentTab(tester), AppTab.wounds.index);
+    expect(find.text('Past Records', skipOffstage: false), findsNothing,
+        reason: 'PastRecordsScreen(showAppBar: false)');
+
+    await tester.tap(find.text('Profile').last);
+    await _steps(tester);
+    expect(currentTab(tester), AppTab.profile.index);
+  });
+
+  testWidgets('switchTab(AppTab) from inside a tab', (tester) async {
+    await pumpShell(tester);
+    AppShell.of(tester.element(find.byType(HomeScreen)))!.switchTab(AppTab.appointments);
+    await _steps(tester);
+    expect(currentTab(tester), AppTab.appointments.index);
+  });
+
+  testWidgets('Home "Capture Wound" pushes the upload flow; the tab stays Home', (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('Capture Wound'));
+    await _steps(tester);
+    expect(find.byType(UploadMainScreen), findsOneWidget);
+    expect(find.widgetWithText(AppTopBar, 'New wound check'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Cancel wound check'));
+    await _steps(tester);
+    expect(find.byType(UploadMainScreen), findsNothing);
+    expect(currentTab(tester), AppTab.home.index);
+  });
+}
