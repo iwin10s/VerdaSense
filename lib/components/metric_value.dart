@@ -109,13 +109,12 @@ class MetricValue extends StatelessWidget {
     // keeps its own.
     final spokenNumber = Semantics(label: semanticsLabel, excludeSemantics: true, child: number);
 
-    final String? caption = !_available
-        ? notMeasuredCaption
-        : state == MeasurementState.uncalibrated
-            ? noScaleCaption
-            : method == AreaMethod.boundingBox
-                ? approxCaption
-                : null;
+    // px² values are always box-based, so they get both captions.
+    final captions = <String>[
+      if (!_available) notMeasuredCaption,
+      if (_available && state == MeasurementState.uncalibrated) noScaleCaption,
+      if (_available && method == AreaMethod.boundingBox) approxCaption,
+    ];
 
     final trailingBelow = MediaQuery.textScalerOf(context).scale(1) > trailingBelowScale;
 
@@ -142,7 +141,7 @@ class MetricValue extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [spokenNumber, trailing!],
             ),
-          if (caption != null) ...[
+          for (final caption in captions) ...[
             const SizedBox(height: AppSpacing.xs),
             ExcludeSemantics(
               child: Row(

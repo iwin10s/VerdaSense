@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
 
-/// One wound site on Home (component_inventory.md R2): icon, name,
-/// thumbnail, latest area and its change. The whole card is one button.
+/// One wound site on Home (component_inventory.md R2, finished in 6b,
+/// decision AM): icon, name, trend badge, thumbnail, wound area with the
+/// change since the last check, and the wound-size sparkline. The whole card
+/// is one button, read once.
+///
+/// This screen-level widget is the **only** place that maps the measurement
+/// layer's types to the component enums (decision AM).
 class WoundSummaryCard extends StatelessWidget {
   const WoundSummaryCard({super.key, required this.site, required this.onTap});
 
@@ -16,29 +22,80 @@ class WoundSummaryCard extends StatelessWidget {
 
   static const String detailsLabel = 'View wound details';
 
+  // --- Measurement layer → component enums (one place, decision AM) -------
+
+  static AreaMethod methodOf(WoundArea area) =>
+      area.source == AreaSource.mask ? AreaMethod.mask : AreaMethod.boundingBox;
+
+  static MeasurementState stateOf(WoundArea area) =>
+      area.calibrated ? MeasurementState.calibrated : MeasurementState.uncalibrated;
+
+  static AreaTrend trendOf(MeasuredAreaTrend trend) => switch (trend) {
+        MeasuredAreaTrend.decreasing => AreaTrend.decreasing,
+        MeasuredAreaTrend.noClearChange => AreaTrend.noClearChange,
+        MeasuredAreaTrend.increasing => AreaTrend.increasing,
+        MeasuredAreaTrend.notEnoughData => AreaTrend.notEnoughData,
+      };
+
+  /// Chart points: this wound's dated checks in the latest check's unit,
+  /// oldest first, each with its own shown value.
+  static List<ChartPoint> chartPointsOf(WoundSiteSummary site) {
+    final calibrated = site.latestArea.calibrated;
+    final points = <ChartPoint>[];
+    for (final check in site.checks.reversed) {
+      final at = check.createdAt;
+      if (at == null) continue;
+      final area = checkArea(check);
+      if (area.calibrated != calibrated) continue;
+      points.add(ChartPoint(date: at, value: area.value, approximate: area.approximate));
+    }
+    return points;
+  }
+
+  // ------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final name = woundSiteLabel(site.site);
     final latest = site.latestCheck;
     final area = site.latestArea;
-    final areaText =
-        formatArea(area.value, calibrated: area.calibrated, approximate: area.approximate);
     final since = site.previousComparableCheck?.createdAt;
+
+    // Change since the last check, only when it used the same method.
     final delta = site.areaDelta == null
         ? null
         : AreaDeltaChip(
             delta: site.areaDelta,
             unit: area.calibrated ? DeltaUnit.cm2 : DeltaUnit.px2,
-            suffix: since == null ? null : 'since ${formatDate(since)}',
+            suffix: since == null ? 'since last check' : 'since last check, ${formatDate(since)}',
             approximate: site.deltaApproximate,
           );
-    final checkedOn = latest.createdAt == null
-        ? null
-        : formatDate(latest.createdAt!);
 
+    final metric = MetricValue(
+      value: area.value,
+      state: stateOf(area),
+      method: methodOf(area),
+      trailing: delta,
+    );
+
+    final trend = trendOf(site.trend);
+
+    // The sparkline draws only the latest run; n is that run's size.
+    final sparkline = WoundSizeChart(
+      points: chartPointsOf(site),
+      state: stateOf(area),
+      variant: ChartVariant.sparkline,
+    );
+    final runSize = sparkline.shownPoints.length;
+    final showSparkline = runSize >= 2;
+
+    final checkedOn = latest.createdAt == null ? null : formatDate(latest.createdAt!);
+
+    // One label for the whole card; the sparkline's own summary isn't read.
     final semantics = [
       name,
-      spokenArea(areaText),
+      AreaTrendBadge.labelFor(trend),
+      metric.semanticsLabel,
       if (delta != null) delta.semanticsLabel,
       detailsLabel,
     ].join(', ');
@@ -48,7 +105,7 @@ class WoundSummaryCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: semantics,
       // The card's label summarises its content; without this, AppCard would
-      // merge the name, area and photo label in again (read twice).
+      // merge the name, area, chart summary and photo label in again.
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,13 +116,20 @@ class WoundSummaryCard extends StatelessWidget {
                 const IconTile(icon: Icons.healing),
                 const SizedBox(width: AppSpacing.smd),
                 Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.titleMd.copyWith(
-                      color: AppColors.textHeading,
-                    ),
+                  // The badge sits beside the name, or wraps under a long one.
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.titleMd.copyWith(color: AppColors.textHeading),
+                      ),
+                      AreaTrendBadge(trend: trend, size: ChipSize.sm),
+                    ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -80,15 +144,15 @@ class WoundSummaryCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(
-              areaText,
-              style: AppTypography.metricDisplay.copyWith(
-                color: AppColors.textHeading,
+            metric,
+            if (showSparkline) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Wound size ($runSize checks)',
+                style: AppTypography.labelMd.copyWith(color: AppColors.textSecondary),
               ),
-            ),
-            if (delta != null) ...[
               const SizedBox(height: AppSpacing.xs),
-              delta,
+              sparkline,
             ],
             const SizedBox(height: AppSpacing.md),
             const Divider(height: 1, thickness: 1, color: AppColors.divider),
@@ -98,16 +162,10 @@ class WoundSummaryCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     detailsLabel,
-                    style: AppTypography.labelMd.copyWith(
-                      color: AppColors.primary,
-                    ),
+                    style: AppTypography.labelMd.copyWith(color: AppColors.primary),
                   ),
                 ),
-                const Icon(
-                  Icons.arrow_forward,
-                  size: 18,
-                  color: AppColors.primary,
-                ),
+                const Icon(Icons.arrow_forward, size: 18, color: AppColors.primary),
               ],
             ),
           ],

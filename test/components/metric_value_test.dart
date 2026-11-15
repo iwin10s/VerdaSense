@@ -27,6 +27,7 @@ void main() {
     await pumpComponent(tester,
         const MetricValue(value: 1240, state: MeasurementState.uncalibrated, method: AreaMethod.boundingBox));
     expect(find.text(MetricValue.noScaleCaption), findsOneWidget);
+    expect(find.text(MetricValue.approxCaption), findsOneWidget, reason: 'px² is always box-based');
     expect(find.textContaining('px²'), findsOneWidget);
 
     await pumpComponent(tester,

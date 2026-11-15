@@ -169,11 +169,12 @@ void main() {
     await settle(tester);
     expect(find.text('1 wound'), findsOneWidget);
     // No tissue data: box area, shown "approx." (T-c, decision AL).
-    expect(find.text('approx. 16.0 cm²'), findsOneWidget);
+    expect(find.text('16.0 cm²', findRichText: true), findsOneWidget);
+    expect(find.text(MetricValue.approxCaption), findsOneWidget);
     final chip = tester.widget<AreaDeltaChip>(find.byType(AreaDeltaChip));
     expect(chip.delta, closeTo(-9, 1e-9));
     expect(chip.unit, DeltaUnit.cm2);
-    expect(chip.suffix, 'since 7 Oct 2026');
+    expect(chip.suffix, 'since last check, 7 Oct 2026');
     expect(chip.approximate, isTrue, reason: 'box-based change');
     final thumb = tester.widget<WoundThumbnail>(find.byType(WoundThumbnail));
     expect(thumb.cacheKey, 'u1/b.jpg');
@@ -187,7 +188,9 @@ void main() {
       _check('a.jpg', site: 'Arm', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
     ]);
     await settle(tester);
-    expect(find.text('approx. 400 px²'), findsOneWidget);
+    expect(find.text('400 px²', findRichText: true), findsOneWidget);
+    expect(find.text(MetricValue.noScaleCaption), findsOneWidget);
+    expect(find.text(MetricValue.approxCaption), findsOneWidget);
     expect(find.byType(AreaDeltaChip), findsNothing, reason: 'px² is never compared with cm²');
   });
 
@@ -206,7 +209,8 @@ void main() {
     wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
     await settle(tester);
     final node = tester.getSemantics(find.byType(WoundSummaryCard));
-    expect(node.label, 'Left leg, approximately 1.0 cm², View wound details',
+    expect(node.label,
+        'Left leg, Not enough checks yet, approximately 1.0 cm², from the box you drew, View wound details',
         reason: 'one summary, nothing read twice');
     expect(node.flagsCollection.isButton, isTrue);
     handle.dispose();
@@ -314,7 +318,122 @@ void main() {
       ),
     ]);
     await settle(tester);
-    expect(find.text('12.0 cm²'), findsOneWidget);
-    expect(find.textContaining('approx'), findsNothing);
+    expect(find.text('12.0 cm²', findRichText: true), findsOneWidget);
+    expect(find.textContaining('approx', findRichText: true), findsNothing);
+    expect(find.text(MetricValue.approxCaption), findsNothing);
+  });
+
+  group('6b: finished wound card', () {
+    WoundImageModel masked(String name, {required DateTime at, String site = 'Left leg', int? pixels, double side = 50}) =>
+        WoundImageModel(
+          userId: 'u1',
+          imageUrl: '',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: at,
+          woundType: site,
+          pixelsPerCm: 10,
+          tissueComposition: pixels == null
+              ? null
+              : TissueComposition(
+                  granulationPercent: 100,
+                  sloughPercent: 0,
+                  necroticPercent: 0,
+                  bestK: 1,
+                  unclassifiedPixels: 0,
+                  totalPixels: pixels,
+                ),
+        );
+
+    testWidgets('sparkline: latest run only; "Wound size (n checks)" counts that run', (tester) async {
+      await pumpHome(tester);
+      wounds.emit([
+        masked('d', at: DateTime(2026, 11, 2), pixels: 1100),
+        masked('c', at: DateTime(2026, 10, 20), pixels: 1200),
+        masked('b', at: DateTime(2026, 10, 7)),
+        masked('a', at: DateTime(2026, 9, 30)),
+      ]);
+      await settle(tester);
+      expect(find.text('Wound size (2 checks)'), findsOneWidget, reason: 'the 2 mask checks, not all 4');
+      final chart = tester.widget<WoundSizeChart>(find.byType(WoundSizeChart));
+      expect(chart.variant, ChartVariant.sparkline);
+      expect(chart.shownPoints, hasLength(2));
+    });
+
+    testWidgets('sparkline hidden with fewer than 2 points in the latest run', (tester) async {
+      await pumpHome(tester);
+      wounds.emit([
+        masked('b', at: DateTime(2026, 10, 20), pixels: 1200),
+        masked('a', at: DateTime(2026, 10, 7)),
+      ]);
+      await settle(tester);
+      expect(find.textContaining('Wound size ('), findsNothing);
+    });
+
+    testWidgets('change hidden when the last check used a different method', (tester) async {
+      await pumpHome(tester);
+      wounds.emit([
+        masked('b', at: DateTime(2026, 10, 20), pixels: 1200),
+        masked('a', at: DateTime(2026, 10, 7)),
+      ]);
+      await settle(tester);
+      expect(find.byType(AreaDeltaChip), findsNothing);
+    });
+
+    testWidgets('trend badge from the rule; MetricValue method from the area source', (tester) async {
+      await pumpHome(tester);
+      wounds.emit([
+        masked('b', at: DateTime(2026, 10, 22), pixels: 800),
+        masked('a', at: DateTime(2026, 10, 1), pixels: 1200),
+      ]);
+      await settle(tester);
+      expect(tester.widget<AreaTrendBadge>(find.byType(AreaTrendBadge)).trend, AreaTrend.decreasing);
+      expect(tester.widget<MetricValue>(find.byType(MetricValue)).method, AreaMethod.mask);
+    });
+
+    testWidgets('one button, read once; the sparkline summary is not read', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpHome(tester);
+      wounds.emit([
+        masked('b', at: DateTime(2026, 10, 14), side: 40),
+        masked('a', at: DateTime(2026, 10, 7), side: 50),
+      ]);
+      await settle(tester);
+      final label = tester.getSemantics(find.byType(WoundSummaryCard)).label;
+      expect('Left leg'.allMatches(label), hasLength(1), reason: label);
+      expect(label, contains('since last check'));
+      expect(label, isNot(contains('Wound size chart')));
+      expect(find.bySemanticsLabel(RegExp('Wound size chart')), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('tallest case at 360pt, text scale 2.0: no overflow; badge wraps under a long name',
+        (tester) async {
+      await pumpHome(tester, width: 360, height: 640, textScale: 2.0);
+      const longName = 'Left leg below the knee, inner side';
+      wounds.emit([
+        // Box checks: approx. caption, box change chip, sparkline of 2 points.
+        masked('b', at: DateTime(2026, 10, 14), site: longName, side: 40),
+        masked('a', at: DateTime(2026, 10, 7), site: longName, side: 50),
+        masked('h', at: DateTime(2026, 9, 3), site: 'Head'),
+      ]);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      // Scroll the page until the first card's caption is on screen.
+      for (var i = 0; i < 12 && find.text(MetricValue.approxCaption).evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -150));
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull);
+      expect(find.text(MetricValue.approxCaption), findsWidgets);
+      expect(find.byType(AreaDeltaChip), findsOneWidget);
+      expect(find.byType(WoundSizeChart), findsWidgets);
+      final nameRect = tester.getRect(find.text(longName));
+      final badgeRect = tester.getRect(find.byType(AreaTrendBadge).first);
+      expect(badgeRect.top, greaterThanOrEqualTo(nameRect.bottom - 0.5), reason: 'badge wrapped under the name');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

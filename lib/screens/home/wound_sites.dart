@@ -65,8 +65,9 @@ class WoundSiteSummary {
   /// never compared with a px² one.
   final double? areaDelta;
 
-  /// True when [areaDelta] is box-based (shown "approx."): mask area is used
-  /// only when both checks have it (same-method rule, decision AL).
+  /// True when [areaDelta] is box-based (shown "approx."). [areaDelta] is
+  /// null when the previous comparable check used a different method
+  /// (decision AM).
   final bool deltaApproximate;
 
   /// Each comparable check's own shown area (mask or box), oldest first,
@@ -166,18 +167,14 @@ WoundSiteSummary _summarise(String site, List<WoundImageModel> siteChecks) {
     }
   }
 
-  // Same-method change: mask − mask when both checks have mask area,
-  // otherwise box − box (shown "approx."). Never mask against box.
+  // Change since the last check, only when that check used the same method
+  // (decision AM): mask − mask, or box − box (shown "approx."). After a
+  // method change the change is hidden rather than computed another way.
   double? delta;
   var deltaApproximate = true;
-  if (previous != null && previousArea != null) {
-    final bothMask = latestArea.source == AreaSource.mask && previousArea.source == AreaSource.mask;
-    if (bothMask) {
-      delta = latestArea.value - previousArea.value;
-      deltaApproximate = false;
-    } else {
-      delta = checkBoxArea(checks.first).value - checkBoxArea(previous).value;
-    }
+  if (previous != null && previousArea != null && previousArea.source == latestArea.source) {
+    delta = latestArea.value - previousArea.value;
+    deltaApproximate = latestArea.approximate;
   }
 
   return WoundSiteSummary(

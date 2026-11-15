@@ -172,13 +172,21 @@ void main() {
       expect(site.deltaApproximate, isFalse);
     });
 
-    test('change: box − box when one lacks mask (approx.), never mask − box', () {
+    test('change hidden when the last check used a different method (decision AM)', () {
       final site = groupWoundSites([
         withMask('new', site: 'Leg', at: DateTime(2026, 10, 14), pixels: 1000, side: 40),
         withMask('old', site: 'Leg', at: DateTime(2026, 10, 7), side: 50),
       ]).single;
       expect(site.latestArea.source, AreaSource.mask, reason: 'shown value is the mask area');
-      expect(site.areaDelta, closeTo(16 - 25, 1e-9), reason: 'box 16 − box 25');
+      expect(site.areaDelta, isNull, reason: 'never mask − box, and no box − box fallback');
+    });
+
+    test('change box − box when both checks are box-based (approx.)', () {
+      final site = groupWoundSites([
+        withMask('new', site: 'Leg', at: DateTime(2026, 10, 14), side: 40),
+        withMask('old', site: 'Leg', at: DateTime(2026, 10, 7), side: 50),
+      ]).single;
+      expect(site.areaDelta, closeTo(16 - 25, 1e-9));
       expect(site.deltaApproximate, isTrue);
     });
 
