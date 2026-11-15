@@ -7,6 +7,7 @@ import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
 import 'package:verdasense/screens/comparison/widgets/comparison_change.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/theme/app_theme.dart';
 
 import '../../support/fake_wound_repository.dart';
@@ -118,5 +119,73 @@ void main() {
     await pumpEventQueue();
     await bloc.close().timeout(const Duration(seconds: 2));
     expect(bloc.isClosed, isTrue);
+  });
+
+  group('Past comparisons loading (regression: "No comparisons yet" too early)', () {
+    test('comparisons before the site\'s checks: not "loaded" until the checks arrive', () async {
+      // Real order: saved comparisons arrive first, checks later.
+      final repo = FakeWoundRepository()
+        ..emitComparisons([fakeComparison('c-leg', 'leg-1', 'leg-2'), fakeComparison('c-head', 'head-1', 'head-2')]);
+      final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
+      await pumpEventQueue();
+      expect(bloc.state.comparisonsLoaded, isFalse, reason: 'checks unknown: still loading, not empty');
+
+      repo.emit([
+        fakeCheck('leg-1', site: 'Leg', at: DateTime(2026, 10, 1)),
+        fakeCheck('leg-2', site: 'Leg', at: DateTime(2026, 10, 9)),
+        fakeCheck('head-1', site: 'Head', at: DateTime(2026, 10, 2)),
+      ]);
+      await pumpEventQueue();
+      expect(bloc.state.comparisonsLoaded, isTrue);
+      expect(bloc.state.comparisons.map((c) => c.id), ['c-leg']);
+      await repo.close();
+      await bloc.close();
+    });
+
+    test('checks fail to load: comparisons show an error, not loading forever', () async {
+      final repo = FakeWoundRepository()..emitComparisons([fakeComparison('c-leg', 'leg-1', 'leg-2')]);
+      final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
+      await pumpEventQueue();
+      repo.fail(Exception('offline'));
+      await pumpEventQueue();
+      expect(bloc.state.comparisonsLoaded, isTrue);
+      expect(bloc.state.comparisonsError, isNotNull);
+      await repo.close();
+      await bloc.close();
+    });
+
+    test('Remove on A or B keeps the saved comparisons', () async {
+      final repo = _repo();
+      final bloc = _bloc(repo, const ComparisonStarted(woundType: 'Leg'));
+      await pumpEventQueue();
+      expect(bloc.state.comparisons, isNotEmpty);
+      final check = bloc.state.availableWounds.first;
+      bloc
+        ..add(ComparisonWoundASelected(check))
+        ..add(const ComparisonWoundADeselected())
+        ..add(ComparisonWoundBSelected(check))
+        ..add(const ComparisonWoundBDeselected());
+      await pumpEventQueue();
+      expect(bloc.state.woundA, isNull);
+      expect(bloc.state.woundB, isNull);
+      expect(bloc.state.comparisonsLoaded, isTrue);
+      expect(bloc.state.comparisons.map((c) => c.id), ['c-leg']);
+    });
+  });
+
+  testWidgets('a saved comparison whose checks aren\'t loaded still shows, without a change', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: PastComparisonRow(
+          comparison: fakeComparison('c-gone', 'gone-1', 'gone-2'),
+          checksByName: const {},
+          onTap: () {},
+        ),
+      ),
+    ));
+    expect(find.byType(PastComparisonRow), findsOneWidget);
+    expect(find.byType(AreaDeltaChip), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

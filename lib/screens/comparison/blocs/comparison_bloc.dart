@@ -52,6 +52,17 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
               c,
         ];
 
+  /// Saved comparisons received from the repository at least once.
+  bool _comparisonsReceived = false;
+
+  /// The site's checks are known (needed to match comparisons to a site).
+  bool _siteChecksKnown = false;
+
+  /// "Loaded" only when the site filter can be applied: comparisons have
+  /// arrived and, for a site, its checks too. Before that the list would be
+  /// filtered against no checks and wrongly read "No comparisons yet".
+  bool get _comparisonsReady => _comparisonsReceived && (_site == null || _siteChecksKnown);
+
   void _watchComparisons() {
     _comparisonSubscription?.cancel();
     _comparisonSubscription = _woundRepository.getComparisons().listen(
@@ -62,7 +73,8 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
 
   void _onComparisonsUpdated(_ComparisonsUpdated event, Emitter<ComparisonState> emit) {
     _allComparisons = event.comparisons;
-    emit(state.copyWith(comparisons: _siteComparisons(), comparisonsLoaded: true));
+    _comparisonsReceived = true;
+    emit(state.copyWith(comparisons: _siteComparisons(), comparisonsLoaded: _comparisonsReady));
   }
 
   void _onComparisonsFailed(_ComparisonsFailed event, Emitter<ComparisonState> emit) {
@@ -87,10 +99,15 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         status: ComparisonStatus.success,
         availableWounds: availableWounds,
         comparisons: _siteComparisons(),
+        comparisonsLoaded: _comparisonsReady,
       ),
+      // Without the site's checks, comparisons can't be matched to the
+      // site: show their error state rather than loading forever.
       onError: (e, _) => state.copyWith(
         status: ComparisonStatus.failure,
         errorMessage: e.toString(),
+        comparisonsLoaded: _site == null ? null : true,
+        comparisonsError: _site == null ? null : e.toString(),
       ),
     );
   }
@@ -100,6 +117,7 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   Future<List<WoundImageModel>> _availableForSite(List<WoundImageModel> wounds) async {
     final siteWounds = wounds.where(_inSite).toList();
     _siteImageNames = {for (final w in siteWounds) w.originalImageName};
+    _siteChecksKnown = true;
     // One overlay lookup per check, all at once (same result and order as
     // the old one-by-one loop; a failed lookup still just drops that check).
     final hasOverlay = await Future.wait(siteWounds.map((wound) async {
@@ -155,6 +173,10 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       errorMessage: state.errorMessage,
       availableWounds: state.availableWounds,
       comparisonDate: state.comparisonDate,
+      // Keep the saved comparisons (they were dropped here before).
+      comparisons: state.comparisons,
+      comparisonsLoaded: state.comparisonsLoaded,
+      comparisonsError: state.comparisonsError,
     ));
   }
 
@@ -181,6 +203,10 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
       errorMessage: state.errorMessage,
       availableWounds: state.availableWounds,
       comparisonDate: state.comparisonDate,
+      // Keep the saved comparisons (they were dropped here before).
+      comparisons: state.comparisons,
+      comparisonsLoaded: state.comparisonsLoaded,
+      comparisonsError: state.comparisonsError,
     ));
   }
 
