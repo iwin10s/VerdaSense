@@ -1184,7 +1184,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Order (revised, review 9):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 → 2 → 3 → IA → 4 → 5 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6) → 4 → 5 → R1 / R2 / R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
 
 **Batch T — Measurement maths and tests.** Split into three commits. T-a is done; **T-b and T-c are deferred to just before Batch 6**, together with the T-a manual run.
 

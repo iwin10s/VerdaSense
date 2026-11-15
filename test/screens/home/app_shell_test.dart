@@ -21,12 +21,21 @@ import '../../support/fake_wound_repository.dart';
 import '../auth/auth_test_harness.dart';
 
 class _FakeAppointments implements AppointmentRepository {
+  int subscriptions = 0;
+
   @override
-  Stream<List<Appointment>> getAppointments() => Stream.value(const []);
+  Stream<List<Appointment>> getAppointments() {
+    subscriptions++;
+    return Stream.value(const []);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+/// A bottom-nav item by its label (the same words appear in titles too).
+Finder _nav(String label) =>
+    find.descendant(of: find.byType(AppBottomNav), matching: find.text(label));
 
 Future<void> _steps(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -39,12 +48,14 @@ void main() {
   late FakeUserRepository users;
   late AnalysisBloc analysis;
   late DashboardBloc dashboard;
+  late _FakeAppointments appointments;
 
   setUp(() {
     wounds = FakeWoundRepository()
       ..emit(const [])
       ..emitComparisons(const []);
     users = FakeUserRepository();
+    appointments = _FakeAppointments();
     analysis = AnalysisBloc(woundRepository: wounds);
     dashboard = DashboardBloc(woundRepository: wounds);
   });
@@ -66,7 +77,7 @@ void main() {
       MultiRepositoryProvider(
         providers: [
           RepositoryProvider<WoundRepository>.value(value: wounds),
-          RepositoryProvider<AppointmentRepository>.value(value: _FakeAppointments()),
+          RepositoryProvider<AppointmentRepository>.value(value: appointments),
         ],
         child: MultiBlocProvider(
           providers: [
@@ -103,13 +114,13 @@ void main() {
   testWidgets('tapping nav items switches tabs; the Wounds tab has no second app bar',
       (tester) async {
     await pumpShell(tester);
-    await tester.tap(find.text('Wounds').last);
+    await tester.tap(_nav('Wounds'));
     await _steps(tester);
     expect(currentTab(tester), AppTab.wounds.index);
     expect(find.text('Past Records', skipOffstage: false), findsNothing,
         reason: 'PastRecordsScreen(showAppBar: false)');
 
-    await tester.tap(find.text('Profile').last);
+    await tester.tap(_nav('Profile'));
     await _steps(tester);
     expect(currentTab(tester), AppTab.profile.index);
   });
@@ -132,5 +143,28 @@ void main() {
     await _steps(tester);
     expect(find.byType(UploadMainScreen), findsNothing);
     expect(currentTab(tester), AppTab.home.index);
+  });
+
+  testWidgets('Home has no Comparison tab any more (IA-6)', (tester) async {
+    await pumpShell(tester);
+    expect(find.text('Comparison'), findsNothing);
+    expect(find.text('Overview'), findsNothing);
+    expect(find.text('Capture Wound'), findsOneWidget);
+  });
+
+  testWidgets('switching back to Home refreshes it (appointments re-read)', (tester) async {
+    await pumpShell(tester);
+    final before = appointments.subscriptions;
+    await tester.tap(_nav('Appointments'));
+    await _steps(tester);
+    expect(currentTab(tester), AppTab.appointments.index);
+    await tester.tap(_nav('Home'));
+    // The refresh awaits cancelling the old subscriptions; with these fake
+    // streams that needs real async time (the widget test clock is fake).
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await _steps(tester);
+    }
+    expect(appointments.subscriptions, greaterThan(before));
   });
 }

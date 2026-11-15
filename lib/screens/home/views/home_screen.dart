@@ -2,10 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
-import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
@@ -46,121 +42,69 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: BlocBuilder<HomeBloc, HomeState>(
-        builder: (context, homeState) {
-          return BlocBuilder<ComparisonBloc, ComparisonState>(
-            builder: (context, comparisonState) {
-              return RefreshIndicator(
-                onRefresh: () async {
-                  context.read<HomeBloc>().add(const HomeRefreshRequested());
-                  context.read<ComparisonBloc>().add(const ComparisonStarted());
-                },
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 12),
-                    const _GreetingHeader(),
-                    const SizedBox(height: 16),
-                    
-                    // --- Custom TabBar ---
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(25),
-                              ),
-                              child: TabBar(
-                                labelColor: Colors.black,
-                                unselectedLabelColor: Colors.grey.shade600,
-                                indicatorSize: TabBarIndicatorSize.tab,
-                                indicator: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(25),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.05),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                dividerColor: Colors.transparent,
-                                labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                                tabs: const [
-                                  Tab(text: 'Overview'),
-                                  Tab(text: 'Comparison'),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+    // The Comparison tab moved to the wound detail container's Compare tab
+    // (Batch IA-3 / IA-6); Home shows the overview only until its rebuild (R2).
+    return BlocBuilder<HomeBloc, HomeState>(
+      builder: (context, homeState) {
+        return RefreshIndicator(
+          onRefresh: () async {
+            context.read<HomeBloc>().add(const HomeRefreshRequested());
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 12),
+              const _GreetingHeader(),
+              const SizedBox(height: 20),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _SectionTitle(title: 'Quick Actions'),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: _QuickActionCard(
+                          icon: Icons.camera_alt,
+                          title: 'Capture Wound',
+                          onTap: () => openUploadFlow(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // --- Tab Views ---
-                    Expanded(
-                      child: TabBarView(
-                        children: [
-                          // Tab 1: Overview
-                          SingleChildScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const _SectionTitle(title: 'Quick Actions'),
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: _QuickActionCard(
-                                    icon: Icons.camera_alt,
-                                    title: 'Capture Wound',
-                                    onTap: () => openUploadFlow(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                _SectionHeader(
-                                  title: 'View Past Records',
-                                  onViewAll: () =>
-                                      AppShell.of(context)?.switchTab(AppTab.wounds),
-                                ),
-                                const SizedBox(height: 12),
-                                if (homeState.status == HomeStatus.loading && homeState.wounds.isEmpty)
-                                  const _LoadingPanel(height: 140, label: 'Loading records...')
-                                else if (homeState.status == HomeStatus.failure)
-                                  _PlaceholderPanel(
-                                    height: 140,
-                                    label: homeState.errorMessage ?? 'Failed to load records',
-                                  )
-                                else
-                                  _RecordsPreview(sites: homeState.sites),
-                              ],
-                            ),
-                          ),
-
-                          // Tab 2: Comparison (moved to compare_picker.dart, Batch IA-3)
-                          const ComparePicker(),
-                        ],
+                      const SizedBox(height: 24),
+                      _SectionHeader(
+                        title: 'View Past Records',
+                        onViewAll: () =>
+                            AppShell.of(context)?.switchTab(AppTab.wounds),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 12),
+                      if (homeState.status == HomeStatus.loading &&
+                          homeState.wounds.isEmpty)
+                        const _LoadingPanel(
+                          height: 140,
+                          label: 'Loading records...',
+                        )
+                      else if (homeState.status == HomeStatus.failure)
+                        _PlaceholderPanel(
+                          height: 140,
+                          label:
+                              homeState.errorMessage ??
+                              'Failed to load records',
+                        )
+                      else
+                        _RecordsPreview(sites: homeState.sites),
+                    ],
+                  ),
                 ),
-              );
-            },
-          );
-        },
-      ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
-
 }
 
 class _GreetingHeader extends StatelessWidget {
@@ -378,7 +322,6 @@ class _RecordsPreview extends StatelessWidget {
       return const _PlaceholderPanel(height: 140, label: 'No records yet');
     }
 
-
     return SizedBox(
       height: 150,
       child: ListView.builder(
@@ -434,21 +377,33 @@ class _RecordsPreview extends StatelessWidget {
                                     placeholder: (context, url) => Container(
                                       color: Colors.grey.shade200,
                                       child: const Center(
-                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       ),
                                     ),
-                                    errorWidget: (context, url, error) => Container(
-                                      color: Colors.grey.shade200,
-                                      child: const Icon(Icons.folder, color: Colors.grey),
-                                    ),
+                                    errorWidget: (context, url, error) =>
+                                        Container(
+                                          color: Colors.grey.shade200,
+                                          child: const Icon(
+                                            Icons.folder,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
                                   ),
                                   // Dark overlay for folder look
                                   Container(
                                     color: Colors.black.withValues(alpha: 0.2),
                                   ),
                                   Center(
-                                    child: Icon(Icons.folder, color: Colors.white.withValues(alpha: 0.8), size: 48),
-                                  )
+                                    child: Icon(
+                                      Icons.folder,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                      size: 48,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

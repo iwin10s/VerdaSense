@@ -23,4 +23,20 @@ class _HomeWoundsUpdated extends HomeEvent {
   List<Object?> get props => [wounds];
 }
 
+class _HomeAppointmentsUpdated extends HomeEvent {
+  final List<Appointment> appointments;
 
+  const _HomeAppointmentsUpdated(this.appointments);
+
+  @override
+  List<Object?> get props => [appointments];
+}
+
+class _HomeFailed extends HomeEvent {
+  final String message;
+
+  const _HomeFailed(this.message);
+
+  @override
+  List<Object?> get props => [message];
+}

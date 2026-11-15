@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:appointment_repository/appointment_repository.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:home_repository/home_repository.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
@@ -13,8 +14,6 @@ import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/theme/app_gradients.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
@@ -36,7 +35,14 @@ class _AppShellState extends State<AppShell> {
   AppTab _tab = AppTab.home;
   late final List<Widget> _tabs;
 
+  /// Home's bloc, kept so switching back to Home can refresh it (realtime is
+  /// off, so a booking made on another tab wouldn't show otherwise).
+  HomeBloc? _homeBloc;
+
   void switchTab(AppTab tab) {
+    if (tab == AppTab.home && _tab != AppTab.home) {
+      _homeBloc?.add(const HomeRefreshRequested());
+    }
     setState(() {
       _tab = tab;
     });
@@ -66,21 +72,13 @@ class _AppShellState extends State<AppShell> {
     _tabs = [
       Builder(
         builder: (context) {
-          return MultiBlocProvider(
-            providers: [
-              BlocProvider(
-                create: (_) => HomeBloc(
-                  homeRepository: SupabaseHomeRepo(
-                    woundRepository: context.read<WoundRepository>(),
-                  ),
-                )..add(const HomeStarted()),
+          return BlocProvider(
+            create: (_) => _homeBloc = HomeBloc(
+              homeRepository: SupabaseHomeRepo(
+                woundRepository: context.read<WoundRepository>(),
               ),
-              BlocProvider(
-                create: (_) => ComparisonBloc(
-                  woundRepository: context.read<WoundRepository>(),
-                )..add(const ComparisonStarted()),
-              ),
-            ],
+              appointmentRepository: context.read<AppointmentRepository>(),
+            )..add(const HomeStarted()),
             child: const HomeScreen(),
           );
         },
