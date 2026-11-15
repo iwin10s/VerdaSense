@@ -1,483 +1,288 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/views/comparison_history_screen.dart';
 import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
+import 'package:verdasense/screens/comparison/widgets/comparison_change.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/theme/app_spacing.dart';
+import 'package:verdasense/theme/app_typography.dart';
 import 'package:wound_repository/wound_repository.dart';
 
-/// The A/B comparison picker: two image slots, Compare Now, and the recent
-/// comparison results. Moved as is from Home's "Comparison" tab (Batch IA-3)
-/// so the wound detail container's Compare tab can host it; Home's own
-/// section helpers were replaced by SectionHeader and StateView.
-///
-/// Reads the nearest [ComparisonBloc]: start it with
-/// `ComparisonStarted(woundType: site)` to limit the picker and the history
-/// to one wound site. Replaced by the Compare rebuild (Batch 7).
+/// The wound detail's Compare tab (decision AO): choose checks A and B,
+/// compare them, and the recent comparisons. Uses the nearest
+/// [ComparisonBloc] (started with `ComparisonStarted(woundType: site)`);
+/// its events and flow are unchanged.
 class ComparePicker extends StatelessWidget {
   const ComparePicker({super.key});
 
+  static const String compareLabel = 'Compare checks';
+  static const String helperText = 'Choose two checks to see how the outlined area changed.';
+
+  void _openResults(BuildContext context) {
+    final bloc = context.read<ComparisonBloc>();
+    bloc.add(const ComparisonCompareRequested());
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlocProvider.value(value: bloc, child: const ComparisonResultsScreen()),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final checksByName = {
+      for (final w in context.watch<DashboardBloc>().state.allWounds) w.originalImageName: w,
+    };
     return BlocBuilder<ComparisonBloc, ComparisonState>(
-      builder: (context, comparisonState) {
-        return SingleChildScrollView(
+      builder: (context, state) {
+        final bloc = context.read<ComparisonBloc>();
+        final a = state.woundA;
+        final b = state.woundB;
+        final bothChosen = a != null && b != null;
+        final differ = bothChosen && _earlierLater(a, b, (e, l) => comparisonChange(e, l)) == null;
+
+        return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHeader(title: 'Compare Wounds'),
-              const SizedBox(height: 12),
-              // Image A Selection
-              _WoundSelectionCard(
-                label: 'Select Image A',
-                wound: comparisonState.woundA,
-                onTap: () => _showWoundSelectionDialog(
-                  context,
-                  (w) => context.read<ComparisonBloc>().add(
-                    ComparisonWoundASelected(w),
-                  ),
-                  comparisonState.woundB,
-                ),
-                onClear: () => context.read<ComparisonBloc>().add(
-                  const ComparisonWoundADeselected(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              // Image B Selection
-              _WoundSelectionCard(
-                label: 'Select Image B',
-                wound: comparisonState.woundB,
-                onTap: () => _showWoundSelectionDialog(
-                  context,
-                  (w) => context.read<ComparisonBloc>().add(
-                    ComparisonWoundBSelected(w),
-                  ),
-                  comparisonState.woundA,
-                ),
-                onClear: () => context.read<ComparisonBloc>().add(
-                  const ComparisonWoundBDeselected(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Compare Button
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed:
-                      (comparisonState.woundA != null &&
-                          comparisonState.woundB != null)
-                      ? () {
-                          context.read<ComparisonBloc>().add(
-                            const ComparisonCompareRequested(),
-                          );
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => BlocProvider.value(
-                                value: context.read<ComparisonBloc>(),
-                                child: const ComparisonResultsScreen(),
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                  ),
-                  child: const Text(
-                    'Compare Now',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              SectionHeader(
-                title: 'Recent Comparison Results',
-                actionLabel: 'View all',
-                onAction: () {
-                  final bloc = context.read<ComparisonBloc>();
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => BlocProvider.value(
-                        value: bloc,
-                        child: const ComparisonHistoryScreen(),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              if (!comparisonState.comparisonsLoaded)
-                const StateView(
-                  kind: StateViewKind.loading,
-                  title: 'Loading results…',
-                )
-              else if (comparisonState.comparisonsError != null)
-                const StateView(
-                  kind: StateViewKind.error,
-                  title: "Couldn't load comparisons",
-                )
-              else
-                _ComparisonsPreview(comparisons: comparisonState.comparisons),
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageMargin,
+            AppSpacing.md,
+            AppSpacing.pageMargin,
+            AppSpacing.xl,
           ),
-        );
-      },
-    );
-  }
-}
-
-void _showWoundSelectionDialog(
-  BuildContext context,
-  Function(WoundImageModel) onWoundSelected,
-  WoundImageModel? excludeWound,
-) {
-  final comparisonBloc = context.read<ComparisonBloc>();
-  comparisonBloc.add(const ComparisonWoundsRefreshed());
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (modalContext) => DraggableScrollableSheet(
-      initialChildSize: 0.5,
-      minChildSize: 0.4,
-      maxChildSize: 0.9,
-      expand: false,
-      builder: (sheetContext, scrollController) {
-        return BlocBuilder<ComparisonBloc, ComparisonState>(
-          bloc: comparisonBloc,
-          builder: (context, state) {
-            final availableWounds = state.availableWounds
-                .where(
-                  (w) => w.originalImageName != excludeWound?.originalImageName,
-                )
-                .toList();
-
-            return Container(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Select a wound image',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  if (state.availableWounds.isEmpty &&
-                      state.status == ComparisonStatus.loading)
-                    const Expanded(
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (availableWounds.isEmpty)
-                    Expanded(
-                      child: Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.image_not_supported_outlined,
-                              size: 48,
-                              color: Theme.of(context).colorScheme.outline,
-                            ),
-                            const SizedBox(height: 16),
-                            const Text("No available wounds found."),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: ListView.builder(
-                        controller: scrollController,
-                        itemCount: availableWounds.length,
-                        itemBuilder: (context, index) {
-                          final wound = availableWounds[index];
-                          final dateFormat = DateFormat('MMM dd, yyyy');
-                          final dateString = wound.createdAt != null
-                              ? dateFormat.format(wound.createdAt!)
-                              : 'Unknown date';
-
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 8,
-                              horizontal: 4,
-                            ),
-                            leading: Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.outline.withValues(alpha: 0.2),
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: wound.imageUrl.isNotEmpty
-                                  ? CachedNetworkImage(
-                                      key: ValueKey(wound.imageUrl),
-                                      imageUrl: wound.imageUrl,
-                                      fit: BoxFit.cover,
-                                      placeholder: (context, url) =>
-                                          const Center(
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          ),
-                                      errorWidget: (context, url, error) =>
-                                          Icon(
-                                            Icons.broken_image,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.4),
-                                          ),
-                                    )
-                                  : Icon(
-                                      Icons.image,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.4),
-                                    ),
-                            ),
-                            title: const Text('Captured at'),
-                            subtitle: Text(dateString),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              onWoundSelected(wound);
-                              Navigator.of(context).pop();
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    ),
-  );
-}
-
-// Display a preview of recent wound comparisons result
-class _ComparisonsPreview extends StatelessWidget {
-  final List<WoundComparisonModel> comparisons;
-  const _ComparisonsPreview({required this.comparisons});
-
-  @override
-  Widget build(BuildContext context) {
-    if (comparisons.isEmpty) {
-      return const StateView(
-        kind: StateViewKind.empty,
-        title: 'No comparisons yet',
-      );
-    }
-    return Column(
-      children: [
-        for (final comparison in comparisons.take(
-          3,
-        )) // limit to the first 3 comparisons
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              // Navigate to comparison results screen with saved comparison data
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => BlocProvider(
-                    create: (ctx) => ComparisonBloc(
-                      woundRepository: ctx.read<WoundRepository>(),
-                    )..add(ComparisonLoadFromHistory(comparison)),
-                    child: const ComparisonResultsScreen(),
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Slot(
+                    letter: 'A',
+                    check: a,
+                    onChoose: () => _chooseCheck(context, (w) => bloc.add(ComparisonWoundASelected(w)), b),
+                    onClear: () => bloc.add(const ComparisonWoundADeselected()),
                   ),
                 ),
-              );
-            },
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                const SizedBox(width: AppSpacing.smd),
+                Expanded(
+                  child: _Slot(
+                    letter: 'B',
+                    check: b,
+                    onChoose: () => _chooseCheck(context, (w) => bloc.add(ComparisonWoundBSelected(w)), a),
+                    onClear: () => bloc.add(const ComparisonWoundBDeselected()),
                   ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.compare_arrows, color: Colors.blueGrey),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          comparison.createdAt != null
-                              ? 'Comparison result on ${DateFormat('yyyy-MM-dd').format(comparison.createdAt!)}'
-                              : 'Comparison result',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Size change: ${comparison.sizeChangePct.toStringAsFixed(1)}%',
-                          style: TextStyle(
-                            color: Colors.grey.shade600,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-      ],
+            const SizedBox(height: AppSpacing.md),
+            AppButton(
+              label: compareLabel,
+              leading: const Icon(Icons.compare),
+              onPressed: bothChosen ? () => _openResults(context) : null,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (differ)
+              const InfoBanner(message: kMeasuredDifferentlyText, tone: InfoBannerTone.neutral)
+            else
+              const InfoBanner(message: helperText, layout: InfoBannerLayout.caption),
+            const SizedBox(height: AppSpacing.lg),
+            SectionHeader(
+              title: 'Past comparisons',
+              actionLabel: state.comparisons.length > 3 ? 'View all' : null,
+              onAction: state.comparisons.length > 3
+                  ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => BlocProvider.value(value: bloc, child: const ComparisonHistoryScreen()),
+                      ))
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (!state.comparisonsLoaded)
+              const AppCard(child: StateView(kind: StateViewKind.loading, title: 'Loading comparisons…'))
+            else if (state.comparisonsError != null)
+              const AppCard(child: StateView(kind: StateViewKind.error, title: "Couldn't load comparisons"))
+            else if (state.comparisons.isEmpty)
+              const AppCard(child: StateView(kind: StateViewKind.empty, title: 'No comparisons yet'))
+            else
+              ListRowGroup(children: [
+                for (final c in state.comparisons.take(3))
+                  PastComparisonRow(
+                    comparison: c,
+                    checksByName: checksByName,
+                    onTap: () => openPastComparison(context, c),
+                  ),
+              ]),
+          ],
+        );
+      },
     );
   }
 }
 
-class _WoundSelectionCard extends StatelessWidget {
-  const _WoundSelectionCard({
-    required this.label,
-    this.wound,
-    required this.onTap,
-    required this.onClear,
-  });
+/// Opens a saved comparison (a fresh ComparisonBloc loads it, as before).
+void openPastComparison(BuildContext context, WoundComparisonModel comparison) {
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => BlocProvider(
+      create: (ctx) => ComparisonBloc(woundRepository: ctx.read<WoundRepository>())
+        ..add(ComparisonLoadFromHistory(comparison)),
+      child: const ComparisonResultsScreen(),
+    ),
+  ));
+}
 
-  final String label;
-  final WoundImageModel? wound;
-  final VoidCallback onTap;
+T _earlierLater<T>(WoundImageModel a, WoundImageModel b, T Function(WoundImageModel earlier, WoundImageModel later) f) {
+  final aFirst = a.createdAt != null && b.createdAt != null && a.createdAt!.isBefore(b.createdAt!);
+  return aFirst ? f(a, b) : f(b, a);
+}
+
+String _areaText(WoundImageModel check) {
+  final area = checkArea(check);
+  return formatArea(area.value, calibrated: area.calibrated, approximate: area.approximate);
+}
+
+/// One A / B slot: empty ("Choose check A") or the chosen check's photo,
+/// date and own area, with Change and Remove.
+class _Slot extends StatelessWidget {
+  const _Slot({required this.letter, required this.check, required this.onChoose, required this.onClear});
+
+  final String letter;
+  final WoundImageModel? check;
+  final VoidCallback onChoose;
   final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 220,
-      width: double.infinity,
-      child: Card(
-        elevation: 0,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: wound == null
-                    ? _buildEmptyState(context)
-                    : _buildSelectedState(context),
-              ),
-              if (wound != null)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: onClear,
-                  ),
+    final c = check;
+    if (c == null) {
+      return AppCard(
+        onTap: onChoose,
+        semanticLabel: 'Choose check $letter',
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 160),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const IconTile(icon: Icons.add_photo_alternate_outlined),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Choose check $letter',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.labelMd.copyWith(color: AppColors.primary),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      alignment: Alignment.center,
+      );
+    }
+    final date = c.createdAt == null ? '' : formatDate(c.createdAt!);
+    return AppCard(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            Icons.add_photo_alternate_outlined,
-            size: 48,
-            color: Colors.grey.shade400,
+          WoundImageFrame(
+            imageUrl: c.imageUrl,
+            cacheKey: woundImageCacheKey(c),
+            fit: BoxFit.cover,
+            cornerLabel: letter,
+            semanticLabel: 'Check $letter, $date',
+            heroTag: woundImageHeroTag(c.originalImageName, WoundImageView.photo),
           ),
-          const SizedBox(height: 12),
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w500,
-              color: Colors.grey.shade400,
-            ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(date, style: AppTypography.bodyMd.copyWith(color: AppColors.textHeading, fontWeight: FontWeight.w600)),
+          Text(_areaText(c), style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            children: [
+              AppButton(
+                label: 'Change',
+                variant: AppButtonVariant.text,
+                size: AppButtonSize.compact,
+                expand: false,
+                onPressed: onChoose,
+              ),
+              AppButton(
+                label: 'Remove',
+                variant: AppButtonVariant.text,
+                size: AppButtonSize.compact,
+                expand: false,
+                onPressed: onClear,
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildSelectedState(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outline.withValues(alpha: 0.2),
-              ),
+/// The check picker sheet (the list still comes from
+/// `ComparisonWoundsRefreshed`, unchanged).
+void _chooseCheck(BuildContext context, ValueChanged<WoundImageModel> onChosen, WoundImageModel? exclude) {
+  final bloc = context.read<ComparisonBloc>();
+  bloc.add(const ComparisonWoundsRefreshed());
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: AppColors.surface,
+    builder: (_) => DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.9,
+      expand: false,
+      builder: (sheetContext, controller) => BlocBuilder<ComparisonBloc, ComparisonState>(
+        bloc: bloc,
+        builder: (context, state) {
+          final checks = state.availableWounds.where((w) => w.originalImageName != exclude?.originalImageName).toList();
+          return Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('Choose a check', style: AppTypography.titleMd.copyWith(color: AppColors.textHeading)),
+                ),
+                const SizedBox(height: AppSpacing.smd),
+                Expanded(
+                  child: state.availableWounds.isEmpty && state.status == ComparisonStatus.loading
+                      ? const StateView(kind: StateViewKind.loading, title: 'Loading checks…')
+                      : checks.isEmpty
+                          ? const StateView(kind: StateViewKind.empty, title: 'No other checks to compare')
+                          : ListView.builder(
+                              controller: controller,
+                              itemCount: checks.length,
+                              itemBuilder: (context, i) {
+                                final w = checks[i];
+                                return ListRow(
+                                  leading: ExcludeSemantics(
+                                    child: WoundThumbnail(
+                                      imageUrl: w.imageUrl,
+                                      cacheKey: woundImageCacheKey(w),
+                                      semanticLabel: 'Wound photo',
+                                    ),
+                                  ),
+                                  title: w.createdAt == null ? 'Date not recorded' : formatDate(w.createdAt!),
+                                  subtitle: w.createdAt == null ? null : formatTime(w.createdAt!),
+                                  value: _areaText(w),
+                                  valueSemanticsLabel: spokenArea(_areaText(w)),
+                                  onTap: () {
+                                    onChosen(w);
+                                    Navigator.of(context).pop();
+                                  },
+                                );
+                              },
+                            ),
+                ),
+              ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: CachedNetworkImage(
-              imageUrl: wound!.imageUrl,
-              fit: BoxFit.cover,
-              placeholder: (context, url) =>
-                  const Center(child: CircularProgressIndicator()),
-              errorWidget: (context, url, error) =>
-                  const Icon(Icons.broken_image),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
-      ],
-    );
-  }
+          );
+        },
+      ),
+    ),
+  );
 }

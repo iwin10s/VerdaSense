@@ -81,34 +81,63 @@ class _WoundImageFrameState extends State<WoundImageFrame> {
     widget.onRetry?.call();
   }
 
+  /// Frames shorter than this show the message as an icon only (the text
+  /// stays in semantics), so small frames never overflow and text is never
+  /// shrunk below 14px.
+  static const double compactMessageHeight = 160;
+
   Widget _message(IconData icon, String text, {bool retry = false}) => ColoredBox(
         color: AppColors.surfaceSubtle,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: AppColors.textSecondary),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
-                ),
-                if (retry) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  AppButton(
-                    label: 'Try again',
-                    variant: AppButtonVariant.tonal,
-                    size: AppButtonSize.compact,
-                    expand: false,
-                    onPressed: _retry,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < compactMessageHeight;
+            if (compact) {
+              return Semantics(
+                label: text,
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(child: Icon(icon, color: AppColors.textSecondary)),
+                      if (retry)
+                        IconButton(
+                          tooltip: 'Try again',
+                          icon: const Icon(Icons.refresh, color: AppColors.primary),
+                          onPressed: _retry,
+                        ),
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
+                ),
+              );
+            }
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: AppColors.textSecondary),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
+                    ),
+                    if (retry) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      AppButton(
+                        label: 'Try again',
+                        variant: AppButtonVariant.tonal,
+                        size: AppButtonSize.compact,
+                        expand: false,
+                        onPressed: _retry,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       );
 

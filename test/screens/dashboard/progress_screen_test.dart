@@ -7,7 +7,6 @@ import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/dashboard/views/dashboard_screen.dart';
-import 'package:verdasense/screens/dashboard/widgets/tissue_view.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
@@ -77,7 +76,7 @@ void main() {
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: const Scaffold(body: DashboardScreen()),
+        home: Scaffold(body: DashboardScreen(clock: () => DateTime(2026, 11, 15))),
       ),
     ));
     dashboard.add(const DashboardStarted());
@@ -242,13 +241,40 @@ void main() {
     expect(find.byType(RefreshProgressIndicator), findsNothing);
   });
 
-  testWidgets('Tissue pill shows the hosted timeline', (tester) async {
+  testWidgets('Tissue: compact rows for checks with data only, newest first, Latest tag, missing line',
+      (tester) async {
+    wounds.emit(mixed()); // 2 box checks without data, 2 mask checks with data
+    await pumpProgress(tester);
+    await tester.tap(find.text('Tissue'));
+    await tester.pump();
+    final rows = tester.widgetList<TissueCompositionBar>(find.byType(TissueCompositionBar)).toList();
+    expect(rows, hasLength(2));
+    expect(rows.every((r) => r.variant == TissueBarVariant.compact), isTrue);
+    expect(rows.first.dateLabel, '2\u00A0Nov', reason: 'newest first');
+    expect(rows.first.tag, isNotNull);
+    expect(rows.last.tag, isNull);
+    expect(find.text(DashboardScreen.missingTissueText(2)), findsOneWidget);
+    expect(find.byType(CheckListRow), findsNothing);
+  });
+
+  testWidgets('Tissue: no data anywhere shows the calm empty state', (tester) async {
+    wounds.emit([_check('a', DateTime(2026, 10, 1)), _check('b', DateTime(2026, 10, 9))]);
+    await pumpProgress(tester);
+    await tester.tap(find.text('Tissue'));
+    await tester.pump();
+    expect(find.text(DashboardScreen.noTissueTitle), findsOneWidget);
+    expect(find.text(DashboardScreen.noTissueMessage), findsOneWidget);
+  });
+
+  testWidgets('Tissue: tapping a row opens that check', (tester) async {
     wounds.emit(mixed());
     await pumpProgress(tester);
     await tester.tap(find.text('Tissue'));
     await tester.pump();
-    expect(find.byType(TissueView), findsOneWidget);
-    expect(find.byType(CheckListRow), findsNothing);
+    await tester.tap(find.byType(TissueCompositionBar).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<AnalysisResultsScreen>(find.byType(AnalysisResultsScreen)).check!.originalImageName, 'mask1');
   });
 
   testWidgets('history is built lazily (90 checks, far fewer rows built)', (tester) async {

@@ -56,9 +56,11 @@ abstract final class AppColors {
   static const Color tissueSloughEdge = Color(0xFFA16207);
   static const Color tissueNecroticEdge = Color(0xFF0F172A);
 
-  // Comparison overlay legend
-  static const Color overlayHealed = Color(0xFF86EFAC);
-  static const Color overlayRemaining = Color(0xFFFCA5A5);
+  // Comparison overlay: two neutral colours (no green / red verdict), the
+  // overlap striped in their mix (decision AO, C3).
+  static const Color compareEarlier = Color(0xFF2563EB); // primary
+  static const Color compareLater = Color(0xFF64748B); // slate
+  static const Color compareBoth = Color(0xFF446BBB); // mix of the two
 
   // Modal barrier: #0F172A at 45%
   static const Color scrimBase = Color(0xFF0F172A);

@@ -5,6 +5,8 @@ import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
+import 'package:verdasense/screens/comparison/widgets/comparison_change.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/theme/app_theme.dart';
 
 import '../../support/fake_wound_repository.dart';
@@ -85,19 +87,26 @@ void main() {
 
   testWidgets('ComparePicker shows the A/B slots and the site’s recent results',
       (tester) async {
-    final bloc = _bloc(_repo(), const ComparisonStarted(woundType: 'Leg'));
+    final repo = _repo();
+    final bloc = _bloc(repo, const ComparisonStarted(woundType: 'Leg'));
+    final dashboard = DashboardBloc(woundRepository: repo)..add(const DashboardStarted());
+    addTearDown(dashboard.close);
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light(),
       home: Scaffold(
-        body: BlocProvider.value(value: bloc, child: const ComparePicker()),
+        body: MultiBlocProvider(
+          providers: [BlocProvider.value(value: bloc), BlocProvider.value(value: dashboard)],
+          child: const ComparePicker(),
+        ),
       ),
     ));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Select Image A'), findsOneWidget);
-    expect(find.text('Select Image B'), findsOneWidget);
-    expect(find.text('Recent Comparison Results'), findsOneWidget);
-    expect(find.textContaining('Size change'), findsOneWidget, reason: 'only the Leg comparison');
+    expect(find.text('Choose check A'), findsOneWidget);
+    expect(find.text('Choose check B'), findsOneWidget);
+    expect(find.text('Past comparisons'), findsOneWidget);
+    expect(find.byType(PastComparisonRow), findsOneWidget, reason: 'only the Leg comparison');
+    expect(find.textContaining('Size change'), findsNothing, reason: 'the stored pixel ratio is not shown');
     expect(bloc.state.status, isNot(ComparisonStatus.failure));
   });
 

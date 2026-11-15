@@ -4,7 +4,6 @@ import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
-import 'package:verdasense/screens/dashboard/widgets/tissue_view.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
@@ -27,6 +26,14 @@ class DashboardScreen extends StatefulWidget {
 
   static const String trendHeading = 'Wound size trend';
   static const String historyHeading = 'Check history';
+
+  static const String noTissueTitle = 'No tissue breakdown yet';
+  static const String noTissueMessage = 'Newer checks include a tissue breakdown.';
+
+  /// "n earlier checks have no tissue breakdown."
+  static String missingTissueText(int n) =>
+      n == 1 ? '1 earlier check has no tissue breakdown.' : '$n earlier checks have no tissue breakdown.';
+
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -112,7 +119,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         } else if (!hasData) {
           body = [_box(const AppCard(child: StateView(kind: StateViewKind.empty, title: 'No checks yet')))];
         } else if (_view == 1) {
-          body = [_box(TissueView(wounds: wounds))];
+          body = _tissueSlivers(wounds);
         } else {
           body = _woundSizeSlivers(wounds);
         }
@@ -161,6 +168,83 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageMargin),
         sliver: SliverToBoxAdapter(child: child),
       );
+
+  /// Progress — Tissue (decision AO): compact rows for checks with tissue
+  /// data, newest first; the newest is tagged "Latest"; tap opens the check.
+  List<Widget> _tissueSlivers(List<WoundImageModel> wounds) {
+    final newestFirst = checkRowsOf(wounds).map((r) => r.check).toList();
+    final withData = newestFirst.where((c) => c.tissueComposition != null).toList();
+    final missing = newestFirst.length - withData.length;
+    if (withData.isEmpty) {
+      return [
+        _box(const AppCard(
+          child: StateView(kind: StateViewKind.empty, title: DashboardScreen.noTissueTitle, message: DashboardScreen.noTissueMessage, icon: Icons.layers_outlined),
+        )),
+      ];
+    }
+    final now = widget.clock();
+    return [
+      _box(SectionHeader(
+        title: 'Tissue over time',
+        trailingText: withData.length == 1 ? '1 check' : '${withData.length} checks',
+      )),
+      _box(const SizedBox(height: AppSpacing.sm)),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pageMargin),
+        sliver: DecoratedSliver(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadii.lgAll,
+            border: Border.all(color: AppColors.border),
+          ),
+          sliver: SliverList.builder(
+            itemCount: withData.length,
+            itemBuilder: (context, i) {
+              final check = withData[i];
+              final c = check.tissueComposition!;
+              final at = check.createdAt;
+              return Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (i > 0)
+                      const Divider(height: 1, thickness: 1, indent: AppSpacing.md, endIndent: AppSpacing.md, color: AppColors.divider),
+                    Semantics(
+                      button: true,
+                      hint: 'Opens this check',
+                      child: InkWell(
+                        onTap: () => _openCheck(check),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.smd),
+                          child: TissueCompositionBar(
+                            variant: TissueBarVariant.compact,
+                            dateLabel: at == null ? CheckListRow.noDateLabel : formatDateCompact(at, now: now),
+                            tag: i == 0
+                                ? const StatusChip(label: 'Latest', icon: Icons.schedule, tone: StatusTone.primary, size: ChipSize.sm)
+                                : null,
+                            granulationPercent: c.granulationPercent,
+                            sloughPercent: c.sloughPercent,
+                            necroticPercent: c.necroticPercent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      if (missing > 0) ...[
+        _box(const SizedBox(height: AppSpacing.smd)),
+        _box(InfoBanner(message: DashboardScreen.missingTissueText(missing), layout: InfoBannerLayout.caption)),
+      ],
+      _box(const SizedBox(height: AppSpacing.smd)),
+      _box(const InfoBanner(message: kAiMeasuredCaption, layout: InfoBannerLayout.caption)),
+    ];
+  }
 
   List<Widget> _woundSizeSlivers(List<WoundImageModel> wounds) {
     final site = groupWoundSites(wounds).first;

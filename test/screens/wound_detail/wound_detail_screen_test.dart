@@ -91,7 +91,7 @@ void main() {
   testWidgets('opens on the requested tab; Compare hosts the picker', (tester) async {
     await pumpDetail(tester, tab: WoundDetailTab.compare);
     expect(find.byType(ComparePicker), findsOneWidget);
-    expect(find.text('Select Image A'), findsOneWidget);
+    expect(find.text('Choose check A'), findsOneWidget);
   });
 
   testWidgets('closing resets the shared AnalysisBloc to every site', (tester) async {

@@ -16,6 +16,10 @@ class FakeWoundRepository implements WoundRepository {
   /// Fails the wounds stream (Home's error state).
   void fail(Object error) => _wounds.addError(error);
 
+  @override
+  Future<List<WoundImageModel>> getWoundsByImageNames(List<String> imageNames) async =>
+      [for (final w in _last ?? const <WoundImageModel>[]) if (imageNames.contains(w.originalImageName)) w];
+
   /// How many times getWounds() was called (re-subscriptions).
   int getWoundsCalls = 0;
 

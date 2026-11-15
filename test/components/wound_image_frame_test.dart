@@ -142,4 +142,17 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(FullScreenImageViewer), findsOneWidget);
   });
+
+  testWidgets('small frames: icon-only message (text in semantics), no overflow', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpComponent(
+      tester,
+      const SizedBox(width: 140, child: WoundImageFrame(imageUrl: null, aspectRatio: 1, semanticLabel: 'A, photo')),
+      textScale: 2.0,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text(WoundImageFrame.noImageText), findsNothing);
+    expect(find.bySemanticsLabel(RegExp(WoundImageFrame.noImageText)), findsOneWidget);
+    handle.dispose();
+  });
 }

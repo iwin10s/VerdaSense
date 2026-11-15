@@ -1,182 +1,56 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
-import 'package:verdasense/components/my_app_bar.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
-import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
-import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
-import 'package:wound_repository/wound_repository.dart';
+import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
+import 'package:verdasense/screens/comparison/widgets/comparison_change.dart';
+import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 
-/// All saved comparisons, from the nearest [ComparisonBloc] (push it with
-/// `BlocProvider.value`).
+/// All saved comparisons for the wound, from the nearest [ComparisonBloc]
+/// (pushed with `BlocProvider.value`). Each row's change comes from the two
+/// checks (`comparisonChange`), never the stored pixel ratio (decision AO).
 class ComparisonHistoryScreen extends StatelessWidget {
   const ComparisonHistoryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final checksByName = {
+      for (final w in context.watch<DashboardBloc>().state.allWounds) w.originalImageName: w,
+    };
     return Scaffold(
-      appBar: MyAppBar(title: 'Comparison History'),
-      // History comes from the nearest ComparisonBloc (per site when it was
-      // started with a woundType), not a stream opened in build().
+      appBar: const AppTopBar.detail(title: 'Past comparisons'),
       body: BlocBuilder<ComparisonBloc, ComparisonState>(
         builder: (context, state) {
+          final Widget body;
           if (!state.comparisonsLoaded) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+            body = const AppCard(child: StateView(kind: StateViewKind.loading, title: 'Loading comparisons…'));
+          } else if (state.comparisonsError != null) {
+            body = const AppCard(child: StateView(kind: StateViewKind.error, title: "Couldn't load comparisons"));
+          } else if (state.comparisons.isEmpty) {
+            body = const AppCard(child: StateView(kind: StateViewKind.empty, title: 'No comparisons yet'));
+          } else {
+            body = ListRowGroup(children: [
+              for (final c in state.comparisons)
+                PastComparisonRow(
+                  comparison: c,
+                  checksByName: checksByName,
+                  onTap: () => openPastComparison(context, c),
+                ),
+            ]);
           }
-
-          if (state.comparisonsError != null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: Colors.grey.shade400,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Failed to load comparison history',
-                    style: TextStyle(color: Colors.grey.shade600),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            );
-          }
-
-          final comparisons = state.comparisons;
-
-          if (comparisons.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.compare_arrows,
-                    size: 48,
-                    color: Colors.grey.shade400,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No comparison results yet',
-                    style: TextStyle(color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: comparisons.length,
-            itemBuilder: (context, index) {
-              final comparison = comparisons[index];
-              return _ComparisonCard(comparison: comparison);
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ComparisonCard extends StatelessWidget {
-  final WoundComparisonModel comparison;
-  const _ComparisonCard({required this.comparison});
-
-  @override
-  Widget build(BuildContext context) {
-    final dateString = comparison.createdAt != null
-        ? DateFormat('yyyy-MM-dd').format(comparison.createdAt!)
-        : 'Unknown date';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          // Navigate to comparison results screen with saved comparison data
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => BlocProvider(
-                create: (ctx) => ComparisonBloc(
-                  woundRepository: ctx.read<WoundRepository>(),
-                )..add(ComparisonLoadFromHistory(comparison)),
-                child: const ComparisonResultsScreen(),
-              ),
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageMargin,
+              AppSpacing.md,
+              AppSpacing.pageMargin,
+              AppSpacing.xl,
             ),
+            children: [body],
           );
         },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  Icons.compare_arrows,
-                  color: Colors.blueGrey,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Comparison on $dateString',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Size change: ${comparison.sizeChangePct.toStringAsFixed(1)}%',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: comparison.sizeChangePct >= 0
-                                ? Colors.red
-                                : Colors.green,
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
-                    if (comparison.previousDate != null &&
-                        comparison.currentDate != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '${DateFormat('MMM dd, yyyy').format(comparison.previousDate!)} → ${DateFormat('MMM dd, yyyy').format(comparison.currentDate!)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade600,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: Colors.grey.shade400,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 }
-

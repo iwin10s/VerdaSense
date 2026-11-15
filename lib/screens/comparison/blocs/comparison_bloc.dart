@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/theme/app_colors.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import 'comparison_event.dart';
@@ -99,14 +100,19 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
   Future<List<WoundImageModel>> _availableForSite(List<WoundImageModel> wounds) async {
     final siteWounds = wounds.where(_inSite).toList();
     _siteImageNames = {for (final w in siteWounds) w.originalImageName};
-    final List<WoundImageModel> availableWounds = [];
-    for (final wound in siteWounds) {
+    // One overlay lookup per check, all at once (same result and order as
+    // the old one-by-one loop; a failed lookup still just drops that check).
+    final hasOverlay = await Future.wait(siteWounds.map((wound) async {
       try {
-        final overlayUrl = await _woundRepository.getOverlayUrl(wound.originalImageName);
-        if (overlayUrl != null) availableWounds.add(wound);
-      } catch (_) {}
-    }
-    return availableWounds;
+        return await _woundRepository.getOverlayUrl(wound.originalImageName) != null;
+      } catch (_) {
+        return false;
+      }
+    }));
+    return [
+      for (var i = 0; i < siteWounds.length; i++)
+        if (hasOverlay[i]) siteWounds[i],
+    ];
   }
 
   // Set user selection for wound A (for compare progress screen)
@@ -544,26 +550,27 @@ Future<IsolateResult> processComparisonTask(OverlayTaskData data) async {
       }
     }
 
-    // --- COLORING LOGIC ---
-    // Green = Healed (was in previous wound, not in current)
-    // Red = Remaining wound (in current wound, including overlap)
+    // --- COLORING LOGIC (decision AO, C3) ---
+    // Two neutral colours, no green / red verdict:
+    //   earlier only = primary (plain fill), later only = slate (dotted),
+    //   both = striped mix.
+    // Each region's edge is drawn solid in its colour. Primary and slate are
+    // only ~1.1:1 apart in contrast, so the three fills also differ by
+    // pattern (plain / dots / stripes) and are never told apart by colour
+    // alone.
     if (isWhiteA && !isWhiteB) {
-      // Healed area (only in previous, not in current)
+      _assignRgba(output, i, _earlier, isBorderA ? 255 : 70);
+    } else if (isWhiteB && !isWhiteA) {
+      final dot = x % 6 < 2 && y % 6 < 2;
+      _assignRgba(output, i, _later, isBorderB ? 255 : (dot ? 230 : 45));
+    } else if (isWhiteA && isWhiteB) {
       if (isBorderA) {
-        // Strong Green border for healed area
-        _assignColor(output, i, 0, 255, 0, 255);
+        _assignRgba(output, i, _earlier, 255);
+      } else if (isBorderB) {
+        _assignRgba(output, i, _later, 255);
       } else {
-        // Faint Green fill for healed area
-        _assignColor(output, i, 0, 255, 0, 50);
-      }
-    } else if (isWhiteB) {
-      // Remaining wound (in current, including overlap with previous)
-      if (isBorderB) {
-        // Strong Red border for remaining wound
-        _assignColor(output, i, 255, 0, 0, 255);
-      } else {
-        // Faint Red fill for remaining wound
-        _assignColor(output, i, 255, 0, 0, 50);
+        final stripe = (x + y) % 10 < 3;
+        _assignRgba(output, i, _both, stripe ? 220 : 90);
       }
     } else {
       // Background
@@ -583,6 +590,16 @@ Future<IsolateResult> processComparisonTask(OverlayTaskData data) async {
 }
 
 // Helper to keep the loop clean
+/// The overlay's RGB colours, from the theme tokens.
+final List<int> _earlier = _rgb(AppColors.compareEarlier);
+final List<int> _later = _rgb(AppColors.compareLater);
+final List<int> _both = _rgb(AppColors.compareBoth);
+
+List<int> _rgb(ui.Color c) => [(c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round()];
+
+void _assignRgba(Uint8List list, int i, List<int> rgb, int a) =>
+    _assignColor(list, i, rgb[0], rgb[1], rgb[2], a);
+
 void _assignColor(Uint8List list, int i, int r, int g, int b, int a) {
   list[i] = r;
   list[i + 1] = g;

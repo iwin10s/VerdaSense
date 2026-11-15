@@ -1709,6 +1709,20 @@ class _ImageFrameSection extends StatelessWidget {
       const _Label('no image; error with Try again'),
       const WoundImageFrame(imageUrl: null, semanticLabel: 'No image'),
       WoundImageFrame(imageUrl: 'https://invalid.example/none.jpg', semanticLabel: 'Broken', onRetry: _noop),
+      // Small frames (under 160pt tall): icon-only message, text in semantics.
+      const Row(children: [
+        SizedBox(width: 140, child: WoundImageFrame(imageUrl: null, aspectRatio: 1, semanticLabel: 'Small, no image')),
+        SizedBox(width: AppSpacing.md),
+        SizedBox(
+          width: 140,
+          child: WoundImageFrame(
+            imageUrl: 'https://invalid.example/none.jpg',
+            aspectRatio: 1,
+            semanticLabel: 'Small, broken',
+            onRetry: _noop,
+          ),
+        ),
+      ]),
       const _Label('Tap the first frame to open the full-screen viewer'),
     ]);
   }
@@ -1743,8 +1757,9 @@ class _ThemeSections extends StatelessWidget {
     ('tissueGranulation', AppColors.tissueGranulation),
     ('tissueSlough', AppColors.tissueSlough),
     ('tissueNecrotic', AppColors.tissueNecrotic),
-    ('overlayHealed', AppColors.overlayHealed),
-    ('overlayRemaining', AppColors.overlayRemaining),
+    ('compareEarlier', AppColors.compareEarlier),
+    ('compareLater', AppColors.compareLater),
+    ('compareBoth', AppColors.compareBoth),
     ('chartGrid', AppColors.chartGrid),
     ('measureLine', AppColors.measureLine),
     ('measurePoint', AppColors.measurePoint),
