@@ -1,0 +1,268 @@
+import 'dart:async';
+
+import 'package:appointment_repository/appointment_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:home_repository/home_repository.dart';
+import 'package:user_repository/user_repository.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/screens/home/views/home_screen.dart';
+import 'package:verdasense/screens/home/widgets/greeting_card.dart';
+import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
+import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
+import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
+import 'package:verdasense/theme/app_theme.dart';
+import 'package:wound_repository/wound_repository.dart';
+
+import '../../support/fake_wound_repository.dart';
+import '../auth/auth_test_harness.dart';
+
+class _Appointments implements AppointmentRepository {
+  final controller = StreamController<List<Appointment>>.broadcast();
+
+  @override
+  Stream<List<Appointment>> getAppointments() => controller.stream;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// AppButton draws its label with Text.rich, so match on the label.
+Finder _button(String label) => find.byWidgetPredicate((w) => w is AppButton && w.label == label);
+
+WoundImageModel _check(String name, {String? site, required DateTime at, double? ppc, double side = 10}) =>
+    WoundImageModel(
+      userId: 'u1',
+      // Empty: no real image load (the cache plugin isn't available in tests).
+      imageUrl: '',
+      originalImageName: name,
+      boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+      createdAt: at,
+      woundType: site,
+      pixelsPerCm: ppc,
+    );
+
+void main() {
+  late FakeWoundRepository wounds;
+  late _Appointments appointments;
+  late HomeBloc home;
+  late ProfileBloc profile;
+
+  setUp(() {
+    wounds = FakeWoundRepository();
+    appointments = _Appointments();
+    home = HomeBloc(
+      homeRepository: SupabaseHomeRepo(woundRepository: wounds),
+      appointmentRepository: appointments,
+    );
+    profile = ProfileBloc(userRepository: FakeUserRepository());
+  });
+
+  tearDown(() async {
+    await home.close();
+    await profile.close();
+    await wounds.close();
+    await appointments.controller.close();
+  });
+
+  // The bloc's streams need real async time (the widget test clock is fake),
+  // as in app_shell_test.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    String name = 'Wing Teng',
+    String? clinic,
+    double width = 393,
+    double height = 2000,
+    double textScale = 1.0,
+    DateTime? now,
+  }) async {
+    tester.view.physicalSize = Size(width, height) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    profile.add(ProfileStarted(MyUser(userId: 'u1', email: 'w@example.com', name: name, clinicName: clinic)));
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: home),
+          BlocProvider.value(value: profile),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: Scaffold(body: HomeScreen(clock: () => now ?? DateTime(2026, 11, 15, 9))),
+        ),
+      ),
+    );
+    home.add(const HomeStarted());
+    await settle(tester);
+  }
+
+  testWidgets('loading: greeting + loading state', (tester) async {
+    await pumpHome(tester);
+    // No wounds emitted yet: still loading.
+    expect(find.text('Good morning, Wing Teng'), findsOneWidget);
+    expect(find.text('Loading your wounds…'), findsOneWidget);
+  });
+
+  testWidgets('error: calm message and "Try again" re-subscribes', (tester) async {
+    await pumpHome(tester);
+    wounds.fail(Exception('socket closed'));
+    await settle(tester);
+    expect(find.text("Couldn't load your wounds"), findsOneWidget);
+    expect(find.textContaining('socket'), findsNothing, reason: 'raw errors are not shown');
+
+    wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
+    await tester.tap(_button('Try again'));
+    await settle(tester);
+    expect(find.text('Monitored wounds'), findsOneWidget);
+  });
+
+  testWidgets('new patient: welcome, first-photo card, appointment card', (tester) async {
+    await pumpHome(tester);
+    wounds.emit(const []);
+    await settle(tester);
+    expect(find.text('Welcome, Wing Teng'), findsOneWidget);
+    expect(find.text(HomeScreen.newPatientMessage), findsOneWidget);
+    expect(find.text('Start tracking your wound'), findsOneWidget);
+    expect(_button('Take first photo'), findsOneWidget);
+    expect(find.text('No upcoming appointments'), findsOneWidget);
+    expect(_button('Book one'), findsOneWidget);
+    expect(_button(HomeScreen.newWoundCheckLabel), findsNothing);
+  });
+
+  testWidgets('returning: greeting by time, last check, "2 wounds", caption, button',
+      (tester) async {
+    await pumpHome(tester, now: DateTime(2026, 11, 15, 19));
+    wounds.emit([
+      _check('b.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10, side: 40),
+      _check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
+      _check('c.jpg', at: DateTime(2026, 9, 3)),
+    ]);
+    await settle(tester);
+    expect(find.text('Good evening, Wing Teng'), findsOneWidget);
+    expect(find.text('Last check: 14 Oct 2026'), findsOneWidget);
+    expect(find.text('2 wounds'), findsOneWidget);
+    expect(find.byType(WoundSummaryCard), findsNWidgets(2));
+    expect(find.text(HomeScreen.aiCaption), findsOneWidget);
+    expect(_button(HomeScreen.newWoundCheckLabel), findsOneWidget);
+  });
+
+  testWidgets('card: cm² area, change since the earlier check, cache key', (tester) async {
+    await pumpHome(tester);
+    // 40×40 px at 10 px/cm = 16 cm²; earlier 50×50 = 25 cm².
+    wounds.emit([
+      _check('b.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10, side: 40),
+      _check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
+    ]);
+    await settle(tester);
+    expect(find.text('1 wound'), findsOneWidget);
+    expect(find.text('16.0 cm²'), findsOneWidget);
+    final chip = tester.widget<AreaDeltaChip>(find.byType(AreaDeltaChip));
+    expect(chip.delta, closeTo(-9, 1e-9));
+    expect(chip.unit, DeltaUnit.cm2);
+    expect(chip.suffix, 'since 7 Oct 2026');
+    final thumb = tester.widget<WoundThumbnail>(find.byType(WoundThumbnail));
+    expect(thumb.cacheKey, 'u1/b.jpg');
+  });
+
+  testWidgets('card: px² without a scale; no change shown without an earlier comparable check',
+      (tester) async {
+    await pumpHome(tester);
+    wounds.emit([
+      _check('b.jpg', site: 'Arm', at: DateTime(2026, 10, 14), side: 20),
+      _check('a.jpg', site: 'Arm', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
+    ]);
+    await settle(tester);
+    expect(find.text('400 px²'), findsOneWidget);
+    expect(find.byType(AreaDeltaChip), findsNothing, reason: 'px² is never compared with cm²');
+  });
+
+  testWidgets('checks without a wound type show "Unnamed wound"', (tester) async {
+    await pumpHome(tester);
+    wounds.emit([_check('a.jpg', at: DateTime(2026, 10, 14))]);
+    await settle(tester);
+    expect(find.text('Unnamed wound'), findsOneWidget);
+    expect(find.text('Default Wound'), findsNothing);
+  });
+
+  testWidgets('card is one button labelled with name, area and "View wound details"',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpHome(tester);
+    wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
+    await settle(tester);
+    final node = tester.getSemantics(find.byType(WoundSummaryCard));
+    expect(node.label, 'Left leg, 1.0 cm², View wound details',
+        reason: 'one summary, nothing read twice');
+    expect(node.flagsCollection.isButton, isTrue);
+    handle.dispose();
+  });
+
+  testWidgets('appointment: date, time and clinic; clinic line hidden when empty', (tester) async {
+    await pumpHome(tester, clinic: 'Specialist Wound Care Clinic');
+    wounds.emit(const []);
+    appointments.controller.add([
+      Appointment(
+        id: '1',
+        userId: 'u1',
+        date: DateTime(2099, 10, 23),
+        time: '10:30:00',
+        patientName: 'W',
+        phone: '0',
+        status: 'confirmed',
+      ),
+    ]);
+    await settle(tester);
+    expect(find.text('Next appointment'), findsOneWidget);
+    expect(find.text('Booked'), findsOneWidget);
+    expect(find.text('23 Oct 2099, 10:30 AM'), findsOneWidget);
+    expect(find.text('Specialist Wound Care Clinic'), findsOneWidget);
+    expect(_button('View'), findsOneWidget);
+
+    await pumpHome(tester, clinic: '');
+    await settle(tester);
+    final section = tester.widget<NextAppointmentSection>(find.byType(NextAppointmentSection));
+    expect(section.clinicName, '');
+    expect(find.text('Specialist Wound Care Clinic'), findsNothing);
+  });
+
+  testWidgets('no name: greeting only', (tester) async {
+    await pumpHome(tester, name: '');
+    wounds.emit(const []);
+    await settle(tester);
+    expect(find.text('Welcome'), findsOneWidget);
+    expect(tester.widget<GreetingCard>(find.byType(GreetingCard)).title, 'Welcome');
+  });
+
+  for (final returning in [false, true]) {
+    testWidgets('no overflow at 360pt, text scale 2.0 (${returning ? 'returning' : 'new'})',
+        (tester) async {
+      await pumpHome(tester, width: 360, height: 640, textScale: 2.0, clinic: 'Specialist Wound Care Clinic');
+      wounds.emit(returning
+          ? [
+              _check('b.jpg', site: 'Left leg below the knee', at: DateTime(2026, 10, 14), ppc: 10, side: 40),
+              _check('a.jpg', site: 'Left leg below the knee', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
+              _check('c.jpg', site: 'Head', at: DateTime(2026, 9, 3), ppc: 10),
+            ]
+          : const []);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      // Scroll through everything so off-screen parts are laid out too.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(NextAppointmentSection), findsOneWidget);
+    });
+  }
+}

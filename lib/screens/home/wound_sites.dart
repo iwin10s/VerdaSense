@@ -17,6 +17,22 @@ const String kDefaultWoundSite = 'Default Wound';
 /// The site a check belongs to.
 String woundSiteOf(WoundImageModel check) => check.woundType ?? kDefaultWoundSite;
 
+/// How [kDefaultWoundSite] is shown to the patient (decision AI). Display
+/// only: the stored value stays [kDefaultWoundSite].
+const String kUnnamedWoundLabel = 'Unnamed wound';
+
+/// The name to show for [site]: [kUnnamedWoundLabel] for checks saved
+/// without a wound type, else the site as stored.
+String woundSiteLabel(String site) =>
+    site == kDefaultWoundSite ? kUnnamedWoundLabel : site;
+
+/// Stable image-cache key for a check's photo (WoundThumbnail.cacheKey,
+/// decision AG). Signed URLs change on every load; the stored filename is a
+/// timestamp and wound photos are never re-uploaded, so this key never
+/// points at a different image.
+String woundImageCacheKey(WoundImageModel check) =>
+    '${check.userId}/${check.originalImageName}';
+
 /// One wound site and its checks.
 class WoundSiteSummary {
   const WoundSiteSummary({

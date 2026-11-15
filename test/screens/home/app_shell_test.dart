@@ -33,6 +33,10 @@ class _FakeAppointments implements AppointmentRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// AppButton draws its label with Text.rich, so match on the label.
+Finder _button(String label) =>
+    find.byWidgetPredicate((w) => w is AppButton && w.label == label);
+
 /// A bottom-nav item by its label (the same words appear in titles too).
 Finder _nav(String label) =>
     find.descendant(of: find.byType(AppBottomNav), matching: find.text(label));
@@ -66,13 +70,10 @@ void main() {
     await dashboard.close();
   });
 
-  Future<void> pumpShell(WidgetTester tester) async {
-    // Navigation test, not a layout test: 600pt wide, because the old Home
-    // section header overflows at phone width with the test font (much wider
-    // than Inter). R2 replaces it and its tests check 360pt and text scale
-    // 2.0; the R1 top bar and avatar are checked there by their component
-    // tests.
-    tester.view.physicalSize = const Size(600, 1000) * tester.view.devicePixelRatio;
+  Future<void> pumpShell(WidgetTester tester, {double width = 393}) async {
+    // Navigation test at phone size; layout at 360pt / text scale 2.0 is
+    // checked in home_screen_test and the component tests.
+    tester.view.physicalSize = Size(width, 852) * tester.view.devicePixelRatio;
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
       MultiRepositoryProvider(
@@ -133,9 +134,12 @@ void main() {
     expect(currentTab(tester), AppTab.appointments.index);
   });
 
-  testWidgets('Home "Capture Wound" pushes the upload flow; the tab stays Home', (tester) async {
-    await pumpShell(tester);
-    await tester.tap(find.text('Capture Wound'));
+  testWidgets('Home "Take first photo" pushes the upload flow; the tab stays Home',
+      (tester) async {
+    // 600pt: the old Upload screen (rebuilt last) overflows at phone width
+    // with the test font. Home itself is checked at 360pt in home_screen_test.
+    await pumpShell(tester, width: 600);
+    await tester.tap(_button('Take first photo'));
     await _steps(tester);
     expect(find.byType(UploadMainScreen), findsOneWidget);
     expect(find.widgetWithText(AppTopBar, 'New wound check'), findsOneWidget);
@@ -150,7 +154,16 @@ void main() {
     await pumpShell(tester);
     expect(find.text('Comparison'), findsNothing);
     expect(find.text('Overview'), findsNothing);
-    expect(find.text('Capture Wound'), findsOneWidget);
+    expect(_button('Take first photo'), findsOneWidget);
+  });
+
+  testWidgets('Home "Book one" switches to the Appointments tab (decision AI, option A)',
+      (tester) async {
+    await pumpShell(tester);
+    await tester.ensureVisible(_button('Book one'));
+    await tester.tap(_button('Book one'));
+    await _steps(tester);
+    expect(currentTab(tester), AppTab.appointments.index);
   });
 
   testWidgets('switching back to Home refreshes it (appointments re-read)', (tester) async {

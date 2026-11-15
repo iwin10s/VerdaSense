@@ -1,10 +1,14 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
-import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
+import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/screens/home/home_greeting.dart';
+import 'package:verdasense/screens/home/widgets/greeting_card.dart';
+import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
+import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/upload/upload_flow.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 import 'package:verdasense/theme/app_spacing.dart';
@@ -12,8 +16,21 @@ import 'package:verdasense/theme/app_spacing.dart';
 import '../../../main.dart';
 import 'app_shell.dart';
 
+/// Home tab (component_inventory.md §6 Home, R2, decision AI).
+///
+/// Returning patient: greeting, wound carousel, AI caption, "New wound
+/// check", next appointment. New patient: welcome, "Take first photo" card,
+/// next appointment. Plus loading and error states (not in Stitch).
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.clock = DateTime.now});
+
+  /// The device clock, for the time-of-day greeting (replaceable in tests).
+  final DateTime Function() clock;
+
+  static const String newWoundCheckLabel = 'New wound check';
+  static const String aiCaption = "Measured by AI. Ask your clinic if you're unsure.";
+  static const String newPatientMessage =
+      "You haven't recorded any wounds yet. Start your first wound check to begin tracking it.";
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -35,418 +52,124 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
     super.dispose();
   }
 
-  // This triggers when user navigates BACK to Home
+  // Refresh when the user comes back to Home from a pushed screen.
   @override
   void didPopNext() {
     context.read<HomeBloc>().add(const HomeRefreshRequested());
   }
 
+  void _refresh() => context.read<HomeBloc>().add(const HomeRefreshRequested());
+
+  void _openSite(WoundSiteSummary site) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => WoundDetailScreen(woundSite: site.site)),
+    );
+  }
+
+  void _openAppointments() => AppShell.of(context)?.switchTab(AppTab.appointments);
+
   @override
   Widget build(BuildContext context) {
-    // The Comparison tab moved to the wound detail container's Compare tab
-    // (Batch IA-3 / IA-6); Home shows the overview only until its rebuild (R2).
     return BlocBuilder<HomeBloc, HomeState>(
-      builder: (context, homeState) {
-        return RefreshIndicator(
-          onRefresh: () async {
-            context.read<HomeBloc>().add(const HomeRefreshRequested());
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Gap under the AppTopBar (R1, decision AH).
-              const SizedBox(height: AppSpacing.md),
-              const _GreetingHeader(),
-              const SizedBox(height: 20),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _SectionTitle(title: 'Quick Actions'),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: _QuickActionCard(
-                          icon: Icons.camera_alt,
-                          title: 'Capture Wound',
-                          onTap: () => openUploadFlow(context),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      _SectionHeader(
-                        title: 'View Past Records',
-                        onViewAll: () =>
-                            AppShell.of(context)?.switchTab(AppTab.wounds),
-                      ),
-                      const SizedBox(height: 12),
-                      if (homeState.status == HomeStatus.loading &&
-                          homeState.wounds.isEmpty)
-                        const _LoadingPanel(
-                          height: 140,
-                          label: 'Loading records...',
-                        )
-                      else if (homeState.status == HomeStatus.failure)
-                        _PlaceholderPanel(
-                          height: 140,
-                          label:
-                              homeState.errorMessage ??
-                              'Failed to load records',
-                        )
-                      else
-                        _RecordsPreview(sites: homeState.sites),
-                    ],
-                  ),
+      builder: (context, home) {
+        return BlocBuilder<ProfileBloc, ProfileState>(
+          builder: (context, profile) {
+            final name = profile.name.trim().isEmpty ? null : profile.name.trim();
+            final hasSites = home.sites.isNotEmpty;
+            final loading = !hasSites &&
+                (home.status == HomeStatus.initial || home.status == HomeStatus.loading);
+            final failed = !hasSites && home.status == HomeStatus.failure;
+            final newPatient = !hasSites && !loading && !failed;
+            final lastCheck = home.lastCheckAt;
+            final next = home.nextAppointment;
+
+            final greeting = newPatient
+                ? GreetingCard(
+                    title: greetingWithName('Welcome', name),
+                    message: HomeScreen.newPatientMessage,
+                  )
+                : GreetingCard(
+                    title: greetingWithName(greetingFor(widget.clock()), name),
+                    message: hasSites && lastCheck != null
+                        ? 'Last check: ${formatDate(lastCheck)}'
+                        : null,
+                  );
+
+            return RefreshIndicator(
+              onRefresh: () async => _refresh(),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageMargin,
+                  AppSpacing.md,
+                  AppSpacing.pageMargin,
+                  AppSpacing.xl,
                 ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _GreetingHeader extends StatelessWidget {
-  const _GreetingHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<AuthenticationBloc, AuthenticationState>(
-      builder: (context, state) {
-        final name = state.user?.name.trim();
-        final displayName = name == null || name.isEmpty ? 'there' : name;
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Hello $displayName!',
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              Text(
-                'How are you feeling today?',
-                style: TextStyle(
-                  color: Colors.grey.shade600,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  const _SectionTitle({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final VoidCallback onViewAll; // callback function
-  const _SectionHeader({required this.title, required this.onViewAll});
-
-  @override
-  Widget build(BuildContext context) {
-    // Arrange the widgets horizontally
-    return Row(
-      mainAxisAlignment: MainAxisAlignment
-          .spaceBetween, // spaces the children to opposite ends of the row (left: title, right: View All)
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
-        ),
-
-        // Detects taps & triggers the callback
-        GestureDetector(
-          onTap: onViewAll,
-          child: Text(
-            'View All >',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// TODO - put into widgets folder
-// Displays a small card with an icon and title (Quick Actions section)
-class _QuickActionCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  const _QuickActionCard({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Colors.black;
-    // final backgroundColor = Theme.of(context).colorScheme.surface;
-    return Material(
-      color: Colors.white,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(12),
-
-      // Makes the card tappable, showing a ripple animation when pressed
-      child: InkWell(
-        borderRadius: BorderRadius.circular(
-          12,
-        ), // ensure the ripple stays within the rounded edges
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 50, horizontal: 12),
-
-          // Arrange icon and text vertically
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(height: 2),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PlaceholderPanel extends StatelessWidget {
-  final double height;
-  final String label;
-  const _PlaceholderPanel({required this.height, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Center(
-        child: Text(label, style: TextStyle(color: Colors.grey.shade600)),
-      ),
-    );
-  }
-}
-
-class _LoadingPanel extends StatelessWidget {
-  final double height;
-  final String label;
-  const _LoadingPanel({required this.height, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Text(label, style: TextStyle(color: Colors.grey.shade600)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// Horizontal scrolling list of wound folders (View Past Records section)
-class _RecordsPreview extends StatelessWidget {
-  final List<WoundSiteSummary> sites;
-  const _RecordsPreview({required this.sites});
-
-  @override
-  Widget build(BuildContext context) {
-    if (sites.isEmpty) {
-      return const _PlaceholderPanel(height: 140, label: 'No records yet');
-    }
-
-    return SizedBox(
-      height: 150,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: sites.length,
-        itemBuilder: (context, index) {
-          final site = sites[index];
-          final type = site.site;
-          final latestRecord = site.latestCheck;
-
-          return GestureDetector(
-            onTap: () {
-              // Navigate to PastRecordsScreen but filter by woundType
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => WoundDetailScreen(woundSite: type),
-                ),
-              );
-            },
-            child: Container(
-              width: 160,
-              margin: EdgeInsets.only(right: index < sites.length - 1 ? 12 : 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                  greeting,
+                  const SizedBox(height: AppSpacing.md),
+                  if (loading)
+                    const AppCard(
+                      child: StateView(
+                        kind: StateViewKind.loading,
+                        title: 'Loading your wounds…',
                       ),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(12),
-                                topRight: Radius.circular(12),
-                              ),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  CachedNetworkImage(
-                                    imageUrl: latestRecord.imageUrl,
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
-                                      color: Colors.grey.shade200,
-                                      child: const Center(
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        Container(
-                                          color: Colors.grey.shade200,
-                                          child: const Icon(
-                                            Icons.folder,
-                                            color: Colors.grey,
-                                          ),
-                                        ),
-                                  ),
-                                  // Dark overlay for folder look
-                                  Container(
-                                    color: Colors.black.withValues(alpha: 0.2),
-                                  ),
-                                  Center(
-                                    child: Icon(
-                                      Icons.folder,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      size: 48,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    type,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    '${site.checkCount} records',
-                                    style: TextStyle(
-                                      color: Colors.grey.shade600,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                    )
+                  else if (failed)
+                    AppCard(
+                      child: StateView(
+                        kind: StateViewKind.error,
+                        title: "Couldn't load your wounds",
+                        message: 'Check your connection and try again.',
+                        actionLabel: 'Try again',
+                        onAction: _refresh,
                       ),
+                    )
+                  else if (newPatient)
+                    AppCard(
+                      child: StateView(
+                        kind: StateViewKind.empty,
+                        icon: Icons.photo_camera_outlined,
+                        title: 'Start tracking your wound',
+                        message:
+                            'Take a photo and VerdaSense will measure the wound and track how it changes over time.',
+                        actionLabel: 'Take first photo',
+                        onAction: () => openUploadFlow(context),
+                      ),
+                    )
+                  else ...[
+                    SectionHeader(
+                      title: 'Monitored wounds',
+                      trailingText:
+                          home.sites.length == 1 ? '1 wound' : '${home.sites.length} wounds',
                     ),
+                    const SizedBox(height: AppSpacing.smd),
+                    WoundSummaryCarousel(sites: home.sites, onOpen: _openSite),
+                    const SizedBox(height: AppSpacing.smd),
+                    const InfoBanner(
+                      message: HomeScreen.aiCaption,
+                      layout: InfoBannerLayout.caption,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: HomeScreen.newWoundCheckLabel,
+                      leading: const Icon(Icons.photo_camera_outlined),
+                      onPressed: () => openUploadFlow(context),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  NextAppointmentSection(
+                    startsAt: next == null ? null : HomeBloc.startOf(next),
+                    clinicName: profile.clinicName,
+                    onView: _openAppointments,
+                    onBook: _openAppointments,
                   ),
                 ],
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }

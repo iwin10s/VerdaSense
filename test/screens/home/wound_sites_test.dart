@@ -117,4 +117,19 @@ void main() {
     expect(state.checksFor(null), wounds);
     expect(state.checksFor('Elbow'), isEmpty);
   });
+
+  group('display and cache helpers (R2, decision AI)', () {
+    test('woundSiteLabel shows the default site as "Unnamed wound"', () {
+      expect(woundSiteLabel(kDefaultWoundSite), kUnnamedWoundLabel);
+      expect(woundSiteLabel('Left leg'), 'Left leg');
+      expect(woundSiteOf(_check('a.jpg')), kDefaultWoundSite, reason: 'stored value unchanged');
+    });
+
+    test('woundImageCacheKey: stable per check, distinct between checks', () {
+      final a = _check('1700000000.jpg');
+      expect(woundImageCacheKey(a), 'u/1700000000.jpg');
+      expect(woundImageCacheKey(_check('1700000000.jpg')), woundImageCacheKey(a));
+      expect(woundImageCacheKey(_check('1700000001.jpg')), isNot(woundImageCacheKey(a)));
+    });
+  });
 }

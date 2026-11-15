@@ -13,6 +13,9 @@ class FakeWoundRepository implements WoundRepository {
     _wounds.add(wounds);
   }
 
+  /// Fails the wounds stream (Home's error state).
+  void fail(Object error) => _wounds.addError(error);
+
   @override
   Stream<List<WoundImageModel>> getWounds() async* {
     if (_last != null) yield _last!;

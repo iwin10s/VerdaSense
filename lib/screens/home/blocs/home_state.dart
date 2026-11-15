@@ -53,6 +53,17 @@ class HomeState extends Equatable {
         nextAppointment: next,
       );
 
+  /// The newest dated check across all wound sites ("Last check: …"); null
+  /// when no check has a date.
+  DateTime? get lastCheckAt {
+    DateTime? latest;
+    for (final w in wounds) {
+      final at = w.createdAt;
+      if (at != null && (latest == null || at.isAfter(latest))) latest = at;
+    }
+    return latest;
+  }
+
   @override
   List<Object?> get props => [status, wounds, sites, errorMessage, nextAppointment];
 }
