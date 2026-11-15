@@ -101,4 +101,52 @@ void main() {
       }
     }
   });
+
+  group('clampBoxesToImage (T-b, decision AK)', () {
+    const image = Size(300, 400);
+
+    test('a box fully inside is unchanged', () {
+      const box = Rect.fromLTRB(10, 20, 110, 220);
+      expect(clampBoxesToImage([box], image), [box]);
+    });
+
+    test('a box partly outside is clamped to the edges', () {
+      expect(
+        clampBoxesToImage([const Rect.fromLTRB(-50, -10, 120, 450)], image),
+        [const Rect.fromLTRB(0, 0, 120, 400)],
+      );
+      expect(
+        clampBoxesToImage([const Rect.fromLTRB(250, 300, 360, 420)], image),
+        [const Rect.fromLTRB(250, 300, 300, 400)],
+      );
+    });
+
+    test('a box entirely outside is dropped', () {
+      expect(clampBoxesToImage([const Rect.fromLTRB(-80, -60, -10, -5)], image), isEmpty);
+      expect(clampBoxesToImage([const Rect.fromLTRB(10, 410, 100, 480)], image), isEmpty);
+    });
+
+    test('a box with under 1 px left inside the photo is dropped', () {
+      // 0.6 px wide sliver along the right edge.
+      expect(clampBoxesToImage([const Rect.fromLTRB(299.4, 50, 340, 90)], image), isEmpty);
+      // Exactly 1 px is kept.
+      expect(clampBoxesToImage([const Rect.fromLTRB(299, 50, 340, 90)], image),
+          [const Rect.fromLTRB(299, 50, 300, 90)]);
+      expect(kMinBoxSidePx, 1);
+    });
+
+    test('a mix keeps the valid boxes, in order', () {
+      final result = clampBoxesToImage(const [
+        Rect.fromLTRB(10, 10, 50, 50),
+        Rect.fromLTRB(-90, -90, -10, -10),
+        Rect.fromLTRB(280, 380, 330, 430),
+      ], image);
+      expect(result, const [Rect.fromLTRB(10, 10, 50, 50), Rect.fromLTRB(280, 380, 300, 400)]);
+    });
+
+    test('empty list and zero-size boxes', () {
+      expect(clampBoxesToImage(const [], image), isEmpty);
+      expect(clampBoxesToImage(const [Rect.fromLTRB(5, 5, 5, 5)], image), isEmpty);
+    });
+  });
 }

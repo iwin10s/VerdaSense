@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 20: reviews 1–17 applied, R3 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 21: reviews 1–18 applied, T-b recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -1234,7 +1234,15 @@ The extraction is approved with conditions (review 4):
   - An old-vs-new equivalence table.
   - The geometry guard still passes.
 
-**T-b — Behaviour changes.** Deferred to the pre-Batch-6 gate.
+**T-b — Behaviour changes.** Built at the pre-Batch-6 gate (decision AK). **Final shape (review 18):**
+- `clampBoxesToImage(boxes, imageSize)` in `box_conversion.dart`, separate from `uiBoxesToImage` (which stays exactly as T-a verified it; its pinned tests and equivalence tables are **unchanged**, replacing the "narrowed tables" note below). Clamps each edge to `[0, W] × [0, H]` and **drops boxes under 1 image pixel** wide or tall.
+- `UploadBloc._onSaved`: after decoding, convert → clamp/drop; none left → error "Draw the box over the wound in the photo" with **0 repository calls**. The check runs after the `saving` state, so a repeated bad save shows the error dialog every time. Partly outside boxes save clamped, without a message.
+- **EXIF:** verified before building that `decodeImageFromList` (the save path) and `FileImage` (BoundingBox's `Image.file`) both apply the orientation tag (a 40 × 30 file tagged 6 decodes as 30 × 40 in both). The fixture is written with ImageIO (`test/fixtures/make_exif_fixture.swift`) because a hand-built EXIF block wasn't recognised by readers.
+- **Old stored checks are unchanged in T-b:** boxes saved before T-b can extend outside the photo and give too-large box areas; display stays as is (the T-a match stays valid).
+- **For T-c:** old checks without `tissue_stats` will keep their possibly too-large box areas even after mask area arrives. **Decide in T-c whether to clamp those at display time** (it changes values patients have already seen).
+- **Length dialog:** moved into `lib/screens/upload/widgets/length_input_dialog.dart` (`LengthInputDialog`, pops the length or null) so it can be tested directly; Reference opens it the same way and applies the value exactly as before (set length → pixels/cm → reset zoom). Same title, field, buttons and `> 0` rule; new error "Enter a length greater than 0 cm" with an icon. No layout, size or gesture change in Reference.
+- **Manual portrait-photo check:** the Space opens uploads with `gr.Image(type="pil")` (gradio 5.16.0), believed to apply EXIF orientation but not confirmed in its source; a portrait check's outline must line up with the wound.
+
 - **Clamping:** converted boxes are clamped to `[0, W] × [0, H]`, and boxes left with zero area are dropped.
 - **Stopping the upload:** if all boxes are dropped, `UploadBloc._onSaved` emits error "Draw the box over the wound in the photo" before calling the repository.
 - **Tests:**
@@ -1387,6 +1395,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AH | R1 app shell | Stitch differences 1–10 accepted as proposed: no "Wound Care AI" subtitle; fixed brand bar on both Home variants; bell removed everywhere; no top-bar avatar on Profile; one `AppAvatar` look on all tabs, label "View profile"; tab titles `headlineSm` without logo; "+ New wound" → R3; solid flat bar (C9); Batch 3 nav icons kept. Gradients: option B, removed from the shell, Book appointment and Appointment details (restyle only), `app_gradients.dart` deleted. Home top gap `AppSpacing.md` (review 15) |
 | AI | R2 Home | Stitch differences 1–11 accepted: flat greeting card; names from `ProfileState.name`; date-only last check; whole card tappable; plain thumbnail; `metricDisplay` until `MetricValue`; `AreaDeltaChip` + "since"; new-patient copy without "detect tissue types" or "AI-assisted monitoring"; `AppButton.compact` "Book one" → Appointments tab (option A); loading / error `StateView`s; `kDefaultWoundSite` displayed as "Unnamed wound" (no data change). Image caches cleared on sign-out (own commit) (review 16) |
 | AJ | R3 My Wounds | Wounds moved to `lib/screens/wounds/` (own commit `b22616e`); Stitch differences 1–10 accepted (thumbnail row until Batch 7, no status chips or Healed section, overline "Your wounds (n)" without icon, no bell, compact tonal "New wound", "Latest check" wording, latest area as row value, plain thumbnail, `StateView`s, flat card). Past check photos: option A, the gap until Batch 6 is accepted and **"Batch 6 check history must land before release"** is on the release checklist. Dates: `created_at` is `timestamptz`, so Wounds formats like Home. No "approx." label. Refresh: shell-owned BLoC, shell-only `RouteAware`, no loading flash, pull to refresh waits (timeout), failed refresh keeps the list + SnackBar on Home and Wounds (review 17) |
+| AK | Batch T-b | (1) Separate `clampBoxesToImage`; `uiBoxesToImage` and its T-a tests unchanged (supersedes the "narrowed equivalence tables" part of W). (2) Drop boxes under 1 image pixel after clamping. Stop with "Draw the box over the wound in the photo" and no repository calls when none are left; partly outside boxes save clamped. Old stored checks unchanged in T-b; display-time clamping of old checks without `tissue_stats` is a T-c decision. EXIF decode verified on the save and display paths; manual portrait-photo check for the Space. Length dialog shows "Enter a length greater than 0 cm" with an icon (review 18) |
 
 ### 9b. Still open
 

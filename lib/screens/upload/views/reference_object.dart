@@ -5,6 +5,7 @@ import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
+import 'package:verdasense/screens/upload/widgets/length_input_dialog.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
 class ReferenceObjectScreen extends StatefulWidget {
@@ -278,38 +279,20 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
     );
   }
 
-  void _showWidthDialog() {
-    final controller = TextEditingController(text: _realWorldCm?.toString() ?? "");
-    showDialog(
+  // The dialog itself is LengthInputDialog (Batch T-b); applying the value
+  // is unchanged.
+  Future<void> _showWidthDialog() async {
+    final val = await showDialog<double>(
       context: context,
       barrierDismissible: false, // Force the user to interact with the dialog
-      builder: (_) => AlertDialog(
-        title: const Text("Enter real-world length"),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(border: OutlineInputBorder(), labelText: "Length (cm)"),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
-          ElevatedButton(
-            onPressed: () {
-              final val = double.tryParse(controller.text.replaceAll(',', '.'));
-              if (val != null && val > 0) {
-                setState(() {
-                  _realWorldCm = val;
-                });
-                _calculatePixelsPerCm();
-                _resetZoom(); // Reset the image zoom here
-                Navigator.pop(context);
-              }
-            },
-            child: const Text("OK"),
-          ),
-        ],
-      ),
+      builder: (_) => LengthInputDialog(initialCm: _realWorldCm),
     );
+    if (val == null || !mounted) return;
+    setState(() {
+      _realWorldCm = val;
+    });
+    _calculatePixelsPerCm();
+    _resetZoom(); // Reset the image zoom here
   }
 
   void _resetAll() {

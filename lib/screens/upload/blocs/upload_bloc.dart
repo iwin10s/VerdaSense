@@ -17,6 +17,9 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
   final WoundRepository woundRepository;
 
+  /// Shown when every drawn box lies outside the photo (decision AK).
+  static const String noBoxOnPhotoMessage = 'Draw the box over the wound in the photo';
+
   UploadBloc({required this.woundRepository}) : super(const UploadState.initial()) {
     on<UploadSourceSelected>(_onSourceSelected);
     on<UploadImageCaptured>(_onImageCaptured);
@@ -134,7 +137,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       final originalWidth = decodedImage.width.toDouble();
       final originalHeight = decodedImage.height.toDouble();
       
-      final converted_boxes = convertUiBoxesToOriginal(
+      final convertedBoxes = convertUiBoxesToOriginal(
         uiBoxes: event.boxes,
         uiWidth: state.uiImageWidth!,
         uiHeight: state.uiImageHeight!,
@@ -142,7 +145,17 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
         imageHeight: originalHeight,
       );
 
-      final boxes = converted_boxes
+      // Keep only what lies on the photo (Batch T-b, decision AK). This runs
+      // after the `saving` state, so a repeated bad save is a new state and
+      // the error dialog shows every time.
+      final insidePhoto =
+          clampBoxesToImage(convertedBoxes, Size(originalWidth, originalHeight));
+      if (insidePhoto.isEmpty) {
+        emit(state.copyWith(status: UploadStatus.error, errorMessage: noBoxOnPhotoMessage));
+        return;
+      }
+
+      final boxes = insidePhoto
           .map((rect) => BoundingBoxModel(
                 x: rect.left,
                 y: rect.top,

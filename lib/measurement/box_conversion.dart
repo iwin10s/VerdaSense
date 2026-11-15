@@ -39,3 +39,29 @@ List<Rect> uiBoxesToImage({
     return Rect.fromLTRB(realLeft, realTop, realRight, realBottom);
   }).toList();
 }
+
+/// Boxes narrower or shorter than this (in image pixels) after clamping are
+/// dropped (decision AK).
+const double kMinBoxSidePx = 1;
+
+/// Clamps image-pixel [boxes] to the photo, `[0, W] × [0, H]` for
+/// [imageSize], and drops boxes left under [kMinBoxSidePx] wide or tall
+/// (Batch T-b, decision AK). Order is kept.
+///
+/// Separate from [uiBoxesToImage], which stays a pure conversion: callers
+/// convert, then clamp.
+List<Rect> clampBoxesToImage(List<Rect> boxes, Size imageSize) {
+  final w = imageSize.width;
+  final h = imageSize.height;
+  final result = <Rect>[];
+  for (final box in boxes) {
+    final r = Rect.fromLTRB(
+      box.left.clamp(0.0, w),
+      box.top.clamp(0.0, h),
+      box.right.clamp(0.0, w),
+      box.bottom.clamp(0.0, h),
+    );
+    if (r.width >= kMinBoxSidePx && r.height >= kMinBoxSidePx) result.add(r);
+  }
+  return result;
+}
