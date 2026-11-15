@@ -56,6 +56,10 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _SegmentedSection(),
         _ListRowSection(),
         _ThumbnailSection(),
+        _MetricValueSection(),
+        _WoundSizeChartSection(),
+        _CheckListRowSection(),
+        _DoctorNoteSection(),
         _ThemeSections(),
       ],
     );
@@ -1421,6 +1425,189 @@ class _ThumbnailSection extends StatelessWidget {
         WoundThumbnail(imageUrl: null, semanticLabel: 'No photo'),
         WoundThumbnail(imageUrl: 'https://invalid.example/none.jpg', semanticLabel: 'Photo failed'),
       ]),
+    ]);
+  }
+}
+
+// --------------------------------------------------------------- MetricValue
+
+class _MetricValueSection extends StatelessWidget {
+  const _MetricValueSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('MetricValue', [
+      const _Label('Mask area (exact) with change'),
+      const MetricValue(
+        label: 'Wound area',
+        value: 12.4,
+        state: MeasurementState.calibrated,
+        method: AreaMethod.mask,
+        trailing: AreaDeltaChip(delta: -1.2, suffix: 'since 7 Oct 2026'),
+      ),
+      const _Label('Box area: approx. caption; change approx.'),
+      const MetricValue(
+        value: 18.4,
+        state: MeasurementState.calibrated,
+        method: AreaMethod.boundingBox,
+        trailing: AreaDeltaChip(delta: -2.1, approximate: true),
+      ),
+      const _Label('No scale set; not measured; medium; loading'),
+      const MetricValue(value: 1240, state: MeasurementState.uncalibrated, method: AreaMethod.boundingBox),
+      const MetricValue(value: null, state: MeasurementState.notAvailable, method: AreaMethod.mask),
+      const MetricValue(
+        value: 6.2,
+        state: MeasurementState.calibrated,
+        method: AreaMethod.mask,
+        size: MetricSize.medium,
+      ),
+      const MetricValue(value: null, state: MeasurementState.calibrated, method: AreaMethod.mask, loading: true),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------- WoundSizeChart
+
+class _WoundSizeChartSection extends StatelessWidget {
+  const _WoundSizeChartSection();
+
+  static List<ChartPoint> _mixed() => [
+        ChartPoint(date: DateTime(2026, 9, 16), value: 26, approximate: true),
+        ChartPoint(date: DateTime(2026, 9, 23), value: 23.5, approximate: true),
+        ChartPoint(date: DateTime(2026, 10, 7), value: 20.5, approximate: true),
+        ChartPoint(date: DateTime(2026, 10, 14), value: 14.2, approximate: false),
+        ChartPoint(date: DateTime(2026, 11, 2), value: 12.4, approximate: false),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('WoundSizeChart', [
+      const _Label('full: box run dashed, mask run solid, real-date spacing, y from 0'),
+      WoundSizeChart(points: _mixed(), state: MeasurementState.calibrated),
+      const _Label('full: one point in a box run between mask runs (dot only)'),
+      WoundSizeChart(points: [
+        ChartPoint(date: DateTime(2026, 10, 1), value: 14, approximate: false),
+        ChartPoint(date: DateTime(2026, 10, 8), value: 17, approximate: true),
+        ChartPoint(date: DateTime(2026, 10, 20), value: 12, approximate: false),
+      ], state: MeasurementState.calibrated),
+      const _Label('full: one check; none; px²; loading'),
+      WoundSizeChart(
+        points: [ChartPoint(date: DateTime(2026, 10, 14), value: 18.4, approximate: true)],
+        state: MeasurementState.calibrated,
+      ),
+      const WoundSizeChart(points: [], state: MeasurementState.calibrated),
+      WoundSizeChart(points: [
+        ChartPoint(date: DateTime(2026, 10, 1), value: 1240, approximate: true),
+        ChartPoint(date: DateTime(2026, 10, 20), value: 980, approximate: true),
+      ], state: MeasurementState.uncalibrated),
+      const WoundSizeChart(points: [], state: MeasurementState.calibrated, loading: true),
+      const _Label('sparkline: latest run only (the two mask checks), first / last values'),
+      WoundSizeChart(points: _mixed(), state: MeasurementState.calibrated, variant: ChartVariant.sparkline),
+      const _Label('sparkline: all box (approx.)'),
+      WoundSizeChart(
+        points: _mixed().take(3).toList(),
+        state: MeasurementState.calibrated,
+        variant: ChartVariant.sparkline,
+      ),
+    ]);
+  }
+}
+
+// --------------------------------------------------------------- CheckListRow
+
+class _CheckListRowSection extends StatelessWidget {
+  const _CheckListRowSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('CheckListRow', [
+      const _Label('Mask with change; first check after a method change; box approx.; baseline'),
+      ListRowGroup(children: [
+        CheckListRow(
+          capturedAt: DateTime(2026, 11, 2, 10, 12),
+          area: 12.4,
+          measurement: MeasurementState.calibrated,
+          approximate: false,
+          delta: -1.8,
+          review: ReviewStatus.awaitingReview,
+          onTap: _noop,
+        ),
+        CheckListRow(
+          capturedAt: DateTime(2026, 10, 14, 9, 45),
+          area: 14.2,
+          measurement: MeasurementState.calibrated,
+          approximate: false,
+          onTap: _noop,
+        ),
+        CheckListRow(
+          capturedAt: DateTime(2026, 10, 7, 11, 20),
+          area: 20.5,
+          measurement: MeasurementState.calibrated,
+          approximate: true,
+          delta: -3,
+          deltaApproximate: true,
+          review: ReviewStatus.reviewed,
+          onTap: _noop,
+        ),
+        CheckListRow(
+          capturedAt: DateTime(2026, 9, 16, 14, 30),
+          area: 26,
+          measurement: MeasurementState.calibrated,
+          approximate: true,
+          isBaseline: true,
+          onTap: _noop,
+        ),
+      ]),
+      const _Label('px²; not measured; thumbnail error'),
+      ListRowGroup(children: [
+        CheckListRow(
+          capturedAt: DateTime(2026, 10, 1, 8, 5),
+          area: 1240,
+          measurement: MeasurementState.uncalibrated,
+          approximate: true,
+          delta: 85,
+          deltaApproximate: true,
+          onTap: _noop,
+        ),
+        CheckListRow(
+          thumbnailUrl: 'https://invalid.example/none.jpg',
+          capturedAt: DateTime(2026, 9, 28, 16, 40),
+          area: null,
+          measurement: MeasurementState.notAvailable,
+          approximate: true,
+          onTap: _noop,
+        ),
+      ]),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------- DoctorNoteCard
+
+class _DoctorNoteSection extends StatelessWidget {
+  const _DoctorNoteSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('DoctorNoteCard (gallery only until doctor review exists)', [
+      const _Label('Name and date'),
+      DoctorNoteCard(
+        noteText: 'Healing well. Keep the dressing dry and continue daily photos.',
+        doctorName: 'Lee Wei Ming',
+        notedAt: DateTime(2026, 10, 7),
+      ),
+      const _Label('Date only (no name); no byline'),
+      DoctorNoteCard(noteText: 'Please book a review this week.', notedAt: DateTime(2026, 10, 15)),
+      const DoctorNoteCard(noteText: 'Continue cleansing with saline.'),
+      const _Label('Long note: 6 lines, Show more'),
+      DoctorNoteCard(
+        noteText: List.filled(
+          8,
+          'Continue cleansing with saline before applying the new dressing, and keep the area dry.',
+        ).join(' '),
+        doctorName: 'Saw',
+        notedAt: DateTime(2026, 10, 15),
+      ),
     ]);
   }
 }

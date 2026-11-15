@@ -22,6 +22,8 @@ class ListRow extends StatelessWidget {
     this.destructive = false,
     this.enabled = true,
     this.valueSemanticsLabel,
+    this.trailing,
+    this.footer,
   });
 
   final String title;
@@ -33,6 +35,13 @@ class ListRow extends StatelessWidget {
   /// What screen readers hear for [value], when it differs (e.g.
   /// "approximately 18.4 cm²").
   final String? valueSemanticsLabel;
+
+  /// A widget in the value's place (e.g. area + change). Used instead of
+  /// [value]; like the value, it moves under the title at large text.
+  final Widget? trailing;
+
+  /// A widget under the title and subtitle (e.g. a review chip).
+  final Widget? footer;
 
   /// An Icon, IconTile or WoundThumbnail. Plain icons get 22px in
   /// textSecondary (danger when [destructive]).
@@ -61,11 +70,12 @@ class ListRow extends StatelessWidget {
         : destructive
             ? AppColors.danger
             : AppColors.textSecondary;
-    final valueBelow = value != null &&
+    assert(value == null || trailing == null, 'Use value or trailing, not both');
+    final valueBelow = (value != null || trailing != null) &&
         MediaQuery.textScalerOf(context).scale(1) > valueBelowTitleScale;
     final chevron = showChevron ?? onTap != null;
 
-    final valueText = value == null
+    final Widget? valueText = trailing ?? (value == null
         ? null
         : Text(
             value!,
@@ -74,7 +84,7 @@ class ListRow extends StatelessWidget {
             style: AppTypography.bodyMd.copyWith(
               color: enabled ? AppColors.textSecondary : AppColors.textDisabled,
             ),
-          );
+          ));
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
@@ -115,6 +125,10 @@ class ListRow extends StatelessWidget {
                         color: enabled ? AppColors.textSecondary : AppColors.textDisabled,
                       ),
                     ),
+                  if (footer != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    footer!,
+                  ],
                   if (valueBelow) ...[
                     const SizedBox(height: AppSpacing.xs),
                     valueText!,

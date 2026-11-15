@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 22: reviews 1–19 applied, T-c recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 23: reviews 1–20 applied, Batch 6 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -500,33 +500,25 @@ All chips include an icon **and** a label. Colour is never the only signal.
 
 ### Domain components
 
-**C24 `MetricValue`** — wound-area value block (design.md "Medical Metric Card" content).
-- Variants: `MetricSize { large /*metricDisplay*/, medium /*titleMd*/ }` and `MeasurementState { calibrated, uncalibrated, notAvailable }`.
-- Optional `AreaMethod { boundingBox, mask }`. It adds the caption "approx., from the box you drew" for `boundingBox`. Only shipped if the mask area is adopted (§7c).
-- Inputs: `String label` (e.g. "WOUND AREA"), `double? value`, `String unit` ("cm²"), `DateTime? timestamp`.
-- Slots: `Widget? trailing` (`AreaDeltaChip`), `Widget? footer`.
-- States:
-  - calibrated: "18.4 cm²"
-  - uncalibrated: "1,240 px²" plus an info icon and "No scale set" (not in Stitch; **kept visible**, decided)
-  - not available: "—" plus "Not measured"
-  - loading: skeleton (not in Stitch)
-- Screens: Latest, Home wound card, Comparison result (A → B), Progress chart header.
-- Mapping: area and delta are computed in the BLoC (§6), never in the widget.
+**C24 `MetricValue`** — wound-area value block. *(Batch 6 final API, review 20, decision AM.)*
+- Variants: `MetricSize { large /*metricDisplay*/, medium /*titleMd*/ }`, `MeasurementState { calibrated, uncalibrated, notAvailable }`, `AreaMethod { boundingBox, mask }`.
+- Inputs: `String? label`, `double? value`, **`required MeasurementState state`**, **`required AreaMethod method`** (no default, so a missed value can't show box area as exact), `MetricSize size`, `bool loading`.
+- Slots: `Widget? trailing` (`AreaDeltaChip`; wraps under the number at large text), `Widget? footer`.
+- States: calibrated "18.4 cm²" (number `metricDisplay`, unit `titleMd` `textSecondary`); `boundingBox` adds an info icon + caption **"Approx., from the box you drew"** under the number (no prefix on the big number; spoken "approximately 18.4 cm², from the box you drew"); uncalibrated "1,240 px²" + info icon + "No scale set"; not available "—" + "Not measured"; loading placeholder.
+- Screens: Home wound card (6b), Progress, Latest, Comparison result. The screen maps `AreaSource` → `AreaMethod`.
 
-**C25 `WoundSizeChart`** (fl_chart `LineChart`)
-- Variants: `ChartVariant { full /*axes, grid, latest tooltip, date labels*/, sparkline /*no axes, first/last labels*/ }`.
-- Inputs: `List<ChartPoint>` (`DateTime date`, `double value`), `String unit`, `bool highlightLatest = true`, `MeasurementState state`.
-- Callbacks: `ValueChanged<int>? onPointTap`.
-- **Ephemeral state:** the touched point / tooltip only.
-- States:
-  - **0 checks:** `StateView.empty` "No checks yet" + "Take a photo to start tracking" (not in Stitch)
-  - **1 check:** a single point plus the note "Add another check to see a trend" (not in Stitch)
-  - **many checks:** line with the latest point emphasised by size **and** a value label, not colour alone
-  - loading (not in Stitch)
-  - uncalibrated: axis shows px² plus a caption (not in Stitch)
-- Line colour is `primary`. No gradient area fill (Stitch fills the area with a gradient). Axis tick labels use `labelSm` 12px (allowed). The latest-value label and tooltip are ≥14px.
+**C25 `WoundSizeChart`** (fl_chart `LineChart`). *(Batch 6 final API, review 20, decision AM.)*
+- Variants: `ChartVariant { full, sparkline }`.
+- Inputs: `List<ChartPoint>` (`DateTime date`, `double value`, **`required bool approximate`**), `MeasurementState state` (one unit per chart; the screen passes only the latest check's unit), `bool loading`.
+- Callbacks: `ValueChanged<int>? onPointTap`. Ephemeral state: the touched point / tooltip only.
+- **x-axis by real date** (elapsed time, so uneven gaps between checks show as uneven), **y-axis from 0** (so small changes aren't exaggerated).
+- **Axes (gallery review):** y-axis on a **nice step** (1 / 2 / 2.5 / 5 × 10ⁿ, about 4 intervals), **top strictly above the highest value**, every label with the same decimals (0, or 1 for 2.5-type steps); the **unit (cm² / px²) shown above the y-axis**. x-axis labels: first and last dates only, kept inside the chart (first left-aligned, last right-aligned), reserved space sized from the measured label text. **Axis labels capped at text scale 1.5** (reference marks; the Latest line, tooltips and summary scale fully). Horizontal padding so edge dots aren't clipped. The Latest line uses no-break spaces inside the value and the date.
+- **Method change:** a thin dotted vertical divider half-way between the checks where the method changes; the most recent one is labelled "Measured differently from here" (12px, on the side with more room); the summary adds "measured differently from <date>".
+- **full:** the "Latest: …" label includes "approx." when the latest check is box-based; every run (consecutive points with the same `approximate`) is its own line, never joined; **box runs dashed**, with a one-line key **"Dashed: approx., from the box you drew"** when any box run is shown; a single-point run still shows its dot. Latest point bigger **and** value-labelled (≥14px); tooltip date + value ("approx." for box). Axis labels `labelSm` 12px. No gradient fill. Line `primary`.
+- **sparkline:** y-axis fitted to the run's values but **never narrower than 20% of the run's mean, centred on the data**, so changes under the ±10% trend threshold look nearly flat and can't contradict the badge; **only the latest run** (the latest check's method); first / last value labels (≥12px) and the semantics summary describe that run only; hidden by the screen with fewer than 2 points in that run.
+- States: 0 points "No checks yet"; 1 point + "Add another check to see a trend"; px² axis + caption; loading.
+- Semantics: one summary ("Wound size chart, 5 checks, from 23.2 cm² on 16 Sep to 18.4 cm² on 14 Oct"); the drawing is excluded.
 - Screens: Progress (full), Home wound card (sparkline).
-- Replaces: `_WoundAreaChart` (dashboard), the Home SVG sparkline.
 
 **C26 `TissueCompositionBar`**
 - Variants: `TissueBarVariant { full /*bar 16px + TissueLegend with %*/, compact /*row: date + Latest/Baseline tag + bar + "78% healthy"*/ }`.
@@ -572,33 +564,18 @@ All chips include an icon **and** a label. Colour is never the only signal.
 - Screens: Latest, Progress rows, Comparison result, Past records Wound history (8 call sites today).
 - Replaces: `FullScreenImageViewer` (currently a public class inside `analysis_results_screen.dart`) and `_OverlayFullScreenViewer` (comparison).
 
-**C30 `CheckListRow`** — one wound check in a history list.
-- Inputs: `String? thumbnailUrl`, `DateTime capturedAt`, `double? area`, `MeasurementState measurement`, `double? delta`, `bool isBaseline`, `ReviewStatus? review`, `String? reviewerName`.
-- Callbacks: `VoidCallback onTap`.
-- Slots: `Widget? trailing` (override; Tissue mode can pass `TissueCompositionBar.compact` instead of area).
-- States:
-  - normal with delta (negative / positive / zero via `AreaDeltaChip.inline`)
-  - baseline ("Baseline" tag, no delta)
-  - uncalibrated (px²)
-  - area not available
-  - thumbnail loading / error
-  - reviewed / awaiting review (`ReviewChip` sm)
-  - long date / locale
-- Screens: Progress (both toggles; the most recent checks), Wound history (all checks for the site; theme-only screen), Past records (until My Wounds replaces it).
-- Replaces: `_ProgressHistoryItem`, `_WoundRecordCard`, `_TissueRecordCard`, `_WoundHistoryCard`.
+**C30 `CheckListRow`** — one wound check in a history list. *(Batch 6 final API, review 20, decision AM.)*
+- **Built on `ListRow`** (leading `WoundThumbnail.md` with `cacheKey`, title = date, subtitle = time, trailing = area + change; `ListRow` gains a `trailing` widget slot and a `footer` slot for this).
+- Inputs: `String? thumbnailUrl`, `String? cacheKey`, `DateTime capturedAt`, `double? area`, `MeasurementState measurement`, **`required bool approximate`**, `double? delta`, `bool deltaApproximate`, `bool isBaseline`, `ReviewStatus? review`.
+- Callbacks: `VoidCallback onTap`. Slot: `Widget? trailing` override.
+- Area text with "approx." prefix when box-based; `AreaDeltaChip.inline` under it; "Baseline" for the oldest check (no change). `ReviewChip` sm in the footer (not Stitch's colour-only dot). One button per row, read once.
+- **Rule for screens (Progress):** a check's change compares with the previous check measured the same way and in the same unit; **the first check after a method change shows no change and no "Baseline"**.
+- Screens: Progress (after 6b), Wound history (theme pass after Batch 7).
 
-**C31 `DoctorNoteCard`**
-- Inputs: `String? noteText`, `String? doctorName`, `DateTime? notedAt`, `ReviewStatus reviewStatus`, `DoctorNoteScope { check, wound }` (sets the empty-state wording).
-- **Ephemeral state:** owns "Show more" / "Show less" for long notes.
-- States:
-  - **note present:** `IconTile(Icons.medical_services_outlined)` + "From your clinic" + `ReviewChip(reviewed)` + note body (`bodyMd`, not italic) + byline "Dr. <display name> · <date>". With no name, the byline shows the date only; with no name and no date, it is hidden.
-  - **no note yet:** "From your clinic" + `ReviewChip(awaitingReview)`. Text: "Your clinic hasn't added a note for this check yet." (`check`) or "…for this wound yet." (`wound`). Not in Stitch.
-  - long note: collapsed to 6 lines + "Show more" (not in Stitch)
-- Screens (decided):
-  - **Latest:** the note for *that check* (`scope: check`).
-  - **Progress:** the *most recent* note for the wound (`scope: wound`), with its date shown.
-- Replaces: `_DoctorsNoteSection` (currently a static "No doctor's note added yet.").
-- Note: Stitch styles this card two different ways (§4); this unifies them.
+**C31 `DoctorNoteCard`** *(Batch 6, review 20, decision AM: **gallery only**.)*
+- **Used on no screen until doctor review exists.** The "no note yet" state is **dropped for now** (it implies a review service the app doesn't offer), and with it `DoctorNoteScope`.
+- Inputs: `required String noteText`, `String? doctorName` (formatDoctorName), `DateTime? notedAt`.
+- Look: `IconTile(medical_services_outlined)`, "From your clinic" with `ReviewChip(reviewed)` **under the title** (beside it overflowed at 360pt, text scale 2.0), note `bodyMd` (not italic), byline "Dr. <name> · <date>" (date only without a name; hidden without both). Ephemeral: "Show more" / "Show less" after 6 lines.
 
 **C32 `AppointmentCard`**
 - Variants: `AppointmentCardVariant { list /*date badge + weekday/time + clinic + status*/, highlight /*Home "Next appointment": icon tile header, date-time row, location row*/ }`.
@@ -1203,7 +1180,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 ✅ (`857cdca`, cache fix `8612db2`) → R3 ✅ (`78bf1e6`) → T-a manual run ✅ → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 ✅ (`857cdca`, cache fix `8612db2`) → R3 ✅ (`78bf1e6`) → T-a manual run ✅ → T-b ✅ (`5a9cb79`) → T-c ✅ (`8774e2a`) → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
 
 **Batch T — Measurement maths and tests.** Split into three commits. T-a is done, including its manual run; **T-b and T-c are deferred to just before Batch 6**.
 
@@ -1310,10 +1287,11 @@ The extraction is approved with conditions (review 4):
 1. **T-b:** clamping, dropping, the empty-upload stop, the length-dialog error, the EXIF test, and the error → redraw → save bloc test.
 2. **T-c:** area-trend rules (`MeasuredAreaTrend`, provisional constants) and mask area with the same-method rule.
 3. **T-a manual run:** stored areas on Dashboard and Wound history match pre-extraction values; calibration and box drawing behave as before. Also in `design/release-checklist.md`. ✅ Passed (cm² only; px² by unit tests).
-4. The stored-mask check and backfill proposal (9b-1).
+4. The stored-mask check and backfill proposal (9b-1). ✅ **Closed: decided, no backfill (T-c §4).** The read-only storage check is in the backlog.
 
-**Batch 6 — Measurement domain:** `MetricValue`, `WoundSizeChart` (full + sparkline), `CheckListRow`, `DoctorNoteCard`.
-- Unlocks: **Home** (complete), **Progress — Wound size**, **Latest** (outline view).
+**Batch 6 — Measurement domain:** `MetricValue`, `WoundSizeChart` (full + sparkline), `CheckListRow`, `DoctorNoteCard` (gallery only). Two commits: **6a** components, **6b** Home finished (decision AM).
+- Then **Progress — Wound size** is rebuilt right after 6b (option A: closes the past-photos gap; release checklist).
+- **Latest (Outline) moves to after Batch 7**: its photo needs `WoundImageFrame` (Batch 7), so it is rebuilt with Latest — Tissue map and Compare.
 
 **Batch 7 — Tissue and images:** `TissueCompositionBar`, `TissueLegend` + `LegendItem`, `WoundImageFrame`, `FullScreenImageViewer`.
 - Layout rule: `TissueLegend` sits above or below `WoundImageFrame` on phones, never beside it (C27).
@@ -1405,12 +1383,13 @@ Each batch adds its components to the gallery with every variant and state liste
 | AJ | R3 My Wounds | Wounds moved to `lib/screens/wounds/` (own commit `b22616e`); Stitch differences 1–10 accepted (thumbnail row until Batch 7, no status chips or Healed section, overline "Your wounds (n)" without icon, no bell, compact tonal "New wound", "Latest check" wording, latest area as row value, plain thumbnail, `StateView`s, flat card). Past check photos: option A, the gap until Batch 6 is accepted and **"Batch 6 check history must land before release"** is on the release checklist. Dates: `created_at` is `timestamptz`, so Wounds formats like Home. No "approx." label. Refresh: shell-owned BLoC, shell-only `RouteAware`, no loading flash, pull to refresh waits (timeout), failed refresh keeps the list + SnackBar on Home and Wounds (review 17) |
 | AK | Batch T-b | (1) Separate `clampBoxesToImage`; `uiBoxesToImage` and its T-a tests unchanged (supersedes the "narrowed equivalence tables" part of W). (2) Drop boxes under 1 image pixel after clamping. Stop with "Draw the box over the wound in the photo" and no repository calls when none are left; partly outside boxes save clamped. Old stored checks unchanged in T-b; display-time clamping of old checks without `tissue_stats` is a T-c decision. EXIF decode verified on the save and display paths; manual portrait-photo check for the Space. Length dialog shows "Enter a length greater than 0 cm" with an icon (review 18) |
 | AL | Batch T-c | Trend rule as AF plus: fallback's last 3 checks must span ≥ 14 days, percentage first → last of the three; `kAreaTrendTarget` 21 days, tie → older check. Mask area `total_pixels / ppc²` with tissue data and a scale, else box area "approx.". **Every check shows its own value on every screen; the chart breaks the line where the method changes**; change chip and trend use the same-method rule. `AreaSource` (measurement) separate from the component's future `AreaMethod`. Trend provided, shown in Batch 6. No backfill in T-c. Old-check clamping (§3): **option A, don't clamp** old checks at display time (DB-0: 0 boxes off left/top; that count can't see right/bottom overflow) (review 19) |
+| AM | Batch 6 | Gate item 4 closed (no backfill). Progress — Wound size right after 6b (A); Latest (Outline) after Batch 7. Two commits 6a / 6b. `MetricValue.method`, `CheckListRow.approximate`, `ChartPoint.approximate` **required**. Caption "Approx., from the box you drew" under the big number. Sparkline: latest run only, first/last labels, summary of that run; y-range at least 20% of the run's mean, centred; no "−20.7% total"; header "Wound size (n checks)". Full chart: x by real date, y from 0, box runs dashed + key "Dashed: approx., from the box you drew", single-point runs show a dot. Mapping `AreaSource` / `MeasuredAreaTrend` → component enums only in the screen-level widget. `DoctorNoteCard` gallery only, no empty state. `CheckListRow` on `ListRow`; first check after a method change: no change, no Baseline. AreaTrendBadge sm per Home wound card. Chart gallery review: nice-step y-axis with unit, inside-aligned date labels, axis labels capped at 1.5, edge padding, method-change divider + label + summary, no-break Latest line (review 20) |
 
 ### 9b. Still open
 
 None of these block Batch 0 (theme) or Batch T (measurement tests).
 
-1. **Masks for older checks: check before Batch 6, then propose a backfill.** Mask area is approved (decision R).
+1. **Masks for older checks:** ✅ closed for the gate (no backfill, T-c §4); storage check in the backlog. *(Original note kept below.)* Mask area is approved (decision R).
    - **Check (read-only):** are masks for older checks stored in Supabase storage at `{userId}/segmentation_mask/{imageName}_mask.webp`?
      - The repo has written masks to that path since the initial commit (`3699aa8`, 1 Apr 2026). So most checks *should* have one, but the stored objects themselves haven't been checked.
      - Also confirm each stored mask's size matches its original image (§7c says it should).

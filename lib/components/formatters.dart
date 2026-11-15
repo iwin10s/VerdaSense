@@ -25,6 +25,11 @@ final NumberFormat _whole = NumberFormat('#,##0', _locale);
 /// "14 Oct 2026"
 String formatDate(DateTime value) => _date.format(value.toLocal());
 
+final DateFormat _dayMonth = DateFormat('d MMM', _locale);
+
+/// "16 Sep" (chart axes and summaries).
+String formatDayMonth(DateTime value) => _dayMonth.format(value.toLocal());
+
 /// "10:30 AM"
 String formatTime(DateTime value) => _time.format(value.toLocal());
 
