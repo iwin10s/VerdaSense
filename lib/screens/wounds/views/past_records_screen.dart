@@ -94,6 +94,7 @@ class PastRecordsScreen extends StatelessWidget {
                   if (i > 0) const SizedBox(height: AppSpacing.smd),
                   WoundSiteListCard(
                     site: sites[i],
+                    onRetry: () => bloc.add(const PastRecordsStarted()),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => WoundDetailScreen(woundSite: sites[i].site),

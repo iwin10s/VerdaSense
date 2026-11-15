@@ -6,6 +6,9 @@ import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
+import 'package:verdasense/screens/home/wound_sites.dart';
+import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
+import 'package:verdasense/screens/dashboard/views/dashboard_screen.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -80,9 +83,10 @@ void main() {
   testWidgets('limits Analysis and Progress to the site; title and three tabs', (tester) async {
     await pumpDetail(tester);
     expect(find.widgetWithText(AppTopBar, 'Head'), findsOneWidget);
-    for (final tab in ['Latest', 'Progress', 'Compare']) {
-      expect(find.widgetWithText(Tab, tab), findsOneWidget);
-    }
+    expect(find.byType(TabBar), findsNothing);
+    final tabs = tester.widget<SegmentedControl>(find.byType(SegmentedControl).first);
+    expect(tabs.style, SegmentedStyle.tabs);
+    expect(tabs.options.map((o) => o.label), ['Latest', 'Progress', 'Compare']);
     expect(analysis.state.selectedSite, 'Head');
     expect(analysis.state.latestWound!.originalImageName, 'head-1');
     expect(dashboard.state.selectedWoundType, 'Head');
@@ -101,5 +105,74 @@ void main() {
     expect(find.byType(WoundDetailScreen), findsNothing);
     expect(analysis.state.selectedSite, isNull);
     expect(analysis.state.latestWound!.originalImageName, 'leg-2');
+  });
+
+  Future<void> tapTab(WidgetTester tester, String label) async {
+    await tester.tap(find.descendant(of: find.byType(SegmentedControl).first, matching: find.text(label)));
+    await _settle(tester);
+  }
+
+  testWidgets('subtitle: "Latest check: <date>" from the site\'s newest dated check', (tester) async {
+    await pumpDetail(tester);
+    expect(find.widgetWithText(AppTopBar, 'Latest check: 8\u00A0Oct\u00A02026'), findsOneWidget);
+  });
+
+  testWidgets('subtitle updates when a new upload lands for the site', (tester) async {
+    await pumpDetail(tester);
+    repo.emit([
+      fakeCheck('head-2', site: 'Head', at: _d(20)),
+      fakeCheck('leg-2', site: 'Leg', at: _d(9)),
+      fakeCheck('head-1', site: 'Head', at: _d(8)),
+      fakeCheck('leg-1', site: 'Leg', at: _d(1)),
+    ]);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await _settle(tester);
+    expect(find.widgetWithText(AppTopBar, 'Latest check: 20\u00A0Oct\u00A02026'), findsOneWidget);
+  });
+
+  test('subtitle hidden without a dated check', () {
+    expect(WoundDetailScreen.latestCheckLine([fakeCheck('x', site: 'Head')]), isNull);
+    expect(WoundDetailScreen.latestCheckLine(const []), isNull);
+  });
+
+  testWidgets('title uses the display name: "Unnamed wound" for the default site', (tester) async {
+    await tester.pumpWidget(
+      RepositoryProvider<WoundRepository>.value(
+        value: repo,
+        child: MultiBlocProvider(
+          providers: [BlocProvider.value(value: analysis), BlocProvider.value(value: dashboard)],
+          child: MaterialApp(theme: AppTheme.light(), home: const WoundDetailScreen(woundSite: kDefaultWoundSite)),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.widgetWithText(AppTopBar, kUnnamedWoundLabel), findsOneWidget);
+    expect(find.text(kDefaultWoundSite), findsNothing);
+  });
+
+  testWidgets('tabs are built only when first opened, then kept (no reload)', (tester) async {
+    await pumpDetail(tester);
+    expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing, reason: 'Progress not opened yet');
+    expect(find.byType(ComparePicker, skipOffstage: false), findsNothing);
+
+    await tapTab(tester, 'Progress');
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    final progressState = tester.state(find.byType(DashboardScreen));
+
+    await tapTab(tester, 'Compare');
+    expect(find.byType(ComparePicker), findsOneWidget);
+    expect(find.byType(DashboardScreen, skipOffstage: false), findsOneWidget, reason: 'kept alive');
+
+    await tapTab(tester, 'Progress');
+    expect(tester.state(find.byType(DashboardScreen)), same(progressState), reason: 'same State: not rebuilt');
+  });
+
+  testWidgets('no swiping between tabs', (tester) async {
+    await pumpDetail(tester);
+    await tester.fling(find.byType(AnalysisResultsScreen), const Offset(-300, 0), 1000);
+    await _settle(tester);
+    final tabs = tester.widget<SegmentedControl>(find.byType(SegmentedControl).first);
+    expect(tabs.selectedIndex, WoundDetailTab.latest.index);
+    expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing);
   });
 }

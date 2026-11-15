@@ -6,9 +6,6 @@ import 'package:verdasense/theme/app_radii.dart';
 
 /// Size of a [WoundThumbnail].
 enum ThumbSize {
-  /// 44: compare rows.
-  sm,
-
   /// 48: check rows.
   md,
 
@@ -45,7 +42,6 @@ class WoundThumbnail extends StatelessWidget {
   final String? cacheKey;
 
   double get dimension => switch (size) {
-        ThumbSize.sm => 44,
         ThumbSize.md => 48,
         ThumbSize.lg => 56,
       };

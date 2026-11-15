@@ -1416,9 +1416,8 @@ class _ThumbnailSection extends StatelessWidget {
           children: items,
         );
     return _GallerySection('WoundThumbnail', [
-      const _Label('sm 44 / md 48 / lg 56 (loaded; needs network)'),
+      const _Label('md 48 / lg 56 (loaded; needs network)'),
       row(const [
-        WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo', size: ThumbSize.sm),
         WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo'),
         WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo', size: ThumbSize.lg),
       ]),

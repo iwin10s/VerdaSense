@@ -15,6 +15,7 @@ import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
 import 'package:verdasense/main.dart' show routeObserver;
+import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 import 'package:verdasense/screens/wounds/widgets/wound_site_list_card.dart';
@@ -328,6 +329,57 @@ void main() {
       }
       expect(wounds.getWoundsCalls, greaterThan(woundsBefore), reason: 'Wounds refreshed');
       expect(appointments.subscriptions, homeBefore, reason: 'Home (not active) untouched');
+    });
+
+    // Decision AJ: the shell is the only RouteAware listener, so closing the
+    // wound detail must still refresh the tab it was opened from.
+    WoundImageModel legCheck() => WoundImageModel(
+          userId: 'u1',
+          imageUrl: '',
+          originalImageName: 'a.jpg',
+          boxes: const [],
+          createdAt: DateTime.utc(2026, 10, 14),
+          woundType: 'Left leg',
+        );
+
+    Future<void> asyncSteps(WidgetTester tester) async {
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+    }
+
+    testWidgets('back from the wound detail refreshes Wounds (opened from Wounds)', (tester) async {
+      wounds.emit([legCheck()]);
+      await pumpShell(tester, width: 600);
+      await tester.tap(_nav('Wounds'));
+      await asyncSteps(tester);
+      await tester.tap(find.byType(WoundSiteListCard));
+      await asyncSteps(tester);
+      expect(find.byType(WoundDetailScreen), findsOneWidget);
+
+      final woundsBefore = wounds.getWoundsCalls;
+      final homeBefore = appointments.subscriptions;
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await asyncSteps(tester);
+      expect(find.byType(WoundDetailScreen), findsNothing);
+      expect(wounds.getWoundsCalls, greaterThan(woundsBefore), reason: 'Wounds refreshed');
+      expect(appointments.subscriptions, homeBefore, reason: 'Home (not active) untouched');
+    });
+
+    testWidgets('back from the wound detail refreshes Home (opened from Home)', (tester) async {
+      wounds.emit([legCheck()]);
+      await pumpShell(tester, width: 600);
+      await asyncSteps(tester);
+      await tester.tap(find.byType(WoundSummaryCard));
+      await asyncSteps(tester);
+      expect(find.byType(WoundDetailScreen), findsOneWidget);
+
+      final homeBefore = appointments.subscriptions;
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await asyncSteps(tester);
+      expect(find.byType(WoundDetailScreen), findsNothing);
+      expect(appointments.subscriptions, greaterThan(homeBefore), reason: 'Home refreshed');
     });
   });
 }

@@ -100,6 +100,11 @@ WoundArea checkArea(WoundImageModel check) => checkWoundArea(
       maskPixels: check.tissueComposition?.totalPixels,
     );
 
+/// The check has something to measure (a box or a mask). Without either,
+/// [checkArea] is 0, which is shown as missing ("—"), not "0 cm²".
+bool hasMeasuredArea(WoundImageModel check) =>
+    check.boxes.isNotEmpty || (check.tissueComposition?.totalPixels ?? 0) > 0;
+
 /// Box area of one check (for same-method comparisons).
 WoundArea checkBoxArea(WoundImageModel check) => boxArea(_boxSizes(check), check.pixelsPerCm);
 

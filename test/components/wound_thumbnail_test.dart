@@ -6,8 +6,8 @@ import 'package:verdasense/components/components.dart';
 import 'test_harness.dart';
 
 void main() {
-  testWidgets('sizes 44 / 48 / 56', (tester) async {
-    for (final (size, d) in [(ThumbSize.sm, 44.0), (ThumbSize.md, 48.0), (ThumbSize.lg, 56.0)]) {
+  testWidgets('sizes 48 / 56', (tester) async {
+    for (final (size, d) in [(ThumbSize.md, 48.0), (ThumbSize.lg, 56.0)]) {
       await pumpComponent(tester, WoundThumbnail(imageUrl: null, semanticLabel: 'x', size: size));
       expect(tester.getSize(find.byType(WoundThumbnail)), Size(d, d));
     }

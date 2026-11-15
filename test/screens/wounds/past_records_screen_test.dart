@@ -9,6 +9,8 @@ import 'package:verdasense/screens/wounds/widgets/wound_site_list_card.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
 
+import 'package:verdasense/screens/home/wound_sites.dart';
+
 import '../../support/fake_wound_repository.dart';
 
 /// AppButton draws its label with Text.rich, so match on the label.
@@ -154,13 +156,16 @@ void main() {
         reason: 'local date of 20:30 UTC (15\u00A0Oct on a Malaysian phone)');
   });
 
-  testWidgets('thumbnail uses the stable cache key; each row is read once', (tester) async {
+  testWidgets('16:10 photo with the stable cache key; each card is read once', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpWounds(tester);
     wounds.emit([_check('b.jpg', site: 'Left leg', at: DateTime.utc(2026, 10, 14, 2), ppc: 10)]);
     await settle(tester);
-    expect(tester.widget<WoundThumbnail>(find.byType(WoundThumbnail)).cacheKey, 'u1/b.jpg');
-    final label = tester.getSemantics(find.byType(ListRow)).label;
+    final frame = tester.widget<WoundImageFrame>(find.byType(WoundImageFrame));
+    expect(frame.cacheKey, 'u1/b.jpg');
+    expect(frame.aspectRatio, 16 / 10);
+    expect(frame.onTap, isNull, reason: 'the card is the only tap target');
+    final label = tester.getSemantics(find.byType(WoundSiteListCard)).label;
     expect('Left leg'.allMatches(label), hasLength(1), reason: label);
     expect(label, contains('Latest check: 14\u00A0Oct\u00A02026'));
     expect(label, contains('approximately 1.0 cm²'));
@@ -244,5 +249,86 @@ void main() {
     await settle(tester);
     expect(find.text('12.0 cm²'), findsOneWidget, reason: '1200 px ÷ 10² (mask), not box 25.0');
     expect(find.textContaining('approx'), findsNothing);
+  });
+
+  group('card area (decision AO, 7d)', () {
+    WoundSiteSummary one(WoundImageModel c) => groupWoundSites([c]).single;
+
+    test('box area: "approx." and "approximately" for screen readers', () {
+      final site = one(_check('a.jpg', site: 'Leg', at: DateTime.utc(2026, 10, 14), ppc: 10));
+      expect(WoundSiteListCard.areaTextOf(site), 'approx. 1.0 cm²');
+      expect(WoundSiteListCard.spokenAreaOf(site), 'Area approximately 1.0 cm²');
+    });
+
+    test('uncalibrated: px²', () {
+      final site = one(_check('a.jpg', site: 'Leg', at: DateTime.utc(2026, 10, 14)));
+      expect(WoundSiteListCard.areaTextOf(site), 'approx. 100 px²');
+    });
+
+    test('mask area: no "approx."', () {
+      final c = _check('a.jpg', site: 'Leg', at: DateTime.utc(2026, 10, 14), ppc: 10);
+      final masked = WoundImageModel(
+        userId: c.userId,
+        imageUrl: c.imageUrl,
+        originalImageName: c.originalImageName,
+        boxes: c.boxes,
+        createdAt: c.createdAt,
+        woundType: c.woundType,
+        pixelsPerCm: c.pixelsPerCm,
+        tissueComposition: TissueComposition(
+          granulationPercent: 100,
+          sloughPercent: 0,
+          necroticPercent: 0,
+          bestK: 1,
+          unclassifiedPixels: 0,
+          totalPixels: 250,
+        ),
+      );
+      expect(WoundSiteListCard.areaTextOf(one(masked)), '2.5 cm²');
+    });
+
+    test('nothing measured: "—" and "Area not available" (never "0 cm²")', () {
+      final empty = WoundImageModel(
+        userId: 'u1',
+        imageUrl: '',
+        originalImageName: 'e.jpg',
+        boxes: const [],
+        createdAt: DateTime.utc(2026, 10, 14),
+        woundType: 'Leg',
+        pixelsPerCm: 10,
+      );
+      final site = one(empty);
+      expect(WoundSiteListCard.areaTextOf(site), '—');
+      expect(WoundSiteListCard.spokenAreaOf(site), 'Area not available');
+    });
+  });
+
+  testWidgets('card: no date line without a date; spoken label matches', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpWounds(tester);
+    wounds.emit([_check('a.jpg', site: 'Leg', ppc: 10)]);
+    await settle(tester);
+    expect(find.textContaining('Latest check'), findsNothing);
+    expect(tester.getSemantics(find.byType(WoundSiteListCard)).label, 'Leg, Area approximately 1.0 cm²');
+    handle.dispose();
+  });
+
+  testWidgets('card: no overflow at 360pt, text scale 2.0, long site name', (tester) async {
+    await pumpWounds(tester, width: 360, textScale: 2.0);
+    wounds.emit([
+      _check('a.jpg', site: 'Lower left leg, outer side above the ankle', at: DateTime.utc(2026, 10, 14), ppc: 10),
+    ]);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('photo retry reloads the list', (tester) async {
+    await pumpWounds(tester);
+    wounds.emit([_check('a.jpg', site: 'Leg', at: DateTime.utc(2026, 10, 14), ppc: 10)]);
+    await settle(tester);
+    final before = wounds.getWoundsCalls;
+    tester.widget<WoundImageFrame>(find.byType(WoundImageFrame)).onRetry!();
+    await settle(tester);
+    expect(wounds.getWoundsCalls, greaterThan(before));
   });
 }
