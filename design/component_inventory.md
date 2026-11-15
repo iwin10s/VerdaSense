@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 16: reviews 1–13 applied, Batch 4 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 17: reviews 1–14 applied, Batch 5 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -202,6 +202,7 @@ Common rules for every component below:
 - Components never import `lib/measurement/`. BLoCs map measurement results (e.g. `MeasuredAreaTrend`) to component enums (e.g. `AreaTrend`).
 - Never takes `WoundImageModel`, `TissueComposition`, `AppointmentModel` or any other entity. The screen or BLoC maps the entity into the value classes listed here.
 - Dates are passed as `DateTime` and formatted by `lib/components/formatters.dart` (decided; exported from `components.dart`): `"14 Oct 2026"`, `"10:30 AM"`, `"14 Oct 2026, 10:30 AM"`, area `"18.4 cm²"` / `"1,240 px²"`, signed delta with U+2212.
+- **Initials (`initialsOf`, decision AG):** first letter of the first two words of a person's name, uppercased, **skipping the connector words** `bin`, `binti`, `bt`, `a/l`, `a/p` (case-insensitive): "Wing Teng" → "WT", "Tan Mei Ling" → "TM", "Muhammad bin Ali" → "MA", "Rajesh a/l Kumar" → "RK". One word → one letter; no name → `null` (AppAvatar shows a person icon). This picks initials only; it never derives a surname.
 - **Doctor names:** shown as **"Dr. <display name from data>"**.
   - `formatDoctorName(String? displayName)` only prefixes "Dr. " to the name it is given. It never derives a surname, because Malaysian names break that: Chinese names put the family name first, and Malay names have no surname.
   - It returns **`null`** when there's no name. Components then hide the name line or byline entirely; e.g. `ReviewChip` shows just "Reviewed".
@@ -351,12 +352,16 @@ Common rules for every component below:
 - Screens: App shell. Icons are chosen by the shell in Batch IA (proposed `home`, `healing`, `event`, `person` with filled active versions).
 - Replaces: `MainBottomNav` (deleted when the shell is rebuilt after Batch IA).
 
-**C11 `SegmentedControl`**
-- Variants: `SegmentedStyle { tabs /*full width; Latest|Progress|Compare, Upcoming|Past*/, pill /*compact; Wound size|Tissue, Outline|Tissue map*/ }`.
-- Inputs: `List<SegmentOption>` (`String label`, `IconData? icon`), `int selectedIndex`.
+**C11 `SegmentedControl`** *(Batch 5 final API, review 14.)*
+- Variants: `SegmentedStyle { tabs, pill, overlay }`.
+  - `tabs` (Latest|Progress|Compare, Upcoming|Past): one look for Stitch's five versions — `surfaceSubtle` track, radius `lg`, padding 4; selected = `surface` fill + `primary` text w600, no shadow; segments 40 high in a 48 track.
+  - `pill` (Wound size|Tissue, Outline|Tissue map): rounded track; selected = `primary` / `onPrimary`; icon 18; segments min 40 in a 48 track (fixes Stitch's ~34px pills).
+  - `overlay` (Reference's Zoom/Draw, over the photo): dark translucent `scrim` track, `onPrimary` labels, selected `primary`. **Exactly Reference's current measurements** (track padding 4, segment padding 16×8, icon 18, gap 8; label = the theme's inherited `bodyMd` 15px in bold → **46 high**; measured in a test against a copy of Reference's toggle), so the toggle keeps its size; only the child of Reference's `Positioned(top: 20)` changes, so its position is unchanged. **Approved exception to the 48px tap rule** (§7, decision AG).
+- Inputs: `List<SegmentOption>` (`String label`, `IconData? icon`, `bool enabled`), `int selectedIndex` (2–3 options, asserted).
 - Callbacks: `ValueChanged<int> onChanged`.
-- States: selected, unselected, disabled option, 2 or 3 options, long labels (shrink to fit, min 14px).
-- Screens: Wound detail, Progress, Latest, Appointments, Reference Zoom/Draw overlay (restyle only).
+- `tabs` / `pill`: `labelMd` 14; `overlay`: `bodyMd` 15 bold (Reference's size). All: one line, ellipsis, never below 14px; full label in semantics ("Progress, tab 2 of 3", selected state). Disabled option: `textDisabled` + "unavailable" in semantics.
+- States: selected, unselected, disabled option, 2 or 3 options, long labels.
+- Screens: Wound detail, Progress, Latest, Appointments, Reference Zoom/Draw overlay (restyle after Batch 8, §7).
 - Replaces: Home's custom `TabBar`, `_ProgressViewToggle`, `_ToggleButton`, the Appointments `TabBar`, Reference `_buildModeButton`.
 
 **C12 `AppSheet`** — modal bottom sheet body. *(Batch 3 final API, review 12.)*
@@ -453,31 +458,32 @@ All chips include an icon **and** a label. Colour is never the only signal.
 
 ### Content building blocks
 
-**C19 `AppAvatar`**
-- Variants: `AvatarSize { sm /*36*/, lg /*80*/ }`.
-- Inputs: `String initials`, `ImageProvider? image`.
-- Callbacks: `VoidCallback? onTap`, `VoidCallback? onEditPhoto` (lg only; shows a camera badge).
-- States: initials, image, image loading/error (falls back to initials).
+**C19 `AppAvatar`** *(Batch 5 final API, review 14.)*
+- Variants: `AvatarSize { sm /*40*/, lg /*80*/ }`.
+- Inputs: `String? name` (initials via `initialsOf`), `ImageProvider? image`, `String? semanticLabel`.
+- Callbacks: `VoidCallback? onTap` (48px tap area, e.g. top bar → Profile), `VoidCallback? onChangePhoto` (lg only: 28px camera badge, 48px tap area, "Change profile photo").
+- Fallbacks: photo → initials (`surfaceSelected` / `primaryPressed`) → `person` icon when there's no name; image load error → initials / icon.
+- **No path-based caching:** profile photos are saved to a fixed path with upsert, so a cache key from the path alone would show an old photo after a change. AppAvatar takes a plain `ImageProvider` and never sets a cache key; if a screen adds one later it must include an update timestamp (decision AG).
+- States: initials, image, image error, no name, tappable, with badge.
 - Screens: AppTopBar actions, Profile header.
-- Replaces: `CircleAvatar` blocks in AppShell and Profile.
 
-**C20 `ListRow`**
-- Inputs: `String title`, `String? subtitle`, `String? value` (right-aligned, e.g. "+60 12-345 6789").
-- Trailing: `ListRowTrailing { none, chevron, switchToggle, value }`, `bool switchValue`, `bool destructive`.
-- Callbacks: `VoidCallback? onTap`, `ValueChanged<bool>? onSwitchChanged`.
-- Slots: `Widget? leading` (`IconTile`, `WoundThumbnail`, or overlapping thumbnails).
-- States: default, pressed, disabled, destructive (danger text + icon), long title/subtitle (2 lines max).
-- Screens: Profile (all rows, sign out), Upload Step 1 capture options, Compare "Past comparisons", Comparison history, wound picker sheet.
-- Replaces: `ActionCard`, `_ComparisonCard`, Profile row `ListTile`s, the sheet `ListTile` "Captured at".
-
-**C21 `WoundThumbnail`**
-- Variants: `ThumbSize { sm /*44*/, md /*48*/, lg /*56*/ }`.
-- Inputs: `String? imageUrl`, `String semanticLabel`.
+**C20 `ListRow`** + **`ListRowGroup`** *(Batch 5 final API, review 14.)*
+- Inputs: `String title`, `String? subtitle`, `String? value` (right-aligned, e.g. "+60 12-345 6789"), `Widget? leading` (slot: `Icon`, `IconTile`, `WoundThumbnail`), `bool? showChevron` (default: shown when `onTap` is set), `bool destructive`, `bool enabled`.
 - Callbacks: `VoidCallback? onTap`.
-- Slots: `Widget? badge` (corner overlay).
-- States: loading (`surfaceSubtle` + spinner), loaded, error (`broken_image` icon), no image (`image` icon). (Hidden-photo blur dropped along with "Hide wound photos".)
+- Min height 52. Title and subtitle up to 2 lines; at large text the value wraps under the title (never truncated).
+- Destructive: `danger` text and icon, left-aligned (Profile decides between this and `AppButton.destructive` for Sign out).
+- `ListRowGroup(children)`: an `AppCard` with inset dividers for Profile-style groups; the group heading stays an overline `SectionHeader`.
+- States: default, pressed, disabled, destructive, long title / subtitle / value.
+- Screens: Profile (all rows, sign out), Upload Step 1 capture options, Compare "Past comparisons", Comparison history, wound picker sheet.
+
+**C21 `WoundThumbnail`** *(Batch 5 final API, review 14.)*
+- Variants: `ThumbSize { sm /*44*/, md /*48*/, lg /*56*/ }`.
+- Inputs: `String? imageUrl`, `String semanticLabel` (required), `String? cacheKey`.
+- Look: radius `lg`, 1px `border`. No decorative "AI" badge or grid (Stitch Home).
+- States: loading (`surfaceSubtle` + spinner), loaded, error (`broken_image`), no image (`image` icon). (Hidden-photo blur dropped along with "Hide wound photos".)
+- **`cacheKey` (decision AG):** signed URLs change on every load, so the cache never hits; screens pass the image's **storage path** as the key instead. Only for paths that are **never re-uploaded** (wound images are new files per check). Never use it for files saved to a fixed path with upsert (profile photos).
+- The stacked pair in Compare rows (two thumbnails with a white ring) belongs to the Compare rebuild (Batch 7).
 - Screens: Home wound card, check rows, compare rows, wound picker sheet.
-- Replaces: `_TissueThumbnail`, the many inline `CachedNetworkImage` blocks.
 
 **C22 `StatTile`** — label/value pair.
 - Inputs: `String label` (overline), `String value`, `IconData? icon`, `StatusTone? tone`.
@@ -1195,7 +1201,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6) → 4 → 5 → R1 / R2 / R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 → R1 / R2 / R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
 
 **Batch T — Measurement maths and tests.** Split into three commits. T-a is done; **T-b and T-c are deferred to just before Batch 6**, together with the T-a manual run.
 
@@ -1375,6 +1381,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AD | Auth rebuild | Plan in §6 Auth: Stitch differences 1–9, copy (privacy line dropped; copy never promises a new account), `AutofillGroup` with `onDisposeAction: cancel` + `finishAutofillContext` on success, fixed copy for BLoC errors, `ForgotPasswordSheet` owns its controller, sign-in validator checks only non-empty, `maybePop` on reset success. Email confirmation is on: Create account returns to Sign in with an `InfoBanner(success)` instead of entering the app (review 12, updated 15 Nov 2026) |
 | AE | Batch IA and the R1–R3 rebuilds | (1) `wound_sites.dart` in `lib/screens/home/`, not `lib/measurement/`. (2) Upload cancel: back = previous step; X = cancel the whole flow, with "Discard this wound check?" (`AppDialog.destructive`, "Discard" / "Keep editing") once a photo is chosen; X in `MyAppBar` actions on Reference / BoundingBox, 57px unchanged. (3) Interim wound detail container hosting the existing screens; A/B picker moves to Compare; Progress display fields move to the Progress rebuild. R1: fixed `AppTopBar.brand` on both Home variants. R2: no wound subtitle; one `healing` icon in primary; "<n> wounds" (matches the Wounds tab); sparkline in Batch 6; AI caption "Measured by AI. Ask your clinic if you're unsure." under the carousel; greeting by time of day (morning / afternoon / evening). Interim Home appointment section until Batch 8 (review 13, 15 Nov 2026) |
 | AF | Batch 4 component details | StatusChip: tones `primary / neutral / success / warning / danger` (no `info`); `labelMd` 14 in both sizes; Booked primary `event_available`, Completed success `check_circle`, Cancelled neutral `cancel`; "AI suggestion" neutral `auto_awesome`. **Area trend, not healing status:** component enum `AreaTrend { decreasing, noClearChange, increasing, notEnoughData }` and `AreaTrendBadge` (renamed from `HealingStatus` / `HealingStatusBadge`); labels "Getting smaller" / "No clear change" / "Getting larger" / "Not enough checks yet"; the T-c rule (`area_trend_rules.dart`) returns `MeasuredAreaTrend`, which `DashboardBloc` maps 1:1 to `AreaTrend` (distinct names, no import prefix); Progress card heading "Wound size trend". ReviewChip replaces the colour-only dot; review date lives in DoctorNoteCard. AreaDeltaChip: one pattern (arrow + signed value + optional suffix), `DeltaUnit { cm2, px2, percent }`, `DeltaStyle { chip, inline }`, worded semantics (review 13) |
+| AG | Batch 5 component details | AppAvatar sm 40 / lg 80, person icon when there's no name, `onChangePhoto` badge, 48px tap area, **no path-based caching** (profile photos are upserted to a fixed path). `initialsOf` skips `bin` / `binti` / `bt` / `a/l` / `a/p`. SegmentedControl: one `tabs` look, `pill` with 48px targets, `overlay` sized exactly like Reference's Zoom/Draw toggle (46px, approved exception; position unchanged). ListRow + ListRowGroup (leading slot, value wraps, destructive). WoundThumbnail 44 / 48 / 56 with `cacheKey` only for never-re-uploaded paths (wound images) (review 14) |
 
 ### 9b. Still open
 

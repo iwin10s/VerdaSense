@@ -77,6 +77,27 @@ String? formatDoctorName(String? displayName) {
   return 'Dr. $name';
 }
 
+/// Words skipped when picking initials (Malay and Indian naming connectors),
+/// compared case-insensitively.
+const Set<String> _nameConnectors = {'bin', 'binti', 'bt', 'a/l', 'a/p'};
+
+/// Up to two initials for an avatar: the first letter of the first two words
+/// of [name], uppercased, skipping connector words (decision AG):
+/// "Wing Teng" → "WT", "Tan Mei Ling" → "TM", "Muhammad bin Ali" → "MA",
+/// "Rajesh a/l Kumar" → "RK". One word → one letter. Returns null when there
+/// is no name (the avatar then shows a person icon). Picks letters only; it
+/// never derives a surname.
+String? initialsOf(String? name) {
+  if (name == null) return null;
+  final words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty && !_nameConnectors.contains(w.toLowerCase()))
+      .toList();
+  if (words.isEmpty) return null;
+  return words.take(2).map((w) => String.fromCharCode(w.runes.first).toUpperCase()).join();
+}
+
 String _sign(double rounded) {
   if (rounded < 0) return kMinusSign;
   if (rounded > 0) return '+';

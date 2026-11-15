@@ -157,4 +157,30 @@ void main() {
       expect(formatDoctorName('   '), isNull);
     });
   });
+
+  group('initialsOf', () {
+    test('first letter of the first two words', () {
+      expect(initialsOf('Wing Teng'), 'WT');
+      expect(initialsOf('Tan Mei Ling'), 'TM');
+      expect(initialsOf('nurul aina'), 'NA');
+    });
+
+    test('skips Malay and Indian connector words, case-insensitively', () {
+      expect(initialsOf('Muhammad bin Ali'), 'MA');
+      expect(initialsOf('Siti binti Abdullah'), 'SA');
+      expect(initialsOf('Aminah bt Hassan'), 'AH');
+      expect(initialsOf('Rajesh a/l Kumar'), 'RK');
+      expect(initialsOf('Priya A/P Raman'), 'PR');
+      expect(initialsOf('Ahmad BIN Yusof'), 'AY');
+    });
+
+    test('one word, extra spaces, no name', () {
+      expect(initialsOf('Pat'), 'P');
+      expect(initialsOf('  Wing   Teng  '), 'WT');
+      expect(initialsOf(''), isNull);
+      expect(initialsOf('   '), isNull);
+      expect(initialsOf(null), isNull);
+      expect(initialsOf('bin'), isNull, reason: 'only a connector');
+    });
+  });
 }

@@ -75,4 +75,4 @@
 ## Diagnostics and performance
 - **Repository errors are invisible while testing.** Repositories log with `dart:developer` `log()`, which doesn't show in the `flutter run` console, so a failed request can look like nothing happened. Use `debugPrint` (or a logger that prints) in debug builds.
 - **Image loading.** Each load creates 4 new signed URLs per wound check, one check after another (~88 round trips for 88 checks), and each URL has a new token, so the image cache never hits. Batch the signing (`createSignedUrls`) and cache images by storage path.
-
+- **Clear the image cache on sign-out.** Cached wound photos (and the profile photo) stay on the device after signing out, which matters on shared phones. On sign-out, clear `cached_network_image`'s cache (`DefaultCacheManager().emptyCache()`) and Flutter's in-memory `imageCache`. Becomes more important once `WoundThumbnail.cacheKey` (decision AG) makes cached wound images last across sessions.

@@ -52,6 +52,10 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _AreaTrendSection(),
         _ReviewChipSection(),
         _AreaDeltaSection(),
+        _AvatarSection(),
+        _SegmentedSection(),
+        _ListRowSection(),
+        _ThumbnailSection(),
         _ThemeSections(),
       ],
     );
@@ -1210,6 +1214,207 @@ class _AreaDeltaSection extends StatelessWidget {
         delta: -2.1,
         suffix: 'since the check on 7 Oct 2026, measured with the same scale',
       ),
+    ]);
+  }
+}
+
+// ----------------------------------------------------------------- AppAvatar
+
+class _AvatarSection extends StatelessWidget {
+  const _AvatarSection();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(List<Widget> items) => Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: items,
+        );
+    return _GallerySection('AppAvatar', [
+      const _Label('sm: initials, photo, no name, connector words, photo fails'),
+      row(const [
+        AppAvatar(name: 'Wing Teng'),
+        AppAvatar(name: 'Pat', image: AssetImage('assets/icon/healingVision_icon.png')),
+        AppAvatar(),
+        AppAvatar(name: 'Muhammad bin Ali'),
+        AppAvatar(name: 'Rajesh a/l Kumar'),
+        AppAvatar(name: 'Tan Mei Ling', image: NetworkImage('https://invalid.example/none.jpg')),
+      ]),
+      const _Label('Tappable (top bar → Profile, 48px tap area)'),
+      row([
+        AppAvatar(name: 'Wing Teng', onTap: _noop, semanticLabel: 'Profile'),
+      ]),
+      const _Label('lg: Profile header with camera badge; no name'),
+      row([
+        AppAvatar(name: 'Wing Teng', size: AvatarSize.lg, onChangePhoto: _noop),
+        const AppAvatar(size: AvatarSize.lg),
+      ]),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------- SegmentedControl
+
+class _SegmentedSection extends StatefulWidget {
+  const _SegmentedSection();
+
+  @override
+  State<_SegmentedSection> createState() => _SegmentedSectionState();
+}
+
+class _SegmentedSectionState extends State<_SegmentedSection> {
+  int _tabs3 = 0;
+  int _tabs2 = 0;
+  int _pill = 0;
+  int _overlay = 1;
+  int _disabled = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('SegmentedControl', [
+      const _Label('tabs, 3 options'),
+      SegmentedControl(
+        options: const [
+          SegmentOption(label: 'Latest'),
+          SegmentOption(label: 'Progress'),
+          SegmentOption(label: 'Compare'),
+        ],
+        selectedIndex: _tabs3,
+        onChanged: (i) => setState(() => _tabs3 = i),
+      ),
+      const _Label('tabs, 2 options'),
+      SegmentedControl(
+        options: const [SegmentOption(label: 'Upcoming'), SegmentOption(label: 'Past')],
+        selectedIndex: _tabs2,
+        onChanged: (i) => setState(() => _tabs2 = i),
+      ),
+      const _Label('pill with icons'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SegmentedControl(
+          style: SegmentedStyle.pill,
+          options: const [
+            SegmentOption(label: 'Wound size', icon: Icons.straighten),
+            SegmentOption(label: 'Tissue', icon: Icons.layers_outlined),
+          ],
+          selectedIndex: _pill,
+          onChanged: (i) => setState(() => _pill = i),
+        ),
+      ),
+      const _Label('overlay (Reference Zoom/Draw, over the photo)'),
+      ColoredBox(
+        color: AppColors.tissueNecrotic,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: Center(
+            child: SegmentedControl(
+              style: SegmentedStyle.overlay,
+              options: const [
+                SegmentOption(label: 'Zoom', icon: Icons.zoom_in),
+                SegmentOption(label: 'Draw', icon: Icons.edit),
+              ],
+              selectedIndex: _overlay,
+              onChanged: (i) => setState(() => _overlay = i),
+            ),
+          ),
+        ),
+      ),
+      const _Label('Disabled option; long labels'),
+      SegmentedControl(
+        options: const [
+          SegmentOption(label: 'Outline of the wound'),
+          SegmentOption(label: 'Tissue map', enabled: false),
+          SegmentOption(label: 'Comparison overlay'),
+        ],
+        selectedIndex: _disabled,
+        onChanged: (i) => setState(() => _disabled = i),
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------- ListRow
+
+class _ListRowSection extends StatelessWidget {
+  const _ListRowSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('ListRow', [
+      const _Label('ListRowGroup: values and a chevron row'),
+      const ListRowGroup(children: [
+        ListRow(leading: Icon(Icons.call), title: 'Phone', value: '+60 12-345 6789'),
+        ListRow(leading: Icon(Icons.calendar_today), title: 'Date of birth', value: '18 Aug 1985'),
+        ListRow(leading: Icon(Icons.location_on_outlined), title: 'Specialist Wound Care Clinic', onTap: _noop),
+      ]),
+      const _Label('IconTile leading + subtitle (Upload Step 1)'),
+      const AppCard(
+        padding: AppCardPadding.none,
+        child: ListRow(
+          leading: IconTile(icon: Icons.photo_camera, size: IconTileSize.lg),
+          title: 'Take a photo',
+          subtitle: 'Use the camera with a ruler or an object of known length',
+          onTap: _noop,
+        ),
+      ),
+      const _Label('WoundThumbnail leading'),
+      const AppCard(
+        padding: AppCardPadding.none,
+        child: ListRow(
+          leading: WoundThumbnail(imageUrl: null, semanticLabel: 'Wound photo, 14 Oct 2026'),
+          title: '16 Sep vs 7 Oct 2026',
+          onTap: _noop,
+        ),
+      ),
+      const _Label('Destructive; disabled'),
+      const ListRowGroup(children: [
+        ListRow(leading: Icon(Icons.logout), title: 'Sign out', destructive: true, onTap: _noop),
+        ListRow(leading: Icon(Icons.notifications_outlined), title: 'Notifications', enabled: false, onTap: _noop),
+      ]),
+      const _Label('Long title, subtitle and value'),
+      const AppCard(
+        padding: AppCardPadding.none,
+        child: ListRow(
+          leading: Icon(Icons.location_on_outlined),
+          title: 'Hospital Sultanah Bahiyah Specialist Wound Care and Diabetic Foot Clinic',
+          subtitle: 'Jalan Langgar, 05460 Alor Setar, Kedah, Malaysia',
+          value: '+60 4-740 6233 ext. 1234',
+        ),
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------ WoundThumbnail
+
+class _ThumbnailSection extends StatelessWidget {
+  const _ThumbnailSection();
+
+  // A public sample photo so the loaded state can be seen in the gallery
+  // (needs a network connection); dev-only sample data.
+  static const String _sampleUrl = 'https://picsum.photos/id/1025/200';
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(List<Widget> items) => Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: items,
+        );
+    return _GallerySection('WoundThumbnail', [
+      const _Label('sm 44 / md 48 / lg 56 (loaded; needs network)'),
+      row(const [
+        WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo', size: ThumbSize.sm),
+        WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo'),
+        WoundThumbnail(imageUrl: _sampleUrl, semanticLabel: 'Sample photo', size: ThumbSize.lg),
+      ]),
+      const _Label('No image; error'),
+      row(const [
+        WoundThumbnail(imageUrl: null, semanticLabel: 'No photo'),
+        WoundThumbnail(imageUrl: 'https://invalid.example/none.jpg', semanticLabel: 'Photo failed'),
+      ]),
     ]);
   }
 }
