@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:verdasense/app_view.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
+import 'package:verdasense/blocs/authentication_bloc/clear_cached_images.dart';
 import 'package:verdasense/blocs/theme_bloc/theme_bloc.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
@@ -41,7 +42,10 @@ class MyApp extends StatelessWidget {
       child: MultiBlocProvider(
         providers: [
           BlocProvider<AuthenticationBloc>(
-            create: (context) => AuthenticationBloc(userRepository: userRepository),
+            create: (context) => AuthenticationBloc(
+              userRepository: userRepository,
+              onSignedOut: clearCachedImages,
+            ),
           ),
           BlocProvider<ThemeBloc>(
             create: (context) => ThemeBloc(),
