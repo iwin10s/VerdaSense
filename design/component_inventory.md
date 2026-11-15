@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 15: reviews 1–13 applied, Batch IA plan recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 16: reviews 1–13 applied, Batch 4 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -101,9 +101,9 @@ Conventions in this document:
 | `border` | `#E2E8F0` | 1px card and container borders |
 | `borderInput` | `#CBD5E1` | Input borders |
 | `divider` | `#F1F5F9` | Rules inside cards |
-| `success` / `successBg` | `#047857` / `#ECFDF5` | Emerald, "good". Improving, negative area delta, booked/completed. Never teal. |
-| `warning` / `warningBg` | `#B45309` / `#FFFBEB` | Stalled, awaiting review, emergency banner |
-| `danger` / `dangerBg` | `#B91C1C` / `#FEF2F2` | Getting worse, positive area delta, errors, sign out |
+| `success` / `successBg` | `#047857` / `#ECFDF5` | Emerald, "good". Area getting smaller, negative area delta, booked/completed. Never teal. |
+| `warning` / `warningBg` | `#B45309` / `#FFFBEB` | No clear change, awaiting review, emergency banner |
+| `danger` / `dangerBg` | `#B91C1C` / `#FEF2F2` | Area getting larger, positive area delta, errors, sign out |
 | `dangerBorder` | `#FCA5A5` | Destructive button border (design.md) |
 | `tissueGranulation` | `#DC2626` | Tissue bar / legend (confirmed). It shares a hue with danger red, so it always appears next to its label "Healthy (granulation)". Danger states always carry their icon. |
 | `tissueSlough` | `#EAB308` | Tissue bar / legend |
@@ -199,7 +199,7 @@ Common rules for every component below:
   - A component **never** owns data, and never touches BLoCs, repositories, entities or network calls.
   - Components that own ephemeral state: `AppTextField` (obscure toggle), `AppDialog` (scroll controller for its visible scrollbar), `TissueCompositionBar` (expanded), `DoctorNoteCard` (show more), `WoundSizeChart` (touched point / tooltip).
 - Imports only `lib/theme` and `lib/components`, plus `flutter`, `fl_chart`, `cached_network_image` and `intl` (all approved; `intl` is for `DateFormat` / `NumberFormat` in `formatters.dart`). Enforced by `test/components/import_rules_test.dart` (Batch 3).
-- Components never import `lib/measurement/`. BLoCs map measurement results (e.g. `HealingTrend`) to component enums (e.g. `HealingStatus`).
+- Components never import `lib/measurement/`. BLoCs map measurement results (e.g. `MeasuredAreaTrend`) to component enums (e.g. `AreaTrend`).
 - Never takes `WoundImageModel`, `TissueComposition`, `AppointmentModel` or any other entity. The screen or BLoC maps the entity into the value classes listed here.
 - Dates are passed as `DateTime` and formatted by `lib/components/formatters.dart` (decided; exported from `components.dart`): `"14 Oct 2026"`, `"10:30 AM"`, `"14 Oct 2026, 10:30 AM"`, area `"18.4 cm²"` / `"1,240 px²"`, signed delta with U+2212.
 - **Doctor names:** shown as **"Dr. <display name from data>"**.
@@ -392,44 +392,55 @@ Common rules for every component below:
 
 All chips include an icon **and** a label. Colour is never the only signal.
 
-**C14 `StatusChip`** — generic pill.
-- Variants: `StatusTone { success, warning, danger, info, neutral, primary }` and `ChipSize { sm, md }`.
-- Inputs: `String label`, `IconData icon` (**required**).
-- States: each tone; long label (ellipsis).
-- Screens: Appointments (Booked / Completed / Cancelled), Home next appointment, Dressing guidance "AI suggestion", "Latest" / "Baseline" tags. (My Wounds status chip dropped: wound status is out of scope.)
+**C14 `StatusChip`** — generic pill. *(Batch 4 final API, review 13.)*
+- Variants: `StatusTone { primary, neutral, success, warning, danger }` (same set as `IconTile`; `info` dropped as a duplicate of `primary`; Stitch's teal maps to `success`) and `ChipSize { sm, md }`.
+  - Fills / text: primary `surfaceSelected` / `primaryPressed`; neutral `surfaceSubtle` / `textSecondary`; success `successBg` / `success`; warning `warningBg` / `warning`; danger `dangerBg` / `danger`.
+  - **Both sizes use `labelMd` 14 w600** (Stitch uses 11–12px; decision 4 keeps 12px for axes, nav and overlines). `sm` (dense rows): icon 16, padding 8×4, min height 28. `md`: icon 18, padding 10×6, min height 32.
+- Inputs: `String label`, `IconData icon` (**required**), `tone`, `size`.
+- Pill (`AppRadii.fullAll`), not interactive. Long labels wrap to 2 lines, then ellipsis; the full label stays in semantics.
+- Appointment statuses (Stitch difference #1: Booked and Completed were identical): **Booked** primary + `event_available`; **Completed** success + `check_circle`; **Cancelled** neutral + `cancel` (not in Stitch).
+- "AI suggestion": neutral + `auto_awesome` (Stitch had no icon). "Latest" / "Baseline" tags: neutral `sm`.
+- States: each tone × size, long label, text scale 2.0.
+- Screens: Appointments, Home next appointment, Dressing guidance, Progress rows.
 - Replaces: appointment status text in `AppointmentCard`, "UPCOMING • TODAY" text in details.
 
-**C15 `HealingStatusBadge`**
-- Enum: `HealingStatus { improving, stalled, gettingWorse, notEnoughData }`.
-- Mapping:
-  - improving → success, `trending_down`, "Improving"
-  - stalled → warning, `trending_flat`, "Stalled"
-  - gettingWorse → danger, `trending_up`, "Getting worse"
+**C15 `AreaTrendBadge`** *(renamed from `AreaTrendBadge`, decision AF.)*
+- Enum: `AreaTrend { decreasing, noClearChange, increasing, notEnoughData }` (component enum; describes what was measured, not healing).
+- Mapping (built on `StatusChip`):
+  - decreasing → success, `trending_down`, "Getting smaller"
+  - noClearChange → warning, `trending_flat`, "No clear change"
+  - increasing → danger, `trending_up`, "Getting larger"
   - notEnoughData → neutral, `hourglass_empty`, "Not enough checks yet"
-- Inputs: `HealingStatus status`.
+- Inputs: `AreaTrend trend`, `ChipSize size = md`.
 - States: all 4 values.
-- Screens: Progress healing card; Home hero (Stitch reserves an empty "Healing status pill" slot).
-- Note: the component only displays the value. `lib/measurement/healing_status_rules.dart` computes a `HealingTrend`, and `DashboardBloc` maps it 1:1 to `HealingStatus`. The component never imports `lib/measurement/`. The rule never compares just the last two checks (§6 Progress).
+- Screens: Progress trend card (heading **"Wound size trend"**, not "Healing status"); Home hero (Stitch reserves an empty pill slot).
+- **Gallery only until the T-c gate** supplies the trend.
+- Note: the component only displays the value. `lib/measurement/area_trend_rules.dart` (T-c) computes `MeasuredAreaTrend` (same four values), and `DashboardBloc` maps it 1:1 to the component's `AreaTrend` (decision AF: distinct names, no import prefix needed). The component never imports `lib/measurement/`. The rule never compares just the last two checks (§6 Progress).
 
-**C16 `ReviewChip`**
+**C16 `ReviewChip`** *(Batch 4 final API, review 13.)*
 - Enum: `ReviewStatus { reviewed, awaitingReview }`.
-- Inputs: `ReviewStatus status`, `String? doctorName`.
+- Inputs: `ReviewStatus status`, `String? doctorName`, `ChipSize size = sm`.
 - Output:
-  - reviewed → success, `verified`, "Reviewed · Dr. <display name>". Shows just "Reviewed" when `formatDoctorName` returns null.
+  - reviewed → success, `verified`, "Reviewed · Dr. <display name>" via `formatDoctorName`; just "Reviewed" when it returns null.
   - awaitingReview → warning, `schedule`, "Awaiting review".
+- The review **date** ("Reviewed 7 Oct") is shown by `DoctorNoteCard`'s byline (Batch 6), not the chip.
 - States: reviewed with name, reviewed without name, awaiting review.
 - Screens: Progress check rows, Latest, Doctor note card, Dressing guidance (clinicApproved).
-- Replaces: the **colour-only amber dot** on Stitch check-row thumbnails.
-- Note: the review fields are optional. Until the backend supports doctor review, the screen passes `awaitingReview`.
+- Replaces: the **colour-only amber dot** on Stitch check-row thumbnails (Stitch difference #6).
+- Note: until the backend supports doctor review, screens pass `awaitingReview`.
 
-**C17 `AreaDeltaChip`**
-- Variants: `DeltaUnit { cm2, percent }` and `DeltaStyle { chip, inline /*no background, for list rows*/ }`.
-- Inputs: `double delta`, `String? suffix` (e.g. "since 7 Oct", "overall").
-- Mapping:
-  - negative → success, `arrow_downward`, "−2.1 cm²" (true minus sign U+2212)
+**C17 `AreaDeltaChip`** *(Batch 4 final API, review 13.)*
+- Variants: `DeltaUnit { cm2, px2, percent }` (`px2` added for checks without a scale; not in Stitch) and `DeltaStyle { chip /*tinted pill*/, inline /*no fill, for list rows*/ }`.
+- Inputs: `double? delta`, `unit`, `style`, `String? suffix` (e.g. "since 7 Oct 2026", "overall").
+- **One pattern** (Stitch showed four): arrow icon + signed value, always with the U+2212 minus sign; no extra "↓" glyph; optional suffix in `textSecondary` (inside the chip; wraps below at large text).
+  - negative → success, `arrow_downward`, "−2.1 cm²"
   - positive → danger, `arrow_upward`, "+1.3 cm²"
-  - zero → neutral, `trending_flat`, "No change"
-- States: negative, positive, zero, not available (`delta == null` → neutral "—" with `remove` icon, "not in Stitch"), percent variant ("−29.2%").
+  - rounds to zero → neutral, `trending_flat`, "No change"
+  - `null` → neutral, `remove`, "—" (missing number; not in Stitch)
+- Values via `formatSignedArea` (cm² / px²) and `formatPercent` (%).
+- **Semantics in words:** "Area 2.1 cm² smaller since 7 Oct 2026", "… larger …", "No change" — arrow, sign and words, never colour alone.
+- `inline`: colour on the icon and value only.
+- States: negative, positive, zero, not available, each unit, both styles, with / without suffix, long suffix.
 - Screens: Home wound card, Latest metric card, Progress chart header, Progress check rows, Comparison result delta card, Compare history rows.
 - Replaces: `'Size change: x%'` text in `_ComparisonsPreview` and `_ComparisonCard`.
 
@@ -597,10 +608,10 @@ All chips include an icon **and** a label. Colour is never the only signal.
 
 | Widget | Location | Built from | Replaces |
 |---|---|---|---|
-| `GreetingCard` | `home/widgets/` | AppCard (flat, no gradient) + text + optional HealingStatusBadge | `_GreetingHeader` |
+| `GreetingCard` | `home/widgets/` | AppCard (flat, no gradient) + text + optional AreaTrendBadge | `_GreetingHeader` |
 | `WoundSummaryCard` (carousel item) | `home/widgets/` | AppCard, IconTile, WoundThumbnail, MetricValue, AreaDeltaChip, WoundSizeChart.sparkline | `_RecordsPreview` |
 | `WoundSiteListCard` | `wounds/widgets/` | AppCard, WoundImageFrame 16:10, last-check date, latest MetricValue (medium), chevron. **No status chip** (dropped). | `_WoundRecordCard` folder look |
-| `HealingStatusCard` | `wound_detail/widgets/` | AppCard (flat, no gradient), HealingStatusBadge (4 states), a one-line basis such as "Compared with 21 Sep 2026" or "Need 2 scaled checks at least 2 weeks apart". **No "Next photo due"** (dropped). | — (new) |
+| `AreaTrendCard` | `wound_detail/widgets/` | AppCard (flat, no gradient), heading **"Wound size trend"** (not "Healing status"; decision AF), AreaTrendBadge (4 states), a one-line basis such as "Compared with 21 Sep 2026" or "Need 2 scaled checks at least 2 weeks apart". **No "Next photo due"** (dropped). | — (new) |
 | `DressingGuidanceCard` | `analysis/widgets/` | AppCard, IconTile, StatusChip, ReviewChip. Inputs: `String? suggestion`, `ReviewStatus? reviewStatus`, `String? doctorName`. 3 states, see below. | `_AIDressingRecommendationSection` |
 | `RecordSlotCard` | `comparison/widgets/` | AppCard (dashed when empty), WoundImageFrame, StatusChip("Record A") | `_WoundSelectionCard` ×2 (home, compare_progress) |
 | `CalendarMonthGrid` | `appointment/widgets/` | `table_calendar` inline (decided; already a dependency) themed with tokens. Past days get `textDisabled` + semantics "unavailable". Cells ≥48px tall. | `showDatePicker` in Book |
@@ -698,7 +709,7 @@ Sections, which are inline compositions and not widgets: profile groups (Section
   | "clinical green scale card" | **Rewrite** → "a ruler or an object of known length" |
   | "Evaluating surgical site margins and tissue balance" | **Rewrite** → "Measuring the wound" |
   | "Dr. Saw" in a calendar toast | **Drop** (no doctor assigned at booking) |
-  | "Healthy healing" / "Stable closure" on Home | **Drop**; replaced by `HealingStatusBadge` |
+  | "Healthy healing" / "Stable closure" on Home | **Drop**; replaced by `AreaTrendBadge` |
 - **Bounding box instruction:** Stitch says "Drag the box so it covers the whole wound." It must say to draw the box **slightly larger than the wound**.
 - **Density cap (max 4 blocks):** exceeded on Progress (tabs, toggle, status, note, chart, history), Home returning (hero, carousel, CTA, appointment, plus header), and Latest. **Accepted for scrolling screens** (decided). The cap still applies to the first viewport of non-scrolling screens and dialogs.
 - **One primary action per screen:** Booked dialog has primary "Done" plus a filled-looking "Add to calendar" → "Add to calendar" becomes `AppButton(secondary)`. My Wounds has "New wound" in the header; with no centre camera this is now the Wounds tab's entry to capture, so it stays as a top-bar action (`AppButton.compact` tonal).
@@ -908,7 +919,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 - **Move:**
   - `StreamBuilder(getComparisons())` inside `build()` is **deleted with the comparisons section** (decided). `ComparisonBloc` is no longer provided on Home.
   - `_RecordsPreview` groups `WoundImageModel` by `woundType` inside `build()`. Move to `HomeBloc` / `HomeState`.
-  - Latest area, delta, sparkline series and `HealingStatus` per wound site are computed in the BLoC.
+  - Latest area, delta, sparkline series and `AreaTrend` per wound site are computed in the BLoC.
   - Next appointment for Home needs `AppointmentBloc` / `AppointmentRepository` access on Home (Batch IA).
   - Comparison A/B selection UI moves to Compare.
 - **R2 rebuild (after Batches IA, 4, 5; Home completes in Batch 6; decision AE):**
@@ -941,7 +952,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
 ### Progress — `dashboard_screen.dart` (Stitch 10 and 11, redesign)
 - **Uses:**
   - `SegmentedControl.pill` (Wound size / Tissue)
-  - `HealingStatusCard` (`HealingStatusBadge`, 4 states)
+  - `AreaTrendCard` (`AreaTrendBadge`, 4 states; heading "Wound size trend", decision AF)
   - `DoctorNoteCard(scope: wound)`: the most recent note for this wound
   - `AppCard` + `SectionHeader` + `AreaDeltaChip(percent)` + `WoundSizeChart(full)` (0 / 1 / many states)
   - Tissue toggle: KPI strip (3 × `StatTile`) + `TissueCompositionBar.compact` list of the **5 most recent checks** + `SectionHeader` action "Show all" / "Show less", which **expands in place** (decided; screen-level UI state, no navigation) + `TissueLegend`
@@ -950,14 +961,14 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
   - `_calculateArea` (bbox area ÷ ppc²) is duplicated in `_WoundAreaChart` and `WoundHistoryScreen`. Both use the extracted `lib/measurement/` helper (Batch T), called from `DashboardBloc`. Also compute per-check deltas, overall %, and calibrated/uncalibrated state there.
   - `_areaSubtitle` calibration check moves to the BLoC.
   - `filteredTissueCompositions` (uncommitted) needs mapping to plain values.
-  - Healing status derivation: `DashboardBloc` calls the pure-Dart rule in `lib/measurement/healing_status_rules.dart`. The rule returns its own enum `HealingTrend { improving, stalled, gettingWorse, notEnoughData }`, which the BLoC maps to the component enum `HealingStatus`.
-- **Healing status rule (decided, thresholds open).** Hand-drawn boxes make check-to-check changes noisy, so the rule **never compares only the last two checks**.
+  - Area trend derivation: `DashboardBloc` calls the pure-Dart rule in `lib/measurement/area_trend_rules.dart`. The rule returns its own enum `MeasuredAreaTrend { decreasing, noClearChange, increasing, notEnoughData }`, which the BLoC maps to the component enum `AreaTrend`.
+- **Area trend rule (decided, thresholds open).** Hand-drawn boxes make check-to-check changes noisy, so the rule **never compares only the last two checks**.
   - Only **calibrated** checks are used (`pixelsPerCm != null`).
-  - Fewer than 2 calibrated checks, or a span shorter than `kHealingMinSpan` → `notEnoughData`.
+  - Fewer than 2 calibrated checks, or a span shorter than `kAreaTrendMinSpan` → `notEnoughData`.
   - **Primary comparison:** latest calibrated check vs the calibrated check closest to `kHealingLookback` before it (target 2–4 weeks; pick the one nearest 3 weeks inside the 14–28 day window).
-  - **Fallback:** if no check falls in that window, use the trend across the last 3 calibrated checks. It counts only if the direction holds across both steps; otherwise the result is `stalled`, or `notEnoughData` if there are fewer than 3.
-  - % change ≤ `−kHealingImproveThreshold` → `improving`; ≥ `+kHealingWorsenThreshold` → `gettingWorse`; otherwise `stalled`.
-  - All constants live in **one place**: `lib/measurement/healing_status_rules.dart` (decided; pure Dart, no Flutter imports): `kHealingLookbackMin = 14 days`, `kHealingLookbackMax = 28 days`, `kHealingMinSpan = 14 days`, `kHealingImproveThreshold = 10%`, `kHealingWorsenThreshold = 10%`. These are **provisional** values (decided) and must carry a code comment saying so, to be tuned against real data.
+  - **Fallback:** if no check falls in that window, use the trend across the last 3 calibrated checks. It counts only if the direction holds across both steps; otherwise the result is `noClearChange`, or `notEnoughData` if there are fewer than 3.
+  - % change ≤ `−kAreaTrendDecreaseThreshold` → `decreasing`; ≥ `+kAreaTrendIncreaseThreshold` → `increasing`; otherwise `noClearChange`.
+  - All constants live in **one place**: `lib/measurement/area_trend_rules.dart` (decided; pure Dart, no Flutter imports): `kAreaTrendLookbackMin = 14 days`, `kAreaTrendLookbackMax = 28 days`, `kAreaTrendMinSpan = 14 days`, `kAreaTrendDecreaseThreshold = 10%`, `kAreaTrendIncreaseThreshold = 10%`. These are **provisional** values (decided) and must carry a code comment saying so, to be tuned against real data.
   - Unit-tested alongside the measurement tests.
   - "Next photo due" is **dropped**.
 
@@ -1151,7 +1162,7 @@ The tests listed in §8 Batch T cover the conversion maths, including letterbox 
 
 So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for checks that have `tissue_stats`. **Approved (decision R):**
 - `mask` area when `tissue_stats != null` and the check is calibrated; otherwise box area labelled "approx." (`MetricValue` `AreaMethod`).
-- Deltas and `HealingTrend` compare checks **by the same method**. Within one wound, if any compared check lacks `tissue_stats`, use box area for that comparison. Mixing methods would show false shrinkage, because mask area is always smaller than box area.
+- Deltas and `AreaTrend` compare checks **by the same method**. Within one wound, if any compared check lacks `tissue_stats`, use box area for that comparison. Mixing methods would show false shrinkage, because mask area is always smaller than box area.
 - Computed in `lib/measurement/`, covered by Batch T test 5.
 
 **EXIF check (end-to-end, one-off):** not run yet. It is tracked in `design/backlog.md` ("Portrait photo rotation (EXIF) test") and in `design/release-checklist.md`. It must be done **before the upload-flow restyle or at the first real-device test, whichever comes first**.
@@ -1233,11 +1244,11 @@ The extraction is approved with conditions (review 4):
 - **Equivalence tests:** the T-a box-conversion equivalence tables are **narrowed to boxes fully inside the image** (where clamping changes nothing), not deleted. The tests that pinned unclamped behaviour are updated to expect clamping or dropping.
 
 **T-c — Healing rules and mask area.** Later, **just before Batch 6** (decided):
-- `healing_status_rules.dart` (`HealingTrend`, provisional constants)
+- `area_trend_rules.dart` (`MeasuredAreaTrend`, provisional constants)
 - mask area `total_pixels / ppc²` with the same-method rule
 - their tests
 
-- Unlocks: T-a and T-b unlock the Reference / BoundingBox restyle (within §7). T-c unlocks the screens that show healing status or mask area.
+- Unlocks: T-a and T-b unlock the Reference / BoundingBox restyle (within §7). T-c unlocks the screens that show the area trend or mask area.
 
 **Batch 1 — Foundations:** `AppButton`, `AppCard`, `SectionHeader`, `IconTile`.
 - Unlocks: nothing complete yet; base for everything.
@@ -1250,8 +1261,8 @@ The extraction is approved with conditions (review 4):
 
 **Batch IA — Navigation and BLoC work for the Stitch IA** (not components; plan approved 15 Nov 2026, decision AE). It must land before the App shell, Home and My Wounds rebuilds. BLoC events and states listed are additions; existing ones keep their behaviour. **No repository interface changes:** per-site filtering happens in the BLoCs on the `getWounds()` stream; comparisons are matched to a site through their two image names (`WoundComparisonModel` has no `woundType`); Home's next appointment uses the existing `getAppointments()`. One commit per step; the app runs after each.
 
-1. **IA-1 · Wound-site grouping helper.** `lib/screens/home/wound_sites.dart` (pure Dart; used by Home and the Wounds tab, both in `lib/screens/home/`; **not** in `lib/measurement/`, which stays pure maths). `List<WoundImageModel>` → `List<WoundSiteSummary>`, one per `woundType` (null → `'Default Wound'`, as today): checks newest first, latest check, latest area + calibrated flag (via `boxArea`), delta vs the previous check measured the same way (null when none), area series for the sparkline, check count. Sites sorted by latest check. No `HealingStatus` (T-c). Replaces the grouping in `_RecordsPreview` and `past_records_screen.dart`. Unit-tested.
-2. **IA-2 · Per-site selection.** `AnalysisBloc`: `AnalysisSiteSelected(String? woundType)`; latest / recent become that site's; `null` = today's all-sites behaviour. `DashboardBloc` already filters (`DashboardWoundTypeSelected`); IA adds `recentChecks` (newest `kRecentChecksCount` = 5). `WoundHistoryScreen(woundSite: …)` reads the site's checks newest first from `DashboardBloc` (`BlocProvider.value`); the `filteredWounds.reversed` ordering moves into the BLoC. **Per-check area / delta / calibration / overall % / `HealingStatus` move to the Progress rebuild** (decision AE-3).
+1. **IA-1 · Wound-site grouping helper.** `lib/screens/home/wound_sites.dart` (pure Dart; used by Home and the Wounds tab, both in `lib/screens/home/`; **not** in `lib/measurement/`, which stays pure maths). `List<WoundImageModel>` → `List<WoundSiteSummary>`, one per `woundType` (null → `'Default Wound'`, as today): checks newest first, latest check, latest area + calibrated flag (via `boxArea`), delta vs the previous check measured the same way (null when none), area series for the sparkline, check count. Sites sorted by latest check. No `AreaTrend` (T-c). Replaces the grouping in `_RecordsPreview` and `past_records_screen.dart`. Unit-tested.
+2. **IA-2 · Per-site selection.** `AnalysisBloc`: `AnalysisSiteSelected(String? woundType)`; latest / recent become that site's; `null` = today's all-sites behaviour. `DashboardBloc` already filters (`DashboardWoundTypeSelected`); IA adds `recentChecks` (newest `kRecentChecksCount` = 5). `WoundHistoryScreen(woundSite: …)` reads the site's checks newest first from `DashboardBloc` (`BlocProvider.value`); the `filteredWounds.reversed` ordering moves into the BLoC. **Per-check area / delta / calibration / overall % / `AreaTrend` move to the Progress rebuild** (decision AE-3).
 3. **IA-3 · ComparisonBloc per site.** `ComparisonStarted` gets an optional `woundType` (picker offers only that site's checks); new state field `comparisons` (that site's history, matched by image names). The `getComparisons()` `StreamBuilder`s leave `build()` (`comparison_history_screen.dart`, `home_screen.dart`). The A/B picker (`_WoundSelectionCard`, picker sheet, Compare Now) moves as is from Home into `lib/screens/comparison/widgets/compare_picker.dart`.
 4. **IA-4 · Interim wound detail container.** `lib/screens/wound_detail/views/wound_detail_screen.dart`: `WoundDetailScreen({required String woundSite, WoundDetailTab initialTab = latest})`, `AppTopBar.detail(title: site)` + a themed `TabBar` Latest / Progress / Compare hosting the **existing** `AnalysisResultsScreen`, `DashboardScreen` (its site dropdown hidden by a flag) and `compare_picker` + history. Sends the per-site events on open; `AnalysisSiteSelected(null)` on close. Replaced in place by the real container (Batches 6–7).
 5. **IA-5 · AppTab, 4-tab shell, Upload as a pushed route.**
@@ -1264,7 +1275,7 @@ The extraction is approved with conditions (review 4):
 - **Tests:** `wound_sites` unit tests; per-site BLoC tests (fake repository, `bloc.stream`; no `bloc_test` dependency); shell widget test (4 tabs, `switchTab(AppTab)`, `AppBottomNav`); `openUploadFlow` tests (success → `WoundDetailScreen` for the saved site; cancel → originating tab; discard dialog only after a photo); geometry guard and gallery smoke test keep passing.
 - Unlocks: Batches 4–5, then **R1 App shell**, **R2 Home**, **R3 My Wounds** (see §6).
 
-**Batch 4 — Chips and badges:** `StatusChip`, `HealingStatusBadge` (4 states), `ReviewChip`, `AreaDeltaChip`.
+**Batch 4 — Chips and badges:** `StatusChip`, `AreaTrendBadge` (4 states), `ReviewChip`, `AreaDeltaChip`.
 - Unlocks: part of Home and Progress.
 
 **Batch 5 — Content blocks:** `AppAvatar`, `SegmentedControl`, `ListRow`, `WoundThumbnail`.
@@ -1273,7 +1284,7 @@ The extraction is approved with conditions (review 4):
 
 **Gate before Batch 6 (all required):**
 1. **T-b:** clamping, dropping, the empty-upload stop, the length-dialog error, the EXIF test, and the error → redraw → save bloc test.
-2. **T-c:** healing-status rules (`HealingTrend`, provisional constants) and mask area with the same-method rule.
+2. **T-c:** area-trend rules (`MeasuredAreaTrend`, provisional constants) and mask area with the same-method rule.
 3. **T-a manual run:** stored areas on Dashboard and Wound history match pre-extraction values; calibration and box drawing behave as before. Also in `design/release-checklist.md`.
 4. The stored-mask check and backfill proposal (9b-1).
 
@@ -1310,7 +1321,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | 6 | Tissue colours | Granulation `#DC2626`, slough `#EAB308`, necrotic `#1E293B`. Icons and labels disambiguate from danger |
 | 7 | IA | Stitch: 4 tabs Home / Wounds / Appointments / Profile, no centre camera. Wound detail container Latest / Progress / Compare. Site = `woundType`. BLoC work is Batch IA |
 | 8 | Wound status | Dropped |
-| 9 | Healing status | Latest calibrated check vs one 2–4 weeks earlier (fallback: trend held across the last 3 calibrated checks); never just the last two. `notEnoughData` "Not enough checks yet". Thresholds are constants in one place (values open). "Next photo due" dropped |
+| 9 | Healing status | Latest calibrated check vs one 2–4 weeks earlier (fallback: trend held across the last 3 calibrated checks); never just the last two. `notEnoughData` "Not enough checks yet". Thresholds are constants in one place (values open). "Next photo due" dropped Renamed to `AreaTrend` with measured labels (decision AF). |
 | 10 | Area source | Investigated (§7c). Not proven, so box area stays for now. px² state stays visible |
 | 11 | Dressing guidance | Kept, with 3 states noGuidance / aiSuggestion / clinicApproved. Needs a data source |
 | 12 | Doctor note | Latest = that check's note; Progress = most recent note for the wound. **Revised (review 7):** "Dr. <display name from data>". No surname derivation; null name → the name line is hidden |
@@ -1336,14 +1347,14 @@ Each batch adds its components to the gallery with every variant and state liste
 | B | Stateless rule | Relaxed: ephemeral UI state allowed; never data, BLoCs, repositories or network |
 | C | design.md path | CLAUDE.md now references `design/design.md`; file not renamed |
 | D | Measurement helper location | `lib/measurement/` (review 2) |
-| E | Healing rules | `lib/measurement/healing_status_rules.dart`, pure Dart. Returns `HealingTrend { improving, stalled, gettingWorse, notEnoughData }`. `DashboardBloc` maps it to `HealingStatus`. Components never import `lib/measurement/` (review 3) |
+| E | Healing rules | `lib/measurement/area_trend_rules.dart`, pure Dart. Returns `MeasuredAreaTrend { decreasing, noClearChange, increasing, notEnoughData }`. `DashboardBloc` maps it to the component `AreaTrend`. Components never import `lib/measurement/` (review 3) Renamed to `AreaTrend` with measured labels (decision AF). |
 | F | Recent checks | Progress shows the 5 most recent checks before "View all", matching the Tissue view's latest 5 + "Show all" (review 3) |
 | G | Box clamping | Clamp converted boxes to the image bounds in the `lib/measurement/` conversion; drop empty boxes; gesture maths untouched (review 3). If all boxes are dropped, stop the upload and show "Draw the box over the wound in the photo" (review 4) |
 | H | EXIF | Orientation test in Batch T (review 3). Space source read: the Space code does no EXIF handling and relies on Gradio. To be confirmed by the portrait-photo test, tracked in `design/backlog.md` and `design/release-checklist.md` (review 6) |
 | I | Online appointment | **Corrected (review 4):** every booking generates a Meet link (`book-slot` always requests one), so `meetLink` is not an online signal. No "Online" label and no Meet link in the Booked dialog or `AppointmentCard` until an appointment-type field exists (backlog) |
 | J | `intl` | Allowed in `lib/components/` (review 3) |
 | K | Area source | Space source read (review 4, §7c). `total_pixels` is the combined-mask pixel count at the input resolution, so mask area is valid. Adoption rule is in 9b |
-| L | Healing thresholds | ±10% for improving / getting worse, at least 14 days between compared checks, 2–4 week window. Provisional constants, commented as such (review 4) |
+| L | Healing thresholds | ±10% for improving / getting worse, at least 14 days between compared checks, 2–4 week window. Provisional constants, commented as such (review 4) Renamed to `AreaTrend` with measured labels (decision AF). |
 | M | Tissue "Show all" | Expands in place (review 4) |
 | N | Dressing guidance and doctor review data | Later; both in `design/backlog.md` (review 4) |
 | O | Cancel "New wound check" | Return to the tab it was opened from (review 4) |
@@ -1363,6 +1374,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AC | Batch 3 component details | AppTopBar 64px: no logo on title bars; detail back icon `textHeading`, subtitle `bodySm` in normal case; tab roots `headlineSm`, detail `titleMd`; flat, no blur; text scale capped at 1.3. `MyAppBar` (57px) kept on ReferenceObject / BoundingBox. AppBottomNav: generic items + index (no `AppTab`), active = filled icon + primary + bold, no pill, text scale capped at 1.3. AppSheet radius 24, keyboard-safe. Sheets and dialogs stack actions, primary on top. AppDialog: title scrolls with the body, actions pinned except while the keyboard is open; success centred with 56px check circle; standard / destructive left-aligned; theme scrim, no blur. Cancel appointment copy (§6 Appointments) (review 12) |
 | AD | Auth rebuild | Plan in §6 Auth: Stitch differences 1–9, copy (privacy line dropped; copy never promises a new account), `AutofillGroup` with `onDisposeAction: cancel` + `finishAutofillContext` on success, fixed copy for BLoC errors, `ForgotPasswordSheet` owns its controller, sign-in validator checks only non-empty, `maybePop` on reset success. Email confirmation is on: Create account returns to Sign in with an `InfoBanner(success)` instead of entering the app (review 12, updated 15 Nov 2026) |
 | AE | Batch IA and the R1–R3 rebuilds | (1) `wound_sites.dart` in `lib/screens/home/`, not `lib/measurement/`. (2) Upload cancel: back = previous step; X = cancel the whole flow, with "Discard this wound check?" (`AppDialog.destructive`, "Discard" / "Keep editing") once a photo is chosen; X in `MyAppBar` actions on Reference / BoundingBox, 57px unchanged. (3) Interim wound detail container hosting the existing screens; A/B picker moves to Compare; Progress display fields move to the Progress rebuild. R1: fixed `AppTopBar.brand` on both Home variants. R2: no wound subtitle; one `healing` icon in primary; "<n> wounds" (matches the Wounds tab); sparkline in Batch 6; AI caption "Measured by AI. Ask your clinic if you're unsure." under the carousel; greeting by time of day (morning / afternoon / evening). Interim Home appointment section until Batch 8 (review 13, 15 Nov 2026) |
+| AF | Batch 4 component details | StatusChip: tones `primary / neutral / success / warning / danger` (no `info`); `labelMd` 14 in both sizes; Booked primary `event_available`, Completed success `check_circle`, Cancelled neutral `cancel`; "AI suggestion" neutral `auto_awesome`. **Area trend, not healing status:** component enum `AreaTrend { decreasing, noClearChange, increasing, notEnoughData }` and `AreaTrendBadge` (renamed from `HealingStatus` / `HealingStatusBadge`); labels "Getting smaller" / "No clear change" / "Getting larger" / "Not enough checks yet"; the T-c rule (`area_trend_rules.dart`) returns `MeasuredAreaTrend`, which `DashboardBloc` maps 1:1 to `AreaTrend` (distinct names, no import prefix); Progress card heading "Wound size trend". ReviewChip replaces the colour-only dot; review date lives in DoctorNoteCard. AreaDeltaChip: one pattern (arrow + signed value + optional suffix), `DeltaUnit { cm2, px2, percent }`, `DeltaStyle { chip, inline }`, worded semantics (review 13) |
 
 ### 9b. Still open
 

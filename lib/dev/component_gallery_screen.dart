@@ -48,6 +48,10 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _BottomNavSection(),
         _SheetSection(),
         _DialogSection(),
+        _StatusChipSection(),
+        _AreaTrendSection(),
+        _ReviewChipSection(),
+        _AreaDeltaSection(),
         _ThemeSections(),
       ],
     );
@@ -1043,6 +1047,168 @@ class _DialogSectionState extends State<_DialogSection> {
         message: 'This removes the photo, the measured area and the tissue map.',
         primaryAction: AppButton(label: 'Remove check', variant: AppButtonVariant.destructive, onPressed: _noop),
         secondaryAction: AppButton(label: 'Keep check', variant: AppButtonVariant.text, onPressed: _noop),
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- StatusChip
+
+class _StatusChipSection extends StatelessWidget {
+  const _StatusChipSection();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(List<Widget> chips) => Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: chips,
+        );
+    return _GallerySection('StatusChip', [
+      const _Label('Tones (md)'),
+      row(const [
+        StatusChip(label: 'Primary', icon: Icons.info_outline, tone: StatusTone.primary),
+        StatusChip(label: 'Neutral', icon: Icons.info_outline),
+        StatusChip(label: 'Success', icon: Icons.check_circle, tone: StatusTone.success),
+        StatusChip(label: 'Warning', icon: Icons.schedule, tone: StatusTone.warning),
+        StatusChip(label: 'Danger', icon: Icons.error_outline, tone: StatusTone.danger),
+      ]),
+      const _Label('Tones (sm)'),
+      row(const [
+        StatusChip(label: 'Primary', icon: Icons.info_outline, tone: StatusTone.primary, size: ChipSize.sm),
+        StatusChip(label: 'Neutral', icon: Icons.info_outline, size: ChipSize.sm),
+        StatusChip(label: 'Success', icon: Icons.check_circle, tone: StatusTone.success, size: ChipSize.sm),
+        StatusChip(label: 'Warning', icon: Icons.schedule, tone: StatusTone.warning, size: ChipSize.sm),
+        StatusChip(label: 'Danger', icon: Icons.error_outline, tone: StatusTone.danger, size: ChipSize.sm),
+      ]),
+      const _Label('Appointment statuses'),
+      row(const [
+        StatusChip(label: 'Booked', icon: Icons.event_available, tone: StatusTone.primary),
+        StatusChip(label: 'Completed', icon: Icons.check_circle, tone: StatusTone.success),
+        StatusChip(label: 'Cancelled', icon: Icons.cancel),
+      ]),
+      const _Label('Tags'),
+      row(const [
+        StatusChip(label: 'AI suggestion', icon: Icons.auto_awesome),
+        StatusChip(label: 'Latest', icon: Icons.schedule, size: ChipSize.sm),
+        StatusChip(label: 'Baseline', icon: Icons.flag_outlined, size: ChipSize.sm),
+      ]),
+      const _Label('Long label (wraps to 2 lines, then ellipsis)'),
+      const StatusChip(
+        label: 'Waiting for the clinic to confirm this appointment time and room before the visit',
+        icon: Icons.schedule,
+        tone: StatusTone.warning,
+      ),
+    ]);
+  }
+}
+
+// ----------------------------------------------------------- AreaTrendBadge
+
+class _AreaTrendSection extends StatelessWidget {
+  const _AreaTrendSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AreaTrendBadge', [
+      const _Label('All trends (md); not shown on screens until T-c'),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final trend in AreaTrend.values) AreaTrendBadge(trend: trend),
+        ],
+      ),
+      const _Label('sm'),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final trend in AreaTrend.values)
+            AreaTrendBadge(trend: trend, size: ChipSize.sm),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- ReviewChip
+
+class _ReviewChipSection extends StatelessWidget {
+  const _ReviewChipSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return const _GallerySection('ReviewChip', [
+      _Label('Reviewed, with a name'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: ReviewChip(status: ReviewStatus.reviewed, doctorName: 'Tan Mei Ling'),
+      ),
+      _Label('Reviewed, no name'),
+      Align(alignment: Alignment.centerLeft, child: ReviewChip(status: ReviewStatus.reviewed)),
+      _Label('Awaiting review (what screens show until doctor review exists)'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: ReviewChip(status: ReviewStatus.awaitingReview),
+      ),
+      _Label('md'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: ReviewChip(
+          status: ReviewStatus.reviewed,
+          doctorName: 'Nurul Aina',
+          size: ChipSize.md,
+        ),
+      ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------- AreaDeltaChip
+
+class _AreaDeltaSection extends StatelessWidget {
+  const _AreaDeltaSection();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(List<Widget> chips) => Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: chips,
+        );
+    return _GallerySection('AreaDeltaChip', [
+      const _Label('cm²: smaller, larger, no change, not available'),
+      row(const [
+        AreaDeltaChip(delta: -2.1),
+        AreaDeltaChip(delta: 1.3),
+        AreaDeltaChip(delta: 0.02),
+        AreaDeltaChip(delta: null),
+      ]),
+      const _Label('px² (no scale set) and percent'),
+      row(const [
+        AreaDeltaChip(delta: -240, unit: DeltaUnit.px2),
+        AreaDeltaChip(delta: 85, unit: DeltaUnit.px2),
+        AreaDeltaChip(delta: -29.2, unit: DeltaUnit.percent),
+        AreaDeltaChip(delta: 4, unit: DeltaUnit.percent),
+      ]),
+      const _Label('With suffix'),
+      row(const [
+        AreaDeltaChip(delta: -2.1, suffix: 'since 7 Oct 2026'),
+        AreaDeltaChip(delta: -29.2, unit: DeltaUnit.percent, suffix: 'overall'),
+      ]),
+      const _Label('Inline (list rows)'),
+      row(const [
+        AreaDeltaChip(delta: -2.1, style: DeltaStyle.inline),
+        AreaDeltaChip(delta: 1.3, style: DeltaStyle.inline),
+        AreaDeltaChip(delta: 0, style: DeltaStyle.inline),
+        AreaDeltaChip(delta: null, style: DeltaStyle.inline),
+      ]),
+      const _Label('Long suffix (wraps)'),
+      const AreaDeltaChip(
+        delta: -2.1,
+        suffix: 'since the check on 7 Oct 2026, measured with the same scale',
       ),
     ]);
   }
