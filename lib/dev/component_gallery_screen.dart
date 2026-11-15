@@ -62,6 +62,9 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _DoctorNoteSection(),
         _TissueSection(),
         _ImageFrameSection(),
+        _SelectChipSection(),
+        _StatTileSection(),
+        _AppointmentCardSection(),
         _ThemeSections(),
       ],
     );
@@ -903,17 +906,45 @@ class _DialogSectionState extends State<_DialogSection> {
     tone: AppDialogTone.success,
     title: 'Appointment booked',
     showClose: true,
-    content: AppCard(
-      variant: AppCardVariant.subtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Thu, 23 Oct 2026', style: AppTypography.labelMd.copyWith(color: AppColors.textBody)),
-          Text('10:30 AM', style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Wound Care Clinic', style: AppTypography.labelMd.copyWith(color: AppColors.textBody)),
-        ],
-      ),
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          variant: AppCardVariant.subtle,
+          child: Column(
+            children: [
+              const StatTile(icon: Icons.calendar_today_outlined, value: 'Fri, 23 Oct 2026', detail: '10:30 AM'),
+              const SizedBox(height: AppSpacing.smd),
+              const StatTile(
+                icon: Icons.location_on_outlined,
+                value: 'Wound Care Clinic',
+                detail: 'Outpatient Pavilion, Suite 204',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.smd),
+        const InfoBanner(message: "We've sent a calendar invite to patient@example.com.", layout: InfoBannerLayout.caption),
+      ],
+    ),
+    primaryAction: AppButton(label: 'Done', onPressed: () => Navigator.maybePop(c)),
+  );
+
+  /// Decision AP: "Add to calendar" only when the invite couldn't be sent.
+  Widget _bookedInviteFailed(BuildContext c) => AppDialog(
+    tone: AppDialogTone.success,
+    title: 'Appointment booked',
+    showClose: true,
+    content: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AppCard(
+          variant: AppCardVariant.subtle,
+          child: StatTile(icon: Icons.videocam_outlined, value: 'Fri, 23 Oct 2026', detail: '10:30 AM · Video call'),
+        ),
+        const SizedBox(height: AppSpacing.smd),
+        const InfoBanner(message: "We couldn't send a calendar invite. Add it to your calendar instead.", tone: InfoBannerTone.neutral),
+      ],
     ),
     primaryAction: AppButton(label: 'Done', onPressed: () => Navigator.maybePop(c)),
     secondaryAction: AppButton(
@@ -1037,6 +1068,8 @@ class _DialogSectionState extends State<_DialogSection> {
       ),
       const _Label('Inline: success with close'),
       _booked(context),
+      const _Label('Inline: booked, invite failed (fallback button)'),
+      _bookedInviteFailed(context),
       const _Label('Inline: destructive confirm'),
       _cancelAppointment(context),
       const _Label('Inline: standard, message only'),
@@ -1956,3 +1989,217 @@ class _SwitchDemoState extends State<_SwitchDemo> {
     ],
   );
 }
+
+// ---------------------------------------------------------------- SelectChip
+
+class _SelectChipSection extends StatefulWidget {
+  const _SelectChipSection();
+
+  @override
+  State<_SelectChipSection> createState() => _SelectChipSectionState();
+}
+
+class _SelectChipSectionState extends State<_SelectChipSection> {
+  int _slot = 1;
+  int _type = 0;
+
+  static const _slots = ['9:00 AM', '10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:00 PM'];
+  static const _taken = {3};
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('SelectChip', [
+      const _Label('States: unselected, selected, disabled (taken), with icon, long label'),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          const SelectChip(label: '9:00 AM', onTap: _noop),
+          const SelectChip(label: '10:00 AM', selected: true, onTap: _noop),
+          const SelectChip(label: '11:00 AM', enabled: false, onTap: _noop),
+          const SelectChip(label: 'Left leg', icon: Icons.location_on_outlined, onTap: _noop),
+          const SelectChip(label: 'Lower left leg, outer side above the ankle', icon: Icons.location_on_outlined, onTap: _noop),
+        ],
+      ),
+      const _Label('Appointment type (interactive)'),
+      Row(
+        children: [
+          for (final (i, label, icon) in [
+            (0, 'In clinic', Icons.location_on_outlined),
+            (1, 'Video call', Icons.videocam_outlined),
+          ]) ...[
+            if (i > 0) const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: SelectChip(label: label, icon: icon, selected: _type == i, onTap: () => setState(() => _type = i)),
+            ),
+          ],
+        ],
+      ),
+      const _Label('Time slots, 3 columns (interactive; 1:00 PM taken)'),
+      GridView.count(
+        crossAxisCount: 3,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: AppSpacing.sm,
+        crossAxisSpacing: AppSpacing.sm,
+        childAspectRatio: 2.2,
+        children: [
+          for (var i = 0; i < _slots.length; i++)
+            SelectChip(
+              label: _slots[i],
+              selected: _slot == i,
+              enabled: !_taken.contains(i),
+              onTap: () => setState(() => _slot = i),
+            ),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- StatTile
+
+class _StatTileSection extends StatelessWidget {
+  const _StatTileSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return const _GallerySection('StatTile', [
+      _Label('Icon + value + detail (Booked summary)'),
+      StatTile(icon: Icons.calendar_today_outlined, value: 'Fri, 23 Oct 2026', detail: '10:30 AM'),
+      _Label('With overline label'),
+      StatTile(label: 'Latest check', value: '14 Oct 2026'),
+      _Label('Value missing: "—"'),
+      StatTile(label: 'Wound area', value: null, icon: Icons.straighten),
+      _Label('Long text'),
+      StatTile(
+        icon: Icons.location_on_outlined,
+        value: 'Wound Care Clinic, Hospital Sultanah Aminah Johor Bahru',
+        detail: 'Outpatient Pavilion, Suite 204, Jalan Persiaran Abu Bakar Sultan',
+      ),
+      _Label('Trailing slot, tone'),
+      StatTile(
+        icon: Icons.videocam_outlined,
+        tone: IconTileTone.neutral,
+        value: 'Video call',
+        trailing: Icon(Icons.chevron_right, color: AppColors.textSecondary),
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- AppointmentCard
+
+class _AppointmentCardSection extends StatelessWidget {
+  const _AppointmentCardSection();
+
+  static final DateTime _start = DateTime(2026, 10, 23, 10, 30);
+
+  static Widget _actions(List<(String, IconData, bool)> items) => Wrap(
+    spacing: AppSpacing.xs,
+    children: [
+      for (final (label, icon, danger) in items)
+        AppButton(
+          label: label,
+          leading: Icon(icon),
+          variant: danger ? AppButtonVariant.destructive : AppButtonVariant.text,
+          size: AppButtonSize.compact,
+          expand: false,
+          onPressed: _noop,
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return _GallerySection('AppointmentCard', [
+      const _Label('List · booked · in clinic · Directions / Reschedule / Cancel / Call'),
+      AppointmentCard(
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.inClinic,
+        clinicName: 'Wound Care Clinic',
+        location: 'Outpatient Pavilion, Suite 204',
+        actions: _actions([
+          ('Directions', Icons.directions_outlined, false),
+          ('Reschedule', Icons.edit_calendar_outlined, false),
+          ('Call clinic', Icons.call_outlined, false),
+          ('Cancel', Icons.close, false),
+        ]),
+      ),
+      const _Label('List · today · video call · Join call'),
+      AppointmentCard(
+        start: _start,
+        status: AppointmentCardStatus.today,
+        type: AppointmentCardType.video,
+        clinicName: 'Wound Care Clinic',
+        actions: _actions([
+          ('Join call', Icons.videocam_outlined, false),
+          ('Reschedule', Icons.edit_calendar_outlined, false),
+          ('Cancel', Icons.close, false),
+        ]),
+      ),
+      const _Label('List · video call, no Meet link yet (note, no Join call)'),
+      AppointmentCard(
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.video,
+        clinicName: 'Wound Care Clinic',
+        note: 'The link is in your calendar invite.',
+        actions: _actions([
+          ('Reschedule', Icons.edit_calendar_outlined, false),
+          ('Cancel', Icons.close, false),
+        ]),
+      ),
+      const _Label('List · completed / cancelled (past, no actions)'),
+      AppointmentCard(
+        start: DateTime(2026, 10, 7, 11),
+        status: AppointmentCardStatus.completed,
+        type: AppointmentCardType.inClinic,
+        clinicName: 'Wound Care Clinic',
+      ),
+      AppointmentCard(
+        start: DateTime(2026, 9, 23, 9, 30),
+        status: AppointmentCardStatus.cancelled,
+        type: AppointmentCardType.video,
+        clinicName: 'Wound Care Clinic',
+      ),
+      const _Label('List · no clinic name (line hidden)'),
+      AppointmentCard(start: _start, status: AppointmentCardStatus.booked, type: AppointmentCardType.inClinic),
+      const _Label('List · long clinic name'),
+      AppointmentCard(
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.inClinic,
+        clinicName: 'Wound Care Clinic, Hospital Sultanah Aminah Johor Bahru (Outpatient Pavilion)',
+      ),
+      const _Label('Highlight (Home) · in clinic · View'),
+      AppointmentCard(
+        variant: AppointmentCardVariant.highlight,
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.inClinic,
+        clinicName: 'Wound Care Clinic',
+        location: 'Outpatient Pavilion, Suite 204',
+        actions: const Align(
+          alignment: Alignment.centerLeft,
+          child: AppButton(
+            label: 'View',
+            variant: AppButtonVariant.secondary,
+            size: AppButtonSize.compact,
+            expand: false,
+            onPressed: _noop,
+          ),
+        ),
+      ),
+      const _Label('Highlight · video call, no clinic name, no actions'),
+      AppointmentCard(
+        variant: AppointmentCardVariant.highlight,
+        start: _start,
+        status: AppointmentCardStatus.today,
+        type: AppointmentCardType.video,
+      ),
+    ]);
+  }
+}
+

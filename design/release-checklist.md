@@ -6,6 +6,15 @@ Run before each release build. The first real-device test also counts as a relea
 - [ ] **Portrait photo rotation (EXIF) test.** Run one portrait photo (EXIF orientation 6) with an off-centre wound through the real Space, via both the gallery path (simulator is fine) and the camera path (real device). The returned mask overlay must line up with the drawn box. Details in `design/backlog.md`. Also required before the upload-flow restyle. **Also confirm** the reference length (px) and the mask pixel count (`total_pixels`) are measured on the same image resolution and orientation, so the scale isn't systematically off (decision AN).
 - [x] **T-a manual run** (Batch T-a, `78e91e9`). Stored areas on Dashboard and Wound history match pre-extraction values; calibration (reference line, scale pill, zoom/draw) and box drawing behave as before. **Must be done before Batch 6.** ✅ Passed 15 Nov 2026 (cm²; px² covered by unit tests only, see backlog).
 
+## Performance
+- [ ] **Image signing performance.** Since storage went private, every image needs a signed link (one request each, plus an RLS check on `storage.objects`), and lists take seconds to appear. Diagnosis (16 Nov 2026, from reading `supabase_wounds_repo.dart`; not yet timed):
+  - **Per-check sequential signing:** `getWounds()` signs 4 links per check (photo, outline, tissue map, mask) in parallel, but the checks one after another, so 24 checks = 24 round trips in a row before any list shows.
+  - **Repeated per screen stream:** Home, Wounds, Analysis, Progress and each wound's Compare tab open their own `getWounds()` stream, and each re-signs everything (also on every refresh).
+  - **Signing missing files:** older checks have no tissue map or mask, but their links are still requested and wait for a "not found" error.
+  - **Comparison overlays signed one by one** in `getComparisons()`.
+  - **Planned order:** (1) temporary timing log (counts and ms only) → fix 1: sign all checks in parallel → fix 2: `createSignedUrls` batch (one request per image kind) → fix 3: sign the mask only when comparing, and skip known-missing files → fix 4: one shared wounds stream, **only if still needed**. Fixes 1–3 change only the implementation in `packages/wound_repository` (interface unchanged); still ask before touching it.
+  - **Verify then:** I said signing reruns on realtime updates, but realtime is documented as off (`app_shell.dart`, `upload_main_screen.dart`, inventory IA-6). `getWounds()` / `getComparisons()` use Supabase `.stream()`, which is realtime-backed. Check which screens actually subscribe and whether the stream emits again after the first load.
+
 ## Security
 - [ ] **Two-account RLS test** (`supabase/rls_test_plan.md`, all checks incl. sign-up trigger, edge functions and `cancel-slot`). **Must pass before merging `fix/rls` (or `redesign`, which contains it) into `phase2`.** RLS has been live in the database since 14 Nov 2026.
 - [ ] **Restrict `GOOGLE_PLACES_API_KEY`** in Google Cloud to the iOS bundle ID and the Android package (it ships in the app via `.env`, so anyone can extract it).

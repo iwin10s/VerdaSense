@@ -26,6 +26,18 @@ final NumberFormat _whole = NumberFormat('#,##0', _locale);
 String formatDate(DateTime value) => _noBreak(_date.format(value.toLocal()));
 
 final DateFormat _dayMonth = DateFormat('d MMM', _locale);
+final DateFormat _weekday = DateFormat('EEEE', _locale);
+final DateFormat _monthAbbr = DateFormat('MMM', _locale);
+final DateFormat _weekdayDate = DateFormat('EEE, d MMM yyyy', _locale);
+
+/// "Thursday" (appointment cards).
+String formatWeekday(DateTime value) => _weekday.format(value.toLocal());
+
+/// "Oct" (appointment date badge).
+String formatMonthAbbr(DateTime value) => _monthAbbr.format(value.toLocal());
+
+/// "Thu, 23 Oct 2026" (appointment summaries).
+String formatWeekdayDate(DateTime value) => _noBreak(_weekdayDate.format(value.toLocal()));
 
 /// "16 Sep" (chart axes and summaries).
 String formatDayMonth(DateTime value) => _noBreak(_dayMonth.format(value.toLocal()));

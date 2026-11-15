@@ -220,4 +220,11 @@ void main() {
       expect(sum(roundPercentsTo100([double.nan, -5, 40])), 100);
     });
   });
+
+  test('appointment formatters: weekday, month abbr, weekday date', () {
+    final d = DateTime(2026, 10, 23, 10, 30);
+    expect(formatWeekday(d), 'Friday');
+    expect(formatMonthAbbr(d), 'Oct');
+    expect(formatWeekdayDate(d), 'Fri,\u00A023\u00A0Oct\u00A02026', reason: 'no-break spaces throughout');
+  });
 }
