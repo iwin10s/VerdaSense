@@ -8,14 +8,12 @@ class PastRecordsState extends Equatable {
 
   /// [wounds] grouped by site (wound_sites.dart).
   final List<WoundSiteSummary> sites;
-  final Map<String, String> tissueUrls; // Map of imageName -> tissueUrl
   final String? errorMessage;
 
   const PastRecordsState({
     required this.status,
     required this.wounds,
     this.sites = const [],
-    this.tissueUrls = const {},
     this.errorMessage,
   });
 
@@ -23,21 +21,18 @@ class PastRecordsState extends Equatable {
       : status = PastRecordsStatus.initial,
         wounds = const [],
         sites = const [],
-        tissueUrls = const {},
         errorMessage = null;
 
   PastRecordsState copyWith({
     PastRecordsStatus? status,
     List<WoundImageModel>? wounds,
     List<WoundSiteSummary>? sites,
-    Map<String, String>? tissueUrls,
     String? errorMessage,
   }) {
     return PastRecordsState(
       status: status ?? this.status,
       wounds: wounds ?? this.wounds,
       sites: sites ?? this.sites,
-      tissueUrls: tissueUrls ?? this.tissueUrls,
       errorMessage: errorMessage ?? this.errorMessage,
     );
   }
@@ -52,6 +47,6 @@ class PastRecordsState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [status, wounds, sites, tissueUrls, errorMessage];
+  List<Object?> get props => [status, wounds, sites, errorMessage];
 }
 

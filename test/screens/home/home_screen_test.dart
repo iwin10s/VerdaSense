@@ -8,6 +8,7 @@ import 'package:home_repository/home_repository.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
+import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
 import 'package:verdasense/screens/home/widgets/greeting_card.dart';
 import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
@@ -265,4 +266,27 @@ void main() {
       expect(find.byType(NextAppointmentSection), findsOneWidget);
     });
   }
+
+  testWidgets('refresh with wounds showing: no loading view', (tester) async {
+    await pumpHome(tester);
+    wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
+    await settle(tester);
+    home.add(const HomeRefreshRequested());
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Loading your wounds…'), findsNothing);
+    expect(find.byType(WoundSummaryCard), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('refresh failure with wounds showing: wounds kept + SnackBar', (tester) async {
+    await pumpHome(tester);
+    wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
+    await settle(tester);
+    wounds.fail(Exception('offline'));
+    await settle(tester);
+    expect(find.byType(WoundSummaryCard), findsOneWidget);
+    expect(find.text("Couldn't load your wounds"), findsNothing);
+    expect(find.text(kRefreshFailedMessage), findsOneWidget);
+  });
 }

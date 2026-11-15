@@ -1,6 +1,6 @@
 # VerdaSense — Component Inventory
 
-Status: **revision 19: reviews 1–16 applied, R2 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
+Status: **revision 20: reviews 1–17 applied, R3 recorded** · Created 13 Nov 2026 · Revised 15 Nov 2026 · Branch `redesign`
 
 Revision 2 changes: the answers to §9 are now built into §1–§8. §9 is split into a decision log (9a) and the questions still open (9b). The measurement tests now come right after Batch 0 (§8). The stateless rule is relaxed to allow ephemeral UI state (§3). I also investigated two measurement questions: area source (§7c) and the letterbox box conversion (§7a).
 
@@ -483,7 +483,7 @@ All chips include an icon **and** a label. Colour is never the only signal.
 - States: loading (`surfaceSubtle` + spinner), loaded, error (`broken_image`), no image (`image` icon). (Hidden-photo blur dropped along with "Hide wound photos".)
 - **`cacheKey` (decision AG):** signed URLs change on every load, so the cache never hits; screens pass the image's **storage path** as the key instead. Only for paths that are **never re-uploaded** (wound images are new files per check). Never use it for files saved to a fixed path with upsert (profile photos).
 - The stacked pair in Compare rows (two thumbnails with a white ring) belongs to the Compare rebuild (Batch 7).
-- Screens: Home wound card, check rows, compare rows, wound picker sheet.
+- Screens: Home wound card, Wounds rows, check rows, compare rows, wound picker sheet.
 
 **C22 `StatTile`** — label/value pair.
 - Inputs: `String label` (overline), `String value`, `IconData? icon`, `StatusTone? tone`.
@@ -941,6 +941,7 @@ Shorthand: "uses" lists components and sections. "Move" lists logic that must le
   - Grouping by `woundType` (same as Home) goes into a BLoC. Shares a helper with Home; see Batch IA.
   - `DateFormat('dd/MM/yyyy')` with the "asiaTime" offset conversion happens in the widget. Replace with the shared formatter on local time.
 - **R3 rebuild (after Batches IA, 4, 5; decision AE):** `AppTopBar.title('Wounds')` + compact tonal "New wound" → `openUploadFlow`; `SectionHeader` "Your wounds (n)"; `WoundSiteListCard` rows → `WoundDetailScreen`; `StateView` loading / empty ("No wounds yet" + "New wound check") / error. Until `WoundImageFrame` (Batch 7) the card is a row (`WoundThumbnail.lg`, site, "Latest check: <date>", latest area, chevron); the 16:10 photo arrives with Batch 7. Old per-check lists and "Wound Images / Tissue Segmentation" tabs are deleted (the wound detail tabs replace them).
+- **R3 build details (decision AJ):** files moved first to `lib/screens/wounds/` (`views/past_records_screen.dart`, `blocs/past_records_*`, `b22616e`); card `lib/screens/wounds/widgets/wound_site_list_card.dart` (`AppCard` + `ListRow`: `WoundThumbnail.lg` with `woundImageCacheKey`, `woundSiteLabel` title, "Latest check: <date>" via `formatDate` (created_at is `timestamptz`, parsed as UTC, shown in local time like Home), latest area via `formatArea` as the row value, no "approx."); overline "Your wounds (n)" without icon; "New wound" compact tonal action → `openUploadFlow` with no site preselected. Shell owns `PastRecordsBloc`, refreshes it on switching to Wounds, and is the **only** `RouteAware` listener (refreshes the active tab's BLoC on return; Home's own listener removed). Reload keeps the list (loading view only on the first load); pull to refresh waits for the next loaded / failed state (15 s timeout) on Home and Wounds; a failed refresh with a list showing keeps the list and shows a SnackBar "Couldn't refresh. Showing your last loaded wounds." on both tabs. `PastRecordsBloc`: stream errors via `_PastRecordsFailed`; per-check `getTissueUrl` lookups and `tissueUrls` removed. Old per-check photo / tissue lists deleted; browsing older check photos returns with Batch 6 (release checklist).
 
 ### Wound detail container — **new** `wound_detail_screen.dart`
 - **Uses:** `AppTopBar.detail` (site name), `SegmentedControl.tabs` (Latest / Progress / Compare).
@@ -1202,7 +1203,7 @@ So `area = total_pixels / pixelsPerCm²` is a valid, tighter wound area for chec
   - Tests: formatters (dates, times, area, U+2212 signed delta, percent, `formatDoctorName` incl. Chinese-order, Malay-style and null names); geometry guard for ReferenceObject / BoundingBox.
 - Unlocks: theme-only restyling of every screen.
 
-**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 / R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
+**Order (revised, review 9; progress 15 Nov 2026):** Batch 0 ✅ (`7f45448`) → T-a ✅ (`78e91e9`) → Batch 1 ✅ (`f6b458a`) → 2 ✅ (`1d852b0`) → 3 ✅ (`e58742b`) → Auth ✅ (`d8a86c0`) → IA ✅ (IA-1 `871518d` … IA-6 `90d9796`) → 4 ✅ (`8fe70c0`) → 5 ✅ (`d2afa62`) → R1 ✅ (`4b2b301`) → R2 ✅ (`857cdca`, cache fix `8612db2`) → R3 → **gate: T-b + T-c + T-a manual run** → Batch 6 → 7 → 8.
 
 **Batch T — Measurement maths and tests.** Split into three commits. T-a is done; **T-b and T-c are deferred to just before Batch 6**, together with the T-a manual run.
 
@@ -1385,6 +1386,7 @@ Each batch adds its components to the gallery with every variant and state liste
 | AG | Batch 5 component details | AppAvatar sm 40 / lg 80, person icon when there's no name, `onChangePhoto` badge, 48px tap area, **no path-based caching** (profile photos are upserted to a fixed path). `initialsOf` skips `bin` / `binti` / `bt` / `a/l` / `a/p`. SegmentedControl: one `tabs` look, `pill` with 48px targets, `overlay` sized exactly like Reference's Zoom/Draw toggle (46px, approved exception; position unchanged). ListRow + ListRowGroup (leading slot, value wraps, destructive). WoundThumbnail 44 / 48 / 56 with `cacheKey` only for never-re-uploaded paths (wound images) (review 14) |
 | AH | R1 app shell | Stitch differences 1–10 accepted as proposed: no "Wound Care AI" subtitle; fixed brand bar on both Home variants; bell removed everywhere; no top-bar avatar on Profile; one `AppAvatar` look on all tabs, label "View profile"; tab titles `headlineSm` without logo; "+ New wound" → R3; solid flat bar (C9); Batch 3 nav icons kept. Gradients: option B, removed from the shell, Book appointment and Appointment details (restyle only), `app_gradients.dart` deleted. Home top gap `AppSpacing.md` (review 15) |
 | AI | R2 Home | Stitch differences 1–11 accepted: flat greeting card; names from `ProfileState.name`; date-only last check; whole card tappable; plain thumbnail; `metricDisplay` until `MetricValue`; `AreaDeltaChip` + "since"; new-patient copy without "detect tissue types" or "AI-assisted monitoring"; `AppButton.compact` "Book one" → Appointments tab (option A); loading / error `StateView`s; `kDefaultWoundSite` displayed as "Unnamed wound" (no data change). Image caches cleared on sign-out (own commit) (review 16) |
+| AJ | R3 My Wounds | Wounds moved to `lib/screens/wounds/` (own commit `b22616e`); Stitch differences 1–10 accepted (thumbnail row until Batch 7, no status chips or Healed section, overline "Your wounds (n)" without icon, no bell, compact tonal "New wound", "Latest check" wording, latest area as row value, plain thumbnail, `StateView`s, flat card). Past check photos: option A, the gap until Batch 6 is accepted and **"Batch 6 check history must land before release"** is on the release checklist. Dates: `created_at` is `timestamptz`, so Wounds formats like Home. No "approx." label. Refresh: shell-owned BLoC, shell-only `RouteAware`, no loading flash, pull to refresh waits (timeout), failed refresh keeps the list + SnackBar on Home and Wounds (review 17) |
 
 ### 9b. Still open
 

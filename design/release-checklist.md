@@ -9,4 +9,4 @@ Run before each release build. The first real-device test also counts as a relea
 ## Security
 - [ ] **Two-account RLS test** (`supabase/rls_test_plan.md`, all checks incl. sign-up trigger, edge functions and `cancel-slot`). **Must pass before merging `fix/rls` (or `redesign`, which contains it) into `phase2`.** RLS has been live in the database since 14 Nov 2026.
 - [ ] **Restrict `GOOGLE_PLACES_API_KEY`** in Google Cloud to the iOS bundle ID and the Android package (it ships in the app via `.env`, so anyone can extract it).
-
+- [ ] **Batch 6 check history must land before release.** Since R3 the Wounds tab no longer lists every past check photo; Progress gets the check list in Batch 6 (decision AJ).

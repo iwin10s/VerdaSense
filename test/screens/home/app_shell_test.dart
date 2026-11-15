@@ -14,7 +14,10 @@ import 'package:verdasense/screens/home/views/home_screen.dart';
 import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
+import 'package:verdasense/main.dart' show routeObserver;
 import 'package:verdasense/theme/app_theme.dart';
+import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
+import 'package:verdasense/screens/wounds/widgets/wound_site_list_card.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import '../../support/fake_wound_repository.dart';
@@ -87,7 +90,11 @@ void main() {
             BlocProvider.value(value: analysis),
             BlocProvider.value(value: dashboard),
           ],
-          child: MaterialApp(theme: AppTheme.light(), home: const AppShell()),
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            navigatorObservers: [routeObserver],
+            home: const AppShell(),
+          ),
         ),
       ),
     );
@@ -120,7 +127,7 @@ void main() {
     await _steps(tester);
     expect(currentTab(tester), AppTab.wounds.index);
     expect(find.text('Past Records', skipOffstage: false), findsNothing,
-        reason: 'PastRecordsScreen(showAppBar: false)');
+        reason: 'the shell owns the Wounds top bar');
 
     await tester.tap(_nav('Profile'));
     await _steps(tester);
@@ -240,6 +247,87 @@ void main() {
           .widgetList<DecoratedBox>(find.byType(DecoratedBox))
           .where((d) => d.decoration is BoxDecoration && (d.decoration as BoxDecoration).gradient != null);
       expect(gradients, isEmpty);
+    });
+  });
+
+  group('Wounds tab (R3)', () {
+    AppTopBar bar(WidgetTester tester) => tester.widget<AppTopBar>(find.byType(AppTopBar));
+
+    testWidgets('bar: "New wound" then the avatar', (tester) async {
+      await pumpShell(tester);
+      await tester.tap(_nav('Wounds'));
+      await _steps(tester);
+      expect(bar(tester).title, 'Wounds');
+      final actions = bar(tester).actions;
+      expect(actions, hasLength(2));
+      expect((actions.first as AppButton).label, AppShell.newWoundLabel);
+      expect(actions.last, isA<AppAvatar>());
+    });
+
+    testWidgets('"New wound" opens the upload flow (no site chosen)', (tester) async {
+      // 600pt: the old Upload screen (rebuilt last) overflows at phone width.
+      await pumpShell(tester, width: 600);
+      await tester.tap(_nav('Wounds'));
+      await _steps(tester);
+      await tester.tap(_button(AppShell.newWoundLabel));
+      await _steps(tester);
+      expect(find.byType(UploadMainScreen), findsOneWidget);
+    });
+
+    testWidgets('switching to Wounds re-reads the wounds', (tester) async {
+      await pumpShell(tester);
+      final before = wounds.getWoundsCalls;
+      await tester.tap(_nav('Wounds'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+      expect(wounds.getWoundsCalls, greaterThan(before));
+    });
+
+    testWidgets('a row opens that wound\'s detail', (tester) async {
+      wounds.emit([
+        WoundImageModel(
+          userId: 'u1',
+          imageUrl: '',
+          originalImageName: 'a.jpg',
+          boxes: const [],
+          createdAt: DateTime.utc(2026, 10, 14),
+          woundType: 'Left leg',
+        ),
+      ]);
+      await pumpShell(tester, width: 600);
+      await tester.tap(_nav('Wounds'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+      await tester.tap(find.byType(WoundSiteListCard));
+      await _steps(tester);
+      final detail = tester.widget<WoundDetailScreen>(find.byType(WoundDetailScreen));
+      expect(detail.woundSite, 'Left leg');
+    });
+
+    testWidgets('returning from a pushed screen refreshes only the active tab', (tester) async {
+      await pumpShell(tester);
+      await tester.tap(_nav('Wounds'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+      final woundsBefore = wounds.getWoundsCalls;
+      final homeBefore = appointments.subscriptions;
+
+      final nav = Navigator.of(tester.element(find.byType(AppBottomNav)));
+      nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('pushed'))));
+      await _steps(tester);
+      nav.pop();
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+      expect(wounds.getWoundsCalls, greaterThan(woundsBefore), reason: 'Wounds refreshed');
+      expect(appointments.subscriptions, homeBefore, reason: 'Home (not active) untouched');
     });
   });
 }

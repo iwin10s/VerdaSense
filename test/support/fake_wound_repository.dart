@@ -16,8 +16,21 @@ class FakeWoundRepository implements WoundRepository {
   /// Fails the wounds stream (Home's error state).
   void fail(Object error) => _wounds.addError(error);
 
+  /// How many times getWounds() was called (re-subscriptions).
+  int getWoundsCalls = 0;
+
+  /// How many times getTissueUrl() was called (Wounds no longer calls it).
+  int getTissueUrlCalls = 0;
+
+  @override
+  Future<String?> getTissueUrl(String imageName) async {
+    getTissueUrlCalls++;
+    return null;
+  }
+
   @override
   Stream<List<WoundImageModel>> getWounds() async* {
+    getWoundsCalls++;
     if (_last != null) yield _last!;
     yield* _wounds.stream;
   }

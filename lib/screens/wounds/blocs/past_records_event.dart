@@ -20,3 +20,11 @@ class _PastRecordsWoundsUpdated extends PastRecordsEvent {
   List<Object?> get props => [wounds];
 }
 
+class _PastRecordsFailed extends PastRecordsEvent {
+  final String message;
+
+  const _PastRecordsFailed(this.message);
+
+  @override
+  List<Object?> get props => [message];
+}

@@ -9,6 +9,9 @@ import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
+import 'package:verdasense/main.dart' show routeObserver;
+import 'package:verdasense/screens/upload/upload_flow.dart';
+import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
@@ -29,11 +32,14 @@ class AppShell extends StatefulWidget {
   /// Screen-reader label of the top-bar avatar ("Profile" is the nav tab).
   static const String avatarSemanticLabel = 'View profile';
 
+  /// The Wounds tab's top-bar action.
+  static const String newWoundLabel = 'New wound';
+
   static _AppShellState? of(BuildContext context) =>
       context.findAncestorStateOfType<_AppShellState>();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with RouteAware {
   AppTab _tab = AppTab.home;
   late final List<Widget> _tabs;
 
@@ -41,14 +47,47 @@ class _AppShellState extends State<AppShell> {
   /// off, so a booking made on another tab wouldn't show otherwise).
   HomeBloc? _homeBloc;
 
+  /// The Wounds tab's bloc, refreshed the same way (decision AJ).
+  PastRecordsBloc? _woundsBloc;
+
   void switchTab(AppTab tab) {
-    if (tab == AppTab.home && _tab != AppTab.home) {
-      _homeBloc?.add(const HomeRefreshRequested());
-    }
+    if (tab != _tab) _refresh(tab);
     setState(() {
       _tab = tab;
     });
   }
+
+  /// Re-reads [tab]'s data (realtime is off). Only Home and Wounds have any.
+  void _refresh(AppTab tab) {
+    switch (tab) {
+      case AppTab.home:
+        _homeBloc?.add(const HomeRefreshRequested());
+      case AppTab.wounds:
+        _woundsBloc?.add(const PastRecordsStarted());
+      case AppTab.appointments:
+      case AppTab.profile:
+        break;
+    }
+  }
+
+  // The shell is the only RouteAware listener (decision AJ): coming back
+  // from a pushed screen (upload flow, wound detail…) refreshes the active
+  // tab only.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) routeObserver.subscribe(this, route);
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() => _refresh(_tab);
 
   static const List<AppNavItem> _navItems = [
     AppNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: 'Home'),
@@ -85,8 +124,16 @@ class _AppShellState extends State<AppShell> {
           );
         },
       ),
-      // Interim Wounds tab: the existing records list (My Wounds rebuild, R3).
-      const PastRecordsScreen(showAppBar: false),
+      Builder(
+        builder: (context) {
+          return BlocProvider(
+            create: (_) => _woundsBloc = PastRecordsBloc(
+              woundRepository: context.read<WoundRepository>(),
+            )..add(const PastRecordsStarted()),
+            child: const PastRecordsScreen(),
+          );
+        },
+      ),
       const AppointmentMainScreen(),
       Builder(
         builder: (context) {
@@ -148,9 +195,22 @@ class _AppShellState extends State<AppShell> {
       onTap: () => switchTab(AppTab.profile),
       semanticLabel: AppShell.avatarSemanticLabel,
     );
-    return tab == AppTab.home
-        ? AppTopBar.brand(actions: [avatar])
-        : AppTopBar.title(title: _titleFor(tab), actions: [avatar]);
+    return switch (tab) {
+      AppTab.home => AppTopBar.brand(actions: [avatar]),
+      // "New wound" starts the upload flow with no site chosen (decision AJ).
+      AppTab.wounds => AppTopBar.title(title: _titleFor(tab), actions: [
+          AppButton(
+            label: AppShell.newWoundLabel,
+            leading: const Icon(Icons.add),
+            variant: AppButtonVariant.tonal,
+            size: AppButtonSize.compact,
+            expand: false,
+            onPressed: () => openUploadFlow(context),
+          ),
+          avatar,
+        ]),
+      _ => AppTopBar.title(title: _titleFor(tab), actions: [avatar]),
+    };
   }
 
   /// A just-picked photo (while it uploads), else the signed URL. Cached by

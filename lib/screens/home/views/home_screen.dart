@@ -4,6 +4,7 @@ import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/home/home_greeting.dart';
+import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/widgets/greeting_card.dart';
 import 'package:verdasense/screens/home/widgets/next_appointment_section.dart';
 import 'package:verdasense/screens/home/widgets/wound_summary_card.dart';
@@ -13,7 +14,6 @@ import 'package:verdasense/screens/upload/upload_flow.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 
-import '../../../main.dart';
 import 'app_shell.dart';
 
 /// Home tab (component_inventory.md §6 Home, R2, decision AI).
@@ -36,29 +36,22 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with RouteAware {
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (route is PageRoute) {
-      routeObserver.subscribe(this, route);
-    }
-  }
-
-  @override
-  void dispose() {
-    routeObserver.unsubscribe(this);
-    super.dispose();
-  }
-
-  // Refresh when the user comes back to Home from a pushed screen.
-  @override
-  void didPopNext() {
-    context.read<HomeBloc>().add(const HomeRefreshRequested());
-  }
+// Refresh on return from a pushed screen is done by the shell, the only
+// RouteAware listener (decision AJ).
+class _HomeScreenState extends State<HomeScreen> {
+  static bool _isBusy(HomeState s) => s.status == HomeStatus.loading;
+  static bool _isDone(HomeState s) =>
+      s.status == HomeStatus.success || s.status == HomeStatus.failure;
 
   void _refresh() => context.read<HomeBloc>().add(const HomeRefreshRequested());
+
+  /// Pull to refresh: the spinner stays until the reload finishes.
+  Future<void> _refreshAndWait() {
+    final bloc = context.read<HomeBloc>();
+    final done = waitForReload(bloc.stream, isBusy: _isBusy, isDone: _isDone);
+    bloc.add(const HomeRefreshRequested());
+    return done;
+  }
 
   void _openSite(WoundSiteSummary site) {
     Navigator.of(context).push(
@@ -70,7 +63,15 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<HomeBloc, HomeState>(
+    return BlocConsumer<HomeBloc, HomeState>(
+      // A failed refresh with wounds showing keeps them and says so.
+      listenWhen: (prev, curr) =>
+          prev.status != HomeStatus.failure &&
+          curr.status == HomeStatus.failure &&
+          curr.sites.isNotEmpty,
+      listener: (context, _) => ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(kRefreshFailedMessage))),
       builder: (context, home) {
         return BlocBuilder<ProfileBloc, ProfileState>(
           builder: (context, profile) {
@@ -96,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> with RouteAware {
                   );
 
             return RefreshIndicator(
-              onRefresh: () async => _refresh(),
+              onRefresh: _refreshAndWait,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(
