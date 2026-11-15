@@ -168,11 +168,13 @@ void main() {
     ]);
     await settle(tester);
     expect(find.text('1 wound'), findsOneWidget);
-    expect(find.text('16.0 cm²'), findsOneWidget);
+    // No tissue data: box area, shown "approx." (T-c, decision AL).
+    expect(find.text('approx. 16.0 cm²'), findsOneWidget);
     final chip = tester.widget<AreaDeltaChip>(find.byType(AreaDeltaChip));
     expect(chip.delta, closeTo(-9, 1e-9));
     expect(chip.unit, DeltaUnit.cm2);
     expect(chip.suffix, 'since 7 Oct 2026');
+    expect(chip.approximate, isTrue, reason: 'box-based change');
     final thumb = tester.widget<WoundThumbnail>(find.byType(WoundThumbnail));
     expect(thumb.cacheKey, 'u1/b.jpg');
   });
@@ -185,7 +187,7 @@ void main() {
       _check('a.jpg', site: 'Arm', at: DateTime(2026, 10, 7), ppc: 10, side: 50),
     ]);
     await settle(tester);
-    expect(find.text('400 px²'), findsOneWidget);
+    expect(find.text('approx. 400 px²'), findsOneWidget);
     expect(find.byType(AreaDeltaChip), findsNothing, reason: 'px² is never compared with cm²');
   });
 
@@ -204,7 +206,7 @@ void main() {
     wounds.emit([_check('a.jpg', site: 'Left leg', at: DateTime(2026, 10, 14), ppc: 10)]);
     await settle(tester);
     final node = tester.getSemantics(find.byType(WoundSummaryCard));
-    expect(node.label, 'Left leg, 1.0 cm², View wound details',
+    expect(node.label, 'Left leg, approximately 1.0 cm², View wound details',
         reason: 'one summary, nothing read twice');
     expect(node.flagsCollection.isButton, isTrue);
     handle.dispose();
@@ -288,5 +290,31 @@ void main() {
     expect(find.byType(WoundSummaryCard), findsOneWidget);
     expect(find.text("Couldn't load your wounds"), findsNothing);
     expect(find.text(kRefreshFailedMessage), findsOneWidget);
+  });
+
+  testWidgets('a check with tissue data shows mask area without "approx."', (tester) async {
+    await pumpHome(tester);
+    wounds.emit([
+      WoundImageModel(
+        userId: 'u1',
+        imageUrl: '',
+        originalImageName: 'm.jpg',
+        boxes: [BoundingBoxModel(x: 0, y: 0, width: 50, height: 50)],
+        createdAt: DateTime(2026, 11, 14),
+        woundType: 'Left leg',
+        pixelsPerCm: 10,
+        tissueComposition: const TissueComposition(
+          granulationPercent: 70,
+          sloughPercent: 20,
+          necroticPercent: 10,
+          bestK: 3,
+          unclassifiedPixels: 0,
+          totalPixels: 1200,
+        ),
+      ),
+    ]);
+    await settle(tester);
+    expect(find.text('12.0 cm²'), findsOneWidget);
+    expect(find.textContaining('approx'), findsNothing);
   });
 }

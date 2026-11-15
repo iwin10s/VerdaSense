@@ -1190,6 +1190,12 @@ class _AreaDeltaSection extends StatelessWidget {
         AreaDeltaChip(delta: 0.02),
         AreaDeltaChip(delta: null),
       ]),
+      const _Label('approximate (box-based change, T-c)'),
+      row(const [
+        AreaDeltaChip(delta: -2.1, approximate: true),
+        AreaDeltaChip(delta: -240, unit: DeltaUnit.px2, approximate: true),
+        AreaDeltaChip(delta: -2.1, approximate: true, suffix: 'since 7 Oct 2026'),
+      ]),
       const _Label('px² (no scale set) and percent'),
       row(const [
         AreaDeltaChip(delta: -240, unit: DeltaUnit.px2),

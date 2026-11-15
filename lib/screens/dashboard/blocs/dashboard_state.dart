@@ -46,6 +46,10 @@ class DashboardState extends Equatable {
           return b.createdAt!.compareTo(a.createdAt!);
         });
 
+  /// The measured area trend of [site] (Batch T-c). `DashboardBloc` users map
+  /// it 1:1 to the component's `AreaTrend`; shown from Batch 6 (decision AL).
+  MeasuredAreaTrend areaTrendForSite(String site) => areaTrendOf(checksForSite(site));
+
   @override
   List<Object?> get props => [
         status,

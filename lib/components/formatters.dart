@@ -36,12 +36,24 @@ String formatDateTime(DateTime value) =>
 /// - calibrated (scale set): "18.4 cm²", one decimal
 /// - uncalibrated: "1,240 px²", whole pixels
 /// - null: "—"
-String formatArea(double? value, {required bool calibrated}) {
+/// - [approximate] (box area, decision R): "approx. 18.4 cm²"
+String formatArea(double? value, {required bool calibrated, bool approximate = false}) {
   if (value == null || value.isNaN) return kMissingNumber;
-  return calibrated
+  final text = calibrated
       ? '${_oneDecimal.format(_round(value, 1))} cm²'
       : '${_whole.format(_round(value, 0))} px²';
+  return approximate ? '$kApproxPrefix $text' : text;
 }
+
+/// Prefix for box-based areas (decision R / AL): "approx. 18.4 cm²".
+const String kApproxPrefix = 'approx.';
+
+/// What screen readers hear for a formatted area: "approx." is read as
+/// "approximately".
+String spokenArea(String formatted) =>
+    formatted.startsWith(kApproxPrefix)
+        ? 'approximately${formatted.substring(kApproxPrefix.length)}'
+        : formatted;
 
 /// Signed area change: "−2.1 cm²" / "+1.3 cm²" / "0.0 cm²"; null → "—".
 /// A change that rounds to zero is shown unsigned.

@@ -18,6 +18,8 @@ class WoundSiteListCard extends StatelessWidget {
     final latest = site.latestCheck;
     final at = latest.createdAt;
     final area = site.latestArea;
+    final areaText =
+        formatArea(area.value, calibrated: area.calibrated, approximate: area.approximate);
     return AppCard(
       padding: AppCardPadding.none,
       child: ListRow(
@@ -33,7 +35,8 @@ class WoundSiteListCard extends StatelessWidget {
         ),
         title: name,
         subtitle: at == null ? null : 'Latest check: ${formatDate(at)}',
-        value: formatArea(area.value, calibrated: area.calibrated),
+        value: areaText,
+        valueSemanticsLabel: spokenArea(areaText),
         onTap: onTap,
       ),
     );

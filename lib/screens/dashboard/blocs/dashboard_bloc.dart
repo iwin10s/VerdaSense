@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 

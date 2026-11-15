@@ -42,6 +42,8 @@ class WoundSiteSummary {
     required this.previousComparableCheck,
     required this.areaDelta,
     required this.areaSeries,
+    this.deltaApproximate = true,
+    this.trend = MeasuredAreaTrend.notEnoughData,
   });
 
   /// The wound type, or [kDefaultWoundSite].
@@ -63,20 +65,71 @@ class WoundSiteSummary {
   /// never compared with a px² one.
   final double? areaDelta;
 
-  /// Areas of the checks measured the same way as the latest one, oldest
-  /// first, ending with [latestArea]. For the sparkline.
+  /// True when [areaDelta] is box-based (shown "approx."): mask area is used
+  /// only when both checks have it (same-method rule, decision AL).
+  final bool deltaApproximate;
+
+  /// Each comparable check's own shown area (mask or box), oldest first,
+  /// ending with [latestArea]. For the sparkline, which breaks the line
+  /// where [WoundArea.source] changes (decision AL).
   final List<WoundArea> areaSeries;
+
+  /// The measured area trend (area_trend_rules.dart). Provided from T-c,
+  /// shown from Batch 6.
+  final MeasuredAreaTrend trend;
 
   WoundImageModel get latestCheck => checks.first;
 
   int get checkCount => checks.length;
 }
 
-/// Box area of one check, via `boxArea` in `lib/measurement/`.
-WoundArea checkArea(WoundImageModel check) => boxArea(
-      check.boxes.map((b) => Size(b.width, b.height)),
-      check.pixelsPerCm,
+/// The area shown for one check: mask area when it has the AI outline
+/// (`tissue_composition.total_pixels`) and a scale, otherwise box area
+/// (decision R). Every screen shows this same value for a check (AL).
+WoundArea checkArea(WoundImageModel check) => checkWoundArea(
+      boxes: _boxSizes(check),
+      pixelsPerCm: check.pixelsPerCm,
+      maskPixels: check.tissueComposition?.totalPixels,
     );
+
+/// Box area of one check (for same-method comparisons).
+WoundArea checkBoxArea(WoundImageModel check) => boxArea(_boxSizes(check), check.pixelsPerCm);
+
+/// The rule's input for one check.
+AreaPoint areaPointOf(WoundImageModel check) => AreaPoint(
+      at: check.createdAt,
+      box: checkBoxArea(check),
+      mask: maskArea(check.tissueComposition?.totalPixels, check.pixelsPerCm),
+    );
+
+/// Area trend of [checks] (one wound).
+MeasuredAreaTrend areaTrendOf(Iterable<WoundImageModel> checks) =>
+    measuredAreaTrend([for (final c in checks) areaPointOf(c)]);
+
+/// Consecutive runs of [areas] measured the same way (indexes). A chart
+/// draws one line per run, so box and mask values are never joined
+/// (decision AL).
+List<List<int>> sameSourceRuns(List<WoundArea> areas) {
+  final runs = <List<int>>[];
+  for (var i = 0; i < areas.length; i++) {
+    if (i == 0 || areas[i].source != areas[i - 1].source) runs.add([]);
+    runs.last.add(i);
+  }
+  return runs;
+}
+
+/// Wound history's area text for [area], in that screen's interim format
+/// (2 decimals) until Batch 6: "approx. 18.40 cm²", "12.31 cm²",
+/// "Area: approx. 1240 px² (uncalibrated)".
+String historyAreaLabel(WoundArea area) {
+  final approx = area.approximate ? 'approx. ' : '';
+  return area.calibrated
+      ? '$approx${area.value.toStringAsFixed(2)} cm²'
+      : 'Area: $approx${area.value.toStringAsFixed(0)} px² (uncalibrated)';
+}
+
+Iterable<Size> _boxSizes(WoundImageModel check) =>
+    check.boxes.map((b) => Size(b.width, b.height));
 
 /// Groups [checks] by site. Sites are ordered by their latest check, newest
 /// first (ties by site name); checks without a date sort last.
@@ -113,13 +166,29 @@ WoundSiteSummary _summarise(String site, List<WoundImageModel> siteChecks) {
     }
   }
 
+  // Same-method change: mask − mask when both checks have mask area,
+  // otherwise box − box (shown "approx."). Never mask against box.
+  double? delta;
+  var deltaApproximate = true;
+  if (previous != null && previousArea != null) {
+    final bothMask = latestArea.source == AreaSource.mask && previousArea.source == AreaSource.mask;
+    if (bothMask) {
+      delta = latestArea.value - previousArea.value;
+      deltaApproximate = false;
+    } else {
+      delta = checkBoxArea(checks.first).value - checkBoxArea(previous).value;
+    }
+  }
+
   return WoundSiteSummary(
     site: site,
     checks: List.unmodifiable(checks),
     latestArea: latestArea,
     previousComparableCheck: previous,
-    areaDelta: previousArea == null ? null : latestArea.value - previousArea.value,
+    areaDelta: delta,
+    deltaApproximate: deltaApproximate,
     areaSeries: List.unmodifiable(series.reversed),
+    trend: areaTrendOf(checks),
   );
 }
 

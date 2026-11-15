@@ -93,4 +93,14 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('approximate: "approx." in the value, "approximately" for screen readers',
+      (tester) async {
+    const chip = AreaDeltaChip(delta: -2.1, approximate: true, suffix: 'since 7 Oct 2026');
+    expect(chip.valueText, 'approx. \u22122.1 cm²');
+    expect(chip.semanticsLabel, 'Area approximately 2.1 cm² smaller since 7 Oct 2026');
+    expect(const AreaDeltaChip(delta: -2.1).valueText, '\u22122.1 cm²');
+    await pumpComponent(tester, chip);
+    expect(tester.takeException(), isNull);
+  });
 }

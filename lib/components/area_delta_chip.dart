@@ -42,6 +42,7 @@ class AreaDeltaChip extends StatelessWidget {
     this.unit = DeltaUnit.cm2,
     this.style = DeltaStyle.chip,
     this.suffix,
+    this.approximate = false,
   });
 
   /// Latest minus earlier; negative = smaller. Null = not available.
@@ -49,6 +50,10 @@ class AreaDeltaChip extends StatelessWidget {
   final DeltaUnit unit;
   final DeltaStyle style;
   final String? suffix;
+
+  /// Box-based change (decision AL): the value reads "approx. −2.1 cm²" and
+  /// screen readers hear "approximately".
+  final bool approximate;
 
   static const String noChangeLabel = 'No change';
 
@@ -67,11 +72,12 @@ class AreaDeltaChip extends StatelessWidget {
     final rounded = _rounded;
     if (rounded == null) return kMissingNumber;
     if (rounded == 0) return noChangeLabel;
-    return switch (unit) {
+    final text = switch (unit) {
       DeltaUnit.cm2 => formatSignedArea(delta, calibrated: true),
       DeltaUnit.px2 => formatSignedArea(delta, calibrated: false),
       DeltaUnit.percent => formatPercent(delta),
     };
+    return approximate ? '$kApproxPrefix $text' : text;
   }
 
   /// What screen readers hear.
@@ -85,7 +91,8 @@ class AreaDeltaChip extends StatelessWidget {
       DeltaUnit.px2 => formatArea(rounded.abs(), calibrated: false),
       DeltaUnit.percent => formatPercent(rounded.abs(), signed: false),
     };
-    return 'Area $magnitude ${rounded < 0 ? 'smaller' : 'larger'}$tail';
+    final about = approximate ? 'approximately ' : '';
+    return 'Area $about$magnitude ${rounded < 0 ? 'smaller' : 'larger'}$tail';
   }
 
   @override

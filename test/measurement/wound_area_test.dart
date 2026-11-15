@@ -47,4 +47,36 @@ void main() {
       }
     }
   });
+
+  group('mask area (T-c, decision R)', () {
+    test('total_pixels / ppc², marked mask and calibrated', () {
+      final a = maskArea(4000, 20)!;
+      expect(a.value, 10);
+      expect(a.calibrated, isTrue);
+      expect(a.source, AreaSource.mask);
+      expect(a.approximate, isFalse);
+    });
+
+    test('no pixels, zero pixels or no usable scale → null', () {
+      expect(maskArea(null, 20), isNull);
+      expect(maskArea(0, 20), isNull);
+      expect(maskArea(4000, null), isNull);
+      expect(maskArea(4000, 0), isNull);
+      expect(maskArea(4000, -1), isNull);
+    });
+
+    test('checkWoundArea: mask when possible, otherwise box (approx.)', () {
+      const boxes = [Size(100, 100)];
+      expect(checkWoundArea(boxes: boxes, pixelsPerCm: 20, maskPixels: 4000).source, AreaSource.mask);
+      final box = checkWoundArea(boxes: boxes, pixelsPerCm: 20, maskPixels: null);
+      expect((box.value, box.source, box.approximate), (25.0, AreaSource.box, true));
+      final px = checkWoundArea(boxes: boxes, pixelsPerCm: null, maskPixels: 4000);
+      expect((px.value, px.calibrated, px.source), (10000.0, false, AreaSource.box),
+          reason: 'no scale: box px², even with a mask');
+    });
+
+    test('boxArea stays box-sourced (T-a behaviour unchanged)', () {
+      expect(boxArea(const [Size(10, 10)], 10), const WoundArea(value: 1, calibrated: true));
+    });
+  });
 }

@@ -21,6 +21,7 @@ class ListRow extends StatelessWidget {
     this.showChevron,
     this.destructive = false,
     this.enabled = true,
+    this.valueSemanticsLabel,
   });
 
   final String title;
@@ -28,6 +29,10 @@ class ListRow extends StatelessWidget {
 
   /// Right-aligned value, e.g. a phone number.
   final String? value;
+
+  /// What screen readers hear for [value], when it differs (e.g.
+  /// "approximately 18.4 cm²").
+  final String? valueSemanticsLabel;
 
   /// An Icon, IconTile or WoundThumbnail. Plain icons get 22px in
   /// textSecondary (danger when [destructive]).
@@ -64,6 +69,7 @@ class ListRow extends StatelessWidget {
         ? null
         : Text(
             value!,
+            semanticsLabel: valueSemanticsLabel,
             textAlign: valueBelow ? TextAlign.start : TextAlign.end,
             style: AppTypography.bodyMd.copyWith(
               color: enabled ? AppColors.textSecondary : AppColors.textDisabled,

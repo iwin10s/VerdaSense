@@ -5,7 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
-import 'package:verdasense/measurement/measurement.dart';
+import 'package:verdasense/components/formatters.dart' show kApproxPrefix;
+import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 
 class WoundHistoryScreen extends StatelessWidget {
@@ -64,12 +65,9 @@ class _WoundHistoryCard extends StatelessWidget {
             .format(wound.createdAt!.toLocal())
         : 'Unknown date';
 
-    final area = boxArea(wound.boxes.map((b) => Size(b.width, b.height)), wound.pixelsPerCm).value;
-    final hasCalibration =
-        wound.pixelsPerCm != null && wound.pixelsPerCm! > 0;
-    final areaStr = hasCalibration
-        ? '${area.toStringAsFixed(2)} cm²'
-        : 'Area: ${area.toStringAsFixed(0)} px² (uncalibrated)';
+    // Each check's own shown value: mask area, or box area marked "approx."
+    // (Batch T-c, decision AL). Number format unchanged until Batch 6.
+    final areaStr = historyAreaLabel(checkArea(wound));
 
     final heroTag = 'history_wound_${wound.originalImageName}_$index';
     final tissueHeroTag = 'history_tissue_${wound.originalImageName}_$index';
@@ -256,6 +254,7 @@ class _WoundHistoryCard extends StatelessWidget {
                     _StatChip(
                       icon: Icons.straighten,
                       label: areaStr,
+                      semanticsLabel: areaStr.replaceFirst(kApproxPrefix, 'approximately'),
                     ),
                     const SizedBox(width: 8),
                     _StatChip(
@@ -279,11 +278,13 @@ class _StatChip extends StatelessWidget {
     required this.icon,
     required this.label,
     this.subtle = false,
+    this.semanticsLabel,
   });
 
   final IconData icon;
   final String label;
   final bool subtle;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -298,6 +299,7 @@ class _StatChip extends StatelessWidget {
           Expanded(
             child: Text(
               label,
+              semanticsLabel: semanticsLabel,
               style: TextStyle(
                 fontSize: 11,
                 color: subtle ? Colors.grey.shade400 : Colors.grey.shade700,

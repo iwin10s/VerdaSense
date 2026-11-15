@@ -8,7 +8,6 @@ import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/dashboard/views/wound_history_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
-import 'package:verdasense/measurement/measurement.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, this.showSiteSelector = true});
@@ -251,9 +250,16 @@ class _WoundAreaChart extends StatelessWidget {
       );
     }
 
-    final spots = wounds.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), boxArea(e.value.boxes.map((b) => Size(b.width, b.height)), e.value.pixelsPerCm).value);
-    }).toList();
+    // Each check's own shown value (mask, or box "approx."), the same as on
+    // Home, Wounds and Wound history. The line breaks where the method
+    // changes instead of joining box to mask (Batch T-c, decision AL).
+    final areas = [for (final w in wounds) checkArea(w)];
+    final spots = [
+      for (var i = 0; i < areas.length; i++) FlSpot(i.toDouble(), areas[i].value),
+    ];
+    final segments = [
+      for (final run in sameSourceRuns(areas)) [for (final i in run) spots[i]],
+    ];
 
     final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
     final minY = spots.map((s) => s.y).reduce((a, b) => a < b ? a : b);
@@ -341,9 +347,10 @@ class _WoundAreaChart extends StatelessWidget {
           ),
           borderData: FlBorderData(show: false),
           lineBarsData: [
+            for (final segment in segments)
             LineChartBarData(
-              spots: spots,
-              isCurved: wounds.length > 2,
+              spots: segment,
+              isCurved: segment.length > 2,
               color: const Color(0xFF2F7CA5),
               barWidth: 2.5,
               isStrokeCapRound: true,
@@ -374,11 +381,11 @@ class _WoundAreaChart extends StatelessWidget {
                     ? DateFormat('MMM d, yyyy')
                         .format(wound.createdAt!.toLocal())
                     : '';
-                final hasCalibration =
-                    wound.pixelsPerCm != null && wound.pixelsPerCm! > 0;
-                final areaStr = hasCalibration
-                    ? '${spot.y.toStringAsFixed(2)} cm²'
-                    : '${spot.y.toStringAsFixed(0)} px²';
+                final area = areas[index];
+                final approx = area.approximate ? 'approx. ' : '';
+                final areaStr = area.calibrated
+                    ? '$approx${spot.y.toStringAsFixed(2)} cm²'
+                    : '$approx${spot.y.toStringAsFixed(0)} px²';
                 return LineTooltipItem(
                   '$dateStr\n$areaStr',
                   const TextStyle(

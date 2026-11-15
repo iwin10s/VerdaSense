@@ -118,10 +118,10 @@ void main() {
         .map((r) => r.title)
         .toList();
     expect(titles, ['Unnamed wound', 'Left leg', 'Head']);
-    expect(find.text('400 px²'), findsOneWidget);
-    expect(find.text('16.0 cm²'), findsOneWidget);
+    // No tissue data: box areas, shown "approx." (T-c, decision AL).
+    expect(find.text('approx. 400 px²'), findsOneWidget);
+    expect(find.text('approx. 16.0 cm²'), findsOneWidget);
     expect(find.text('Default Wound'), findsNothing);
-    expect(find.textContaining('approx'), findsNothing);
   });
 
   testWidgets('"Latest check" is hidden when the check has no date', (tester) async {
@@ -163,7 +163,7 @@ void main() {
     final label = tester.getSemantics(find.byType(ListRow)).label;
     expect('Left leg'.allMatches(label), hasLength(1), reason: label);
     expect(label, contains('Latest check: 14 Oct 2026'));
-    expect(label, contains('1.0 cm²'));
+    expect(label, contains('approximately 1.0 cm²'));
     handle.dispose();
   });
 
@@ -218,5 +218,31 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await settle(tester);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a check with tissue data shows mask area without "approx."', (tester) async {
+    await pumpWounds(tester);
+    wounds.emit([
+      WoundImageModel(
+        userId: 'u1',
+        imageUrl: '',
+        originalImageName: 'm.jpg',
+        boxes: [BoundingBoxModel(x: 0, y: 0, width: 50, height: 50)],
+        createdAt: DateTime.utc(2026, 11, 14),
+        woundType: 'Left leg',
+        pixelsPerCm: 10,
+        tissueComposition: const TissueComposition(
+          granulationPercent: 70,
+          sloughPercent: 20,
+          necroticPercent: 10,
+          bestK: 3,
+          unclassifiedPixels: 0,
+          totalPixels: 1200,
+        ),
+      ),
+    ]);
+    await settle(tester);
+    expect(find.text('12.0 cm²'), findsOneWidget, reason: '1200 px ÷ 10² (mask), not box 25.0');
+    expect(find.textContaining('approx'), findsNothing);
   });
 }

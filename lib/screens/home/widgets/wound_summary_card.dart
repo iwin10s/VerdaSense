@@ -21,7 +21,8 @@ class WoundSummaryCard extends StatelessWidget {
     final name = woundSiteLabel(site.site);
     final latest = site.latestCheck;
     final area = site.latestArea;
-    final areaText = formatArea(area.value, calibrated: area.calibrated);
+    final areaText =
+        formatArea(area.value, calibrated: area.calibrated, approximate: area.approximate);
     final since = site.previousComparableCheck?.createdAt;
     final delta = site.areaDelta == null
         ? null
@@ -29,6 +30,7 @@ class WoundSummaryCard extends StatelessWidget {
             delta: site.areaDelta,
             unit: area.calibrated ? DeltaUnit.cm2 : DeltaUnit.px2,
             suffix: since == null ? null : 'since ${formatDate(since)}',
+            approximate: site.deltaApproximate,
           );
     final checkedOn = latest.createdAt == null
         ? null
@@ -36,7 +38,7 @@ class WoundSummaryCard extends StatelessWidget {
 
     final semantics = [
       name,
-      areaText,
+      spokenArea(areaText),
       if (delta != null) delta.semanticsLabel,
       detailsLabel,
     ].join(', ');

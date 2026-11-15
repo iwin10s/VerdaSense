@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
@@ -130,6 +131,84 @@ void main() {
       expect(woundImageCacheKey(a), 'u/1700000000.jpg');
       expect(woundImageCacheKey(_check('1700000000.jpg')), woundImageCacheKey(a));
       expect(woundImageCacheKey(_check('1700000001.jpg')), isNot(woundImageCacheKey(a)));
+    });
+  });
+
+  group('mask area and same-method rules (T-c, decision AL)', () {
+    WoundImageModel withMask(String name, {required String site, required DateTime at, int? pixels, double ppc = 10, double side = 50}) =>
+        WoundImageModel(
+          userId: 'u',
+          imageUrl: 'https://x/$name',
+          originalImageName: name,
+          boxes: [BoundingBoxModel(x: 0, y: 0, width: side, height: side)],
+          createdAt: at,
+          woundType: site,
+          pixelsPerCm: ppc,
+          tissueComposition: pixels == null
+              ? null
+              : TissueComposition(
+                  granulationPercent: 100,
+                  sloughPercent: 0,
+                  necroticPercent: 0,
+                  bestK: 1,
+                  unclassifiedPixels: 0,
+                  totalPixels: pixels,
+                ),
+        );
+
+    test('checkArea: mask with tissue data and a scale, else box', () {
+      final m = checkArea(withMask('a', site: 'Leg', at: DateTime(2026, 10, 1), pixels: 1200));
+      expect((m.value, m.source), (12.0, AreaSource.mask));
+      final b = checkArea(withMask('b', site: 'Leg', at: DateTime(2026, 10, 1)));
+      expect((b.value, b.source), (25.0, AreaSource.box));
+    });
+
+    test('change: mask − mask when both have it (not approx.)', () {
+      final site = groupWoundSites([
+        withMask('new', site: 'Leg', at: DateTime(2026, 10, 14), pixels: 1000),
+        withMask('old', site: 'Leg', at: DateTime(2026, 10, 7), pixels: 1200),
+      ]).single;
+      expect(site.areaDelta, closeTo(-2, 1e-9));
+      expect(site.deltaApproximate, isFalse);
+    });
+
+    test('change: box − box when one lacks mask (approx.), never mask − box', () {
+      final site = groupWoundSites([
+        withMask('new', site: 'Leg', at: DateTime(2026, 10, 14), pixels: 1000, side: 40),
+        withMask('old', site: 'Leg', at: DateTime(2026, 10, 7), side: 50),
+      ]).single;
+      expect(site.latestArea.source, AreaSource.mask, reason: 'shown value is the mask area');
+      expect(site.areaDelta, closeTo(16 - 25, 1e-9), reason: 'box 16 − box 25');
+      expect(site.deltaApproximate, isTrue);
+    });
+
+    test('trend on the summary uses the rule', () {
+      final site = groupWoundSites([
+        withMask('new', site: 'Leg', at: DateTime(2026, 10, 22), pixels: 800),
+        withMask('old', site: 'Leg', at: DateTime(2026, 10, 1), pixels: 1200),
+      ]).single;
+      expect(site.trend, MeasuredAreaTrend.decreasing);
+      expect(groupWoundSites([withMask('one', site: 'Arm', at: DateTime(2026, 10, 1))]).single.trend,
+          MeasuredAreaTrend.notEnoughData);
+    });
+
+    test('chart runs break where the method changes', () {
+      const box = WoundArea(value: 1, calibrated: true);
+      const mask = WoundArea(value: 1, calibrated: true, source: AreaSource.mask);
+      expect(sameSourceRuns(const [box, box, mask, mask, box]), [
+        [0, 1],
+        [2, 3],
+        [4],
+      ]);
+      expect(sameSourceRuns(const []), isEmpty);
+    });
+
+    test('Wound history label: own value, approx. for box', () {
+      expect(historyAreaLabel(const WoundArea(value: 18.4, calibrated: true)), 'approx. 18.40 cm²');
+      expect(historyAreaLabel(const WoundArea(value: 12.31, calibrated: true, source: AreaSource.mask)),
+          '12.31 cm²');
+      expect(historyAreaLabel(const WoundArea(value: 1240, calibrated: false)),
+          'Area: approx. 1240 px² (uncalibrated)');
     });
   });
 }
