@@ -107,4 +107,25 @@ void main() {
     expect(state.selectedSite, isNull);
     expect(state.latestWound, isNull);
   });
+
+  test('a repeated start while loaded does nothing; refresh still reloads; clear + start loads again (decision AS)', () async {
+    await _settle(bloc);
+    final calls = repo.getWoundsCalls;
+    bloc.add(const AnalysisStarted());
+    await _settle(bloc);
+    expect(repo.getWoundsCalls, calls);
+
+    bloc.add(const AnalysisRefreshRequested());
+    final refreshed = await _settle(bloc);
+    expect(repo.getWoundsCalls, calls + 1);
+    expect(refreshed.latestWound, isNotNull);
+
+    bloc.add(const AnalysisCleared());
+    final cleared = await _settle(bloc);
+    expect(cleared.latestWound, isNull);
+    bloc.add(const AnalysisStarted());
+    final again = await _settle(bloc);
+    expect(repo.getWoundsCalls, calls + 2);
+    expect(again.latestWound, isNotNull);
+  });
 }

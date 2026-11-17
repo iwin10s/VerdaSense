@@ -10,7 +10,6 @@ import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_up_bloc/sign_up_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
 import 'package:verdasense/screens/auth/widgets/password_rule_checklist.dart';
-import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
@@ -121,7 +120,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
     context.read<SignUpBloc>().add(SignUpRequired(myUser, _password.text));
   }
 
+  /// Back to Sign in. Plain "Sign in" goes back to the screen underneath;
+  /// after sign-up, Sign in replaces this screen with the "confirm your
+  /// email" banner. The home screen below is never removed (decision AS).
   void _openSignIn({bool afterSignUp = false}) {
+    if (!afterSignUp && Navigator.canPop(context)) {
+      Navigator.pop(context);
+      return;
+    }
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -142,17 +148,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return Scaffold(
       body: MultiBlocListener(
         listeners: [
-          BlocListener<AuthenticationBloc, AuthenticationState>(
-            listener: (context, state) {
-              if (state.status == AuthenticationStatus.authenticated) {
-                // Replace the entire stack with AppShell for persistent nav
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const AppShell()),
-                  (route) => false,
-                );
-              }
-            },
-          ),
           BlocListener<SignUpBloc, SignUpState>(
             listener: (context, state) {
               if (state is SignUpProcess) {

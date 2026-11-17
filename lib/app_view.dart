@@ -27,11 +27,23 @@ class MyAppView extends StatelessWidget {
           // Light only for now (decision 25): no dark palette exists yet, so
           // ThemeBloc stays wired but dark mode also renders the light theme.
           darkTheme: AppTheme.light(),
+      // The only place that switches between signed in and signed out
+      // (decision AS). Only real status changes count: the user stream also
+      // re-emits the same signed-in user (e.g. twice at launch).
       home: BlocListener<AuthenticationBloc, AuthenticationState>(
+        listenWhen: (prev, curr) => prev.status != curr.status,
         listener: (context, state) {
+          // Close anything pushed over the home screen (sign-up, Book, a
+          // wound detail, a viewer…), so the new home is what's shown.
+          Navigator.of(context).popUntil((route) => route.isFirst);
           if (state.status == AuthenticationStatus.authenticated) {
             context.read<AnalysisBloc>().add(const AnalysisStarted());
             context.read<DashboardBloc>().add(const DashboardStarted());
+          } else {
+            // Signed out or session expired: drop the previous account's
+            // lists, so the next account never sees them.
+            context.read<AnalysisBloc>().add(const AnalysisCleared());
+            context.read<DashboardBloc>().add(const DashboardCleared());
           }
         },
         child: BlocBuilder<AuthenticationBloc, AuthenticationState>(

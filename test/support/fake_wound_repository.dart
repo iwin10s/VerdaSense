@@ -33,10 +33,21 @@ class FakeWoundRepository implements WoundRepository {
   }
 
   @override
-  Stream<List<WoundImageModel>> getWounds() async* {
-    getWoundsCalls++;
-    if (_last != null) yield _last!;
-    yield* _wounds.stream;
+  Stream<List<WoundImageModel>> getWounds() {
+    // A plain controller rather than async*: cancelling an async* stream
+    // parked in `yield*` doesn't complete under the widget-test clock, which
+    // made Bloc.close (and sign-out's clear) wait forever.
+    late final StreamController<List<WoundImageModel>> out;
+    StreamSubscription<List<WoundImageModel>>? source;
+    out = StreamController<List<WoundImageModel>>(
+      onListen: () {
+        getWoundsCalls++;
+        if (_last != null) out.add(_last!);
+        source = _wounds.stream.listen(out.add, onError: out.addError, onDone: out.close);
+      },
+      onCancel: () => source?.cancel(),
+    );
+    return out.stream;
   }
 
   final _comparisons = StreamController<List<WoundComparisonModel>>.broadcast();

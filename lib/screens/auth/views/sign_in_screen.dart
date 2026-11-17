@@ -10,7 +10,6 @@ import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
 import 'package:verdasense/screens/auth/blocs/sign_up_bloc/sign_up_bloc.dart';
 import 'package:verdasense/screens/auth/views/sign_up_screen.dart';
 import 'package:verdasense/screens/auth/widgets/forgot_password_sheet.dart';
-import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
@@ -100,8 +99,10 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  /// Pushed over Sign in (never replacing app_view's home screen); app_view
+  /// closes it on sign-in (decision AS).
   void _openCreateAccount() {
-    Navigator.pushReplacement(
+    Navigator.push(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => BlocProvider(
@@ -124,17 +125,6 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       body: MultiBlocListener(
         listeners: [
-          BlocListener<AuthenticationBloc, AuthenticationState>(
-            listener: (context, state) {
-              if (state.status == AuthenticationStatus.authenticated) {
-                // Replace the entire stack with AppShell for persistent nav
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const AppShell()),
-                  (route) => false,
-                );
-              }
-            },
-          ),
           BlocListener<SignInBloc, SignInState>(
             listenWhen: (_, state) =>
                 _signingIn && (state is SignInSuccess || state is SignInFailure),

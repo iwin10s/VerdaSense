@@ -13,8 +13,10 @@ void main() {
   ];
 
   late DashboardBloc bloc;
+  late FakeWoundRepository repo;
   setUp(() {
-    bloc = DashboardBloc(woundRepository: FakeWoundRepository()..emit(wounds))
+    repo = FakeWoundRepository()..emit(wounds);
+    bloc = DashboardBloc(woundRepository: repo)
       ..add(const DashboardStarted());
   });
   tearDown(() => bloc.close());
@@ -51,7 +53,7 @@ void main() {
     expect(bloc.state.woundTypes, ['Default Wound', 'Head', 'Leg']);
   });
 
-  test('a refresh keeps the selected site (a full start still resets it)', () async {
+  test('a refresh keeps the selected site (clear + start, i.e. a new sign-in, resets it)', () async {
     await pumpEventQueue();
     bloc.add(const DashboardWoundTypeSelected('Head'));
     await pumpEventQueue();
@@ -60,9 +62,27 @@ void main() {
     expect(bloc.state.selectedWoundType, 'Head');
     expect(bloc.state.filteredWounds.single.originalImageName, 'head-1');
 
+    bloc.add(const DashboardCleared());
     bloc.add(const DashboardStarted());
     await pumpEventQueue();
     expect(bloc.state.selectedWoundType, 'Default Wound', reason: 'first site, as before');
+  });
+
+  test('a repeated start while loaded does nothing (decision AS); after a clear it loads again', () async {
+    await pumpEventQueue();
+    final calls = repo.getWoundsCalls;
+    bloc.add(const DashboardStarted());
+    await pumpEventQueue();
+    expect(repo.getWoundsCalls, calls);
+    expect(bloc.state.allWounds, isNotEmpty);
+
+    bloc.add(const DashboardCleared());
+    await pumpEventQueue();
+    expect(bloc.state.allWounds, isEmpty);
+    bloc.add(const DashboardStarted());
+    await pumpEventQueue();
+    expect(repo.getWoundsCalls, calls + 1);
+    expect(bloc.state.allWounds, isNotEmpty);
   });
 
   test('a refresh keeps the loaded wounds while loading (no flash)', () async {

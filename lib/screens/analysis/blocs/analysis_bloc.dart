@@ -31,6 +31,14 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
   }
 
   Future<void> _onStarted(AnalysisStarted event, Emitter<AnalysisState> emit) async {
+    // Once per sign-in: a repeat start keeps the running subscription
+    // (AnalysisCleared on sign-out resets it; refresh has its own event).
+    if (_woundSubscription != null) return;
+    await _load(emit);
+  }
+
+  /// (Re)subscribes to the wounds stream.
+  Future<void> _load(Emitter<AnalysisState> emit) async {
     // Emit a completely fresh state so no previous user's data leaks through
     // while the new subscription loads.
     emit(AnalysisState(status: AnalysisStatus.loading, selectedSite: _site));
@@ -57,15 +65,18 @@ class AnalysisBloc extends Bloc<AnalysisEvent, AnalysisState> {
   }
 
   Future<void> _onRefresh(AnalysisRefreshRequested event, Emitter<AnalysisState> emit) async {
-    add(const AnalysisStarted());
+    await _load(emit);
   }
 
   Future<void> _onCleared(AnalysisCleared event, Emitter<AnalysisState> emit) async {
-    await _woundSubscription?.cancel();
+    // Reset first, then cancel: until then the next account's start must
+    // not see a subscription, and nothing of this account may show.
+    final old = _woundSubscription;
     _woundSubscription = null;
     _allWounds = const [];
     _site = null;
     emit(const AnalysisState());
+    await old?.cancel();
   }
 
   void _onSiteSelected(AnalysisSiteSelected event, Emitter<AnalysisState> emit) {

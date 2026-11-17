@@ -56,6 +56,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     DashboardStarted event,
     Emitter<DashboardState> emit,
   ) async {
+    // Once per sign-in: a repeat start keeps the running subscription
+    // (DashboardCleared on sign-out resets it; refresh has its own event).
+    if (_woundSubscription != null) return;
     emit(const DashboardState(status: DashboardStatus.loading));
     await _subscribe(emit);
   }
@@ -108,9 +111,12 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     DashboardCleared event,
     Emitter<DashboardState> emit,
   ) async {
-    await _woundSubscription?.cancel();
+    // Reset first, then cancel: until then the next account's start must
+    // not see a subscription, and nothing of this account may show.
+    final old = _woundSubscription;
     _woundSubscription = null;
     emit(const DashboardState());
+    await old?.cancel();
   }
 
   void _onWoundTypeSelected(

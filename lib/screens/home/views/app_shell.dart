@@ -15,11 +15,7 @@ import 'package:verdasense/screens/upload/upload_flow.dart';
 import 'package:verdasense/screens/wounds/blocs/past_records_bloc.dart';
 import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
-import 'package:verdasense/screens/auth/blocs/sign_in_bloc/sign_in_bloc.dart';
-import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
-import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
-import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/appointment/blocs/appointment_bloc.dart';
@@ -139,15 +135,8 @@ class _AppShellState extends State<AppShell> with RouteAware {
     super.initState();
     PerfLog.start('Launch (Home)');
 
-    // Both blocs use a two-trigger pattern: app_view.dart listener fires first,
-    // then this postFrameCallback fires as the guaranteed fallback once the
-    // shell is mounted with the confirmed authenticated user.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<AnalysisBloc>().add(const AnalysisStarted());
-        context.read<DashboardBloc>().add(const DashboardStarted());
-      }
-    });
+    // AnalysisBloc and DashboardBloc (app-wide) are started and cleared by
+    // app_view on sign-in / sign-out only (decision AS).
 
     _tabs = [
       Builder(
@@ -194,55 +183,36 @@ class _AppShellState extends State<AppShell> with RouteAware {
     ];
   }
 
+  // Only shown while signed in: app_view switches between the sign-in
+  // screen and this shell, and disposes it (and every tab bloc) on sign-out
+  // (decision AS).
   @override
   Widget build(BuildContext context) {
-    // Temporary perf mark (debug only): Home after signing in (cold run).
-    return BlocListener<AuthenticationBloc, AuthenticationState>(
-      listenWhen: (prev, curr) =>
-          prev.status != curr.status && curr.status == AuthenticationStatus.authenticated,
-      listener: (_, _) => PerfLog.start('Signed in (Home)'),
-      child: _authGate(),
-    );
-  }
-
-  Widget _authGate() {
-    return BlocBuilder<AuthenticationBloc, AuthenticationState>(
-      builder: (context, state) {
-        if (state.status == AuthenticationStatus.unauthenticated) {
-          return BlocProvider(
-            create: (context) => SignInBloc(context.read<AuthenticationBloc>().userRepository),
-            child: const SignInScreen(),
-          );
-        }
-        
-        final user = state.user;
-
-        return BlocProvider(
-          create: (context) => ProfileBloc(
-            userRepository: context.read<AuthenticationBloc>().userRepository,
-          )..add(ProfileStarted(user ?? MyUser.empty)),
-          child: BlocListener<AuthenticationBloc, AuthenticationState>(
-            listener: (context, authState) {
-              if (authState.status == AuthenticationStatus.authenticated && authState.user != null) {
-                context.read<ProfileBloc>().add(ProfileStarted(authState.user!));
-              }
-            },
-            child: BlocBuilder<ProfileBloc, ProfileState>(
-              builder: (context, profileState) {
-                return Scaffold(
-                  appBar: _topBarFor(_tab, profileState),
-                  body: IndexedStack(index: _tab.index, children: _tabs),
-                  bottomNavigationBar: AppBottomNav(
-                    items: _navItems,
-                    currentIndex: _tab.index,
-                    onSelected: (i) => switchTab(AppTab.values[i]),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      },
+    return BlocProvider(
+      create: (context) => ProfileBloc(
+        userRepository: context.read<AuthenticationBloc>().userRepository,
+      )..add(ProfileStarted(context.read<AuthenticationBloc>().state.user ?? MyUser.empty)),
+      child: BlocListener<AuthenticationBloc, AuthenticationState>(
+        // Profile edits come back through the user stream.
+        listener: (context, authState) {
+          if (authState.status == AuthenticationStatus.authenticated && authState.user != null) {
+            context.read<ProfileBloc>().add(ProfileStarted(authState.user!));
+          }
+        },
+        child: BlocBuilder<ProfileBloc, ProfileState>(
+          builder: (context, profileState) {
+            return Scaffold(
+              appBar: _topBarFor(_tab, profileState),
+              body: IndexedStack(index: _tab.index, children: _tabs),
+              bottomNavigationBar: AppBottomNav(
+                items: _navItems,
+                currentIndex: _tab.index,
+                onSelected: (i) => switchTab(AppTab.values[i]),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
