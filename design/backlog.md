@@ -62,6 +62,7 @@
 
 ## Database
 - **Realtime is not enabled.** No table is in the `supabase_realtime` publication, so the app's `.stream()` lists (wounds, comparisons, appointments) load once and never update live; new data appears only when the stream is re-created (e.g. restart). Decide whether to enable realtime (RLS applies to it) or switch to explicit re-fetches.
+- **Revoke table-level INSERT and DELETE on `appointments` from `anon` and `authenticated`.** Both roles still hold them (seen 17 Nov 2026). No INSERT/DELETE policy exists, so RLS refuses them today, but the grants shouldn't be there: booking and cancelling go through `book-slot` / `cancel-slot` with the service role. Check what else still has the same leftover grants.
 - **Owner columns are nullable.** `wounds.user_id` and `appointments.user_id` allow NULL (0 such rows on 15 Nov 2026). Under RLS a NULL-owner row is invisible to every app user. Make both `NOT NULL`.
 - **Unused `wounds` columns (for T-c).** `granulation_pct`, `slough_pct`, `necrotic_pct`, `wound_area_cm2`, `wound_area_px`, `ime_results` exist but the app neither writes nor reads them (it uses `tissue_composition` and computes area). Decide in T-c whether to use them for mask area / tissue %, or drop them.
 - **`users.clinic_name` and `users.clinic_phone`.** They exist and `MyUserEntity` reads them (and includes them in `toDocument`), but the upsert map in `setUserData` leaves them out, so the app never writes them. Check what sets them (dashboard? clinic autocomplete?) and where they're shown.

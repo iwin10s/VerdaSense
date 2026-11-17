@@ -2,6 +2,10 @@
 
 Run before each release build. The first real-device test also counts as a release check.
 
+## Pending
+- [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: <date>.
+- [ ] **Replace placeholder clinic_settings row with real clinic details; fix `location` on test appointments booked with the placeholder.** The row was set to "VerdaSense Demo Clinic" (Universiti Malaya address, phone +60 3-0000 0000, placeholder maps_url) on 17 Nov 2026 so 8b could deploy. `book-slot` copies the address into both `appointments.location` and the Google Calendar event, so fix both on test bookings. Swap it via the Part 2 upsert in `supabase/batch8b_appointments.sql`.
+
 ## Measurement and upload
 - [ ] **Portrait photo rotation (EXIF) test.** Run one portrait photo (EXIF orientation 6) with an off-centre wound through the real Space, via both the gallery path (simulator is fine) and the camera path (real device). The returned mask overlay must line up with the drawn box. Details in `design/backlog.md`. Also required before the upload-flow restyle. **Also confirm** the reference length (px) and the mask pixel count (`total_pixels`) are measured on the same image resolution and orientation, so the scale isn't systematically off (decision AN).
 - [x] **T-a manual run** (Batch T-a, `78e91e9`). Stored areas on Dashboard and Wound history match pre-extraction values; calibration (reference line, scale pill, zoom/draw) and box drawing behave as before. **Must be done before Batch 6.** ✅ Passed 15 Nov 2026 (cm²; px² covered by unit tests only, see backlog).

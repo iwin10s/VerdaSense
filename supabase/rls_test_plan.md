@@ -147,6 +147,31 @@ fn() { curl -s -w "\nHTTP %{http_code}\n" -X POST "$URL/functions/v1/$1" \
 | 48 | Cancel email | `fn cancel-slot $A_JWT "{\"appointmentId\":\"$A_APPT3\"}"` | 200; event gone; A gets Google's cancellation email |
 | 49 | Live phase2 app | book and cancel once from the phase2 build | works as before (in clinic, invite email now arrives) |
 
+### Results (17 Nov 2026)
+
+Live functions: get-slots v6, book-slot v5, cancel-slot v2, reschedule-slot v1 (all Verify JWT on). Two accounts (A, B). Test bookings on 2030-01-08, all cancelled afterwards via `cancel-slot` (0 confirmed left).
+
+| # | Result | Notes |
+|---|---|---|
+| 34 | PASS | Checked in SQL as `authenticated`: 1 row. |
+| 35 | PASS | Checked in SQL as `authenticated`: permission denied on update and insert; row unchanged. |
+| 36 | PASS | Checked in SQL as `anon`: permission denied. |
+| 37 | PASS | `in_clinic`, location = clinic address, no Meet link; invite email arrived. |
+| 38 | PASS | `video`, Meet link set and opens, no location; invite email arrived. |
+| 39 | PASS | B on A's slot: 409 `slot_taken`, one row. |
+| 40 | PASS | Two simultaneous requests: one 200, one 409; one row. |
+| 41 | PASS | `zoom` and `10:30`: 400, no rows. |
+| 42 | PASS | B on A's appointment: 404; A's row unchanged. |
+| 43 | PASS | In clinic and video: same event id, event moved (get-slots), video kept its Meet link; update emails arrived. |
+| 44 | PASS | Into B's slot: 409 `slot_taken`; A's row and event unchanged. |
+| 45 | PASS | 400 `same_slot`. |
+| 46 | PASS | Cancelled appointment: 409. Past date and `10:30`: 400. |
+| 47 | PASS | Direct `date` / `time` PATCH: 403 (42501). |
+| 48 | PASS | 200, event gone (get-slots); cancellation email arrived. |
+| 49 | Known | Phase2 cancel broken since part D (direct update, no UPDATE grant); redesign cancels via cancel-slot. Booking from phase2 works (in clinic, clinic address set). Phase2 left unchanged by decision. |
+
+**46:** Not testable live: already-started appointment; rollback when Google fails (reviewed in code).
+
 ## App regression run (simulator, A then B)
 
 - Sign in, sign out, sign in as the other account: nothing of the first account shows.
