@@ -7,6 +7,7 @@ import 'package:user_repository/user_repository.dart';
 import 'package:home_repository/home_repository.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/diagnostics/perf_log.dart';
 import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
 import 'package:verdasense/main.dart' show routeObserver;
@@ -84,7 +85,10 @@ class _AppShellState extends State<AppShell> with RouteAware {
   }
 
   void switchTab(AppTab tab) {
-    if (tab != _tab) _refresh(tab);
+    if (tab != _tab) {
+      PerfLog.start('Tab ${tab.name}');
+      _refresh(tab);
+    }
     setState(() {
       _tab = tab;
     });
@@ -133,6 +137,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
   @override
   void initState() {
     super.initState();
+    PerfLog.start('Launch (Home)');
 
     // Both blocs use a two-trigger pattern: app_view.dart listener fires first,
     // then this postFrameCallback fires as the guaranteed fallback once the
@@ -191,6 +196,16 @@ class _AppShellState extends State<AppShell> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    // Temporary perf mark (debug only): Home after signing in (cold run).
+    return BlocListener<AuthenticationBloc, AuthenticationState>(
+      listenWhen: (prev, curr) =>
+          prev.status != curr.status && curr.status == AuthenticationStatus.authenticated,
+      listener: (_, _) => PerfLog.start('Signed in (Home)'),
+      child: _authGate(),
+    );
+  }
+
+  Widget _authGate() {
     return BlocBuilder<AuthenticationBloc, AuthenticationState>(
       builder: (context, state) {
         if (state.status == AuthenticationStatus.unauthenticated) {

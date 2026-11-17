@@ -41,6 +41,7 @@ class WoundImageFrame extends StatefulWidget {
     this.overlay,
     this.caption,
     this.heroTag,
+    this.isLoading = false,
   });
 
   final String? imageUrl;
@@ -64,6 +65,10 @@ class WoundImageFrame extends StatefulWidget {
   /// Pairs the frame with its [FullScreenImageViewer]; build it with
   /// [woundImageHeroTag].
   final String? heroTag;
+
+  /// Shows the same placeholder as while an image downloads, e.g. while the
+  /// screen is still fetching the signed link; not tappable.
+  final bool isLoading;
 
   static const String noImageText = 'No image for this view';
   static const String errorText = "The image couldn't be loaded.";
@@ -145,10 +150,16 @@ class _WoundImageFrameState extends State<WoundImageFrame> {
   Widget build(BuildContext context) {
     final w = widget;
     final url = w.imageUrl;
-    final hasImage = w.image != null || (url != null && url.isNotEmpty);
+    final hasImage = !w.isLoading && (w.image != null || (url != null && url.isNotEmpty));
 
     Widget content;
-    if (!hasImage) {
+    if (w.isLoading) {
+      // Same look as CachedNetworkImage's placeholder below.
+      content = const ColoredBox(
+        color: AppColors.surfaceSubtle,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    } else if (!hasImage) {
       content = _message(Icons.image_outlined, WoundImageFrame.noImageText);
     } else if (w.image != null) {
       content = Image(

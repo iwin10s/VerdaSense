@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:verdasense/app.dart';
+import 'package:verdasense/diagnostics/perf_log.dart';
 import 'package:verdasense/simple_bloc_observer.dart';
 
 final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PerfLog.install(); // Temporary, debug only (release checklist → Performance).
 
   // Inter font licence (SIL OFL 1.1), shown on Flutter's licence page.
   LicenseRegistry.addLicense(() async* {

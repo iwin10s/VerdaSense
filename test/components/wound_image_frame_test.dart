@@ -45,6 +45,22 @@ void main() {
     expect(taps, 0);
   });
 
+  testWidgets('loading: spinner, no image or message, not tappable', (tester) async {
+    var taps = 0;
+    await pumpComponent(
+      tester,
+      SizedBox(
+        width: 300,
+        child: WoundImageFrame(imageUrl: 'https://x/a', isLoading: true, semanticLabel: 'x', onTap: () => taps++),
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text(WoundImageFrame.noImageText), findsNothing);
+    expect(find.byType(CachedNetworkImage), findsNothing);
+    await tester.tap(find.byType(WoundImageFrame));
+    expect(taps, 0);
+  });
+
   testWidgets('error: "Try again" reloads and calls onRetry', (tester) async {
     var retries = 0;
     await pumpComponent(

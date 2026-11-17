@@ -129,11 +129,23 @@ class _CheckViewState extends State<_CheckView> {
             approximate: row.deltaApproximate,
           );
 
+    // Outline and tissue map are signed for the check shown, once (the list
+    // only signs photos). Until then the frame shows its loading look, so
+    // the default view doesn't jump from Photo to Outline.
+    final layers = dashboard.checkLayers[check.originalImageName];
+    if (layers == null) {
+      final bloc = context.read<DashboardBloc>();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) bloc.add(DashboardCheckLayersRequested(check));
+      });
+    }
+    final layersLoading = layers == null || layers.loading;
+
     // Which images exist, and which view is shown.
     final urls = {
       WoundImageView.photo: _url(check.imageUrl),
-      WoundImageView.outline: _url(check.overlayUrl),
-      WoundImageView.tissueMap: _url(check.tissueUrl),
+      WoundImageView.outline: _url(layers?.outlineUrl),
+      WoundImageView.tissueMap: _url(layers?.tissueMapUrl),
     };
     final keys = {
       WoundImageView.photo: woundImageCacheKey(check),
@@ -202,6 +214,7 @@ class _CheckViewState extends State<_CheckView> {
             const SizedBox(height: AppSpacing.smd),
             WoundImageFrame(
               key: ValueKey('frame-${view.name}'),
+              isLoading: layersLoading,
               imageUrl: urls[view],
               cacheKey: keys[view],
               semanticLabel: title,

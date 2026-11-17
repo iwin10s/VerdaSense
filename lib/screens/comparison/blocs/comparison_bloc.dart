@@ -118,19 +118,15 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
     final siteWounds = wounds.where(_inSite).toList();
     _siteImageNames = {for (final w in siteWounds) w.originalImageName};
     _siteChecksKnown = true;
-    // One overlay lookup per check, all at once (same result and order as
-    // the old one-by-one loop; a failed lookup still just drops that check).
-    final hasOverlay = await Future.wait(siteWounds.map((wound) async {
-      try {
-        return await _woundRepository.getOverlayUrl(wound.originalImageName) != null;
-      } catch (_) {
-        return false;
-      }
-    }));
-    return [
-      for (var i = 0; i < siteWounds.length; i++)
-        if (hasOverlay[i]) siteWounds[i],
-    ];
+    // Which checks have an outline: one batch request for the whole site
+    // (a missing file is null; a failed request offers none, as before).
+    List<WoundImageModel> signed;
+    try {
+      signed = await _woundRepository.signLayers(siteWounds, const {WoundLayer.outline});
+    } catch (_) {
+      return [];
+    }
+    return [for (final w in signed) if (w.overlayUrl != null) w];
   }
 
   // Set user selection for wound A (for compare progress screen)
@@ -233,11 +229,15 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
                             selectionB.createdAt != null &&
                             selectionA.createdAt!.isBefore(selectionB.createdAt!);
 
-      final WoundImageModel baselineWound = isAOlder ? selectionA : selectionB;
-      final WoundImageModel targetWound = isAOlder ? selectionB : selectionA;
 
-      // The model already contains pre-fetched signed URLs for overlay, mask, and tissue.
-
+      // The list only signs photos: sign these two checks' outline, tissue
+      // map and mask now (one request).
+      final signed = await _woundRepository.signLayers(
+        [isAOlder ? selectionA : selectionB, isAOlder ? selectionB : selectionA],
+        const {WoundLayer.outline, WoundLayer.tissueMap, WoundLayer.mask},
+      );
+      final WoundImageModel baselineWound = signed[0];
+      final WoundImageModel targetWound = signed[1];
 
       final baselineOverlayUrl = baselineWound.overlayUrl;
       final targetOverlayUrl = targetWound.overlayUrl;
@@ -458,13 +458,8 @@ class ComparisonBloc extends Bloc<ComparisonEvent, ComparisonState> {
         const Duration(seconds: 5),
         onTimeout: () => [],
       );
-      final List<WoundImageModel> availableWounds = [];
-      for (final wound in wounds.where(_inSite)) {
-        try {
-          final overlayUrl = await _woundRepository.getOverlayUrl(wound.originalImageName);
-          if (overlayUrl != null) availableWounds.add(wound);
-        } catch (_) {}
-      }
+      // Same rule (and one batch request) as the live list.
+      final availableWounds = await _availableForSite(wounds);
       emit(state.copyWith(
           status: ComparisonStatus.success,
           availableWounds: availableWounds,

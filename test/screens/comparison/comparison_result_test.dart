@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_bloc.dart';
 import 'package:verdasense/screens/comparison/blocs/comparison_event.dart';
+import 'package:verdasense/screens/comparison/blocs/comparison_state.dart';
 import 'package:verdasense/screens/comparison/views/comparison_results_screen.dart';
 import 'package:verdasense/screens/comparison/widgets/compare_picker.dart';
 import 'package:verdasense/screens/comparison/widgets/comparison_change.dart';
@@ -140,18 +141,65 @@ void main() {
     expect(alphas(7, 11).length, greaterThan(1), reason: 'later only: dots, a non-colour cue');
   });
 
-  test('picker list: overlay lookups run in parallel, keep order, drop failures', () async {
-    final repo = _SlowOverlayRepo();
+  test('picker list: one batch request for the site, keeps order, drops checks without an outline', () async {
+    final repo = FakeWoundRepository()..withOverlay = {'l1', 'l3'};
     repo.emit([
       _check('l1', DateTime(2026, 9, 1)),
       _check('l2', DateTime(2026, 9, 2)),
       _check('l3', DateTime(2026, 9, 3)),
     ]);
     final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
-    final ready = bloc.stream.firstWhere((s) => s.availableWounds.isNotEmpty);
-    final state = await ready;
-    expect(state.availableWounds.map((w) => w.originalImageName), ['l1', 'l3'], reason: 'l2 lookup throws');
-    expect(repo.maxInFlight, 3, reason: 'all lookups started together');
+    final state = await bloc.stream.firstWhere((s) => s.availableWounds.isNotEmpty);
+    expect(state.availableWounds.map((w) => w.originalImageName), ['l1', 'l3'], reason: 'l2 has no outline file');
+    expect(repo.signLayersCalls, hasLength(1), reason: 'one request, not one per check');
+    expect(repo.signLayersCalls.single.layers, {WoundLayer.outline});
+    await repo.close();
+    await bloc.close();
+  });
+
+  test('picker list: a failed batch request offers nothing (no crash)', () async {
+    final repo = FakeWoundRepository()..signLayersError = Exception('offline');
+    repo.emit([_check('l1', DateTime(2026, 9, 1))]);
+    final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
+    final state = await bloc.stream.firstWhere((s) => s.status == ComparisonStatus.success);
+    expect(state.availableWounds, isEmpty);
+    await repo.close();
+    await bloc.close();
+  });
+
+  test('running a comparison signs just the two checks (outline, tissue map, mask), oldest first', () async {
+    final repo = FakeWoundRepository();
+    final older = _check('c1', DateTime(2026, 9, 1));
+    final newer = _check('c2', DateTime(2026, 9, 8));
+    repo.emit([older, newer, _check('c3', DateTime(2026, 9, 15))]);
+    final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
+    await bloc.stream.firstWhere((s) => s.availableWounds.isNotEmpty);
+    bloc
+      ..add(ComparisonWoundASelected(newer))
+      ..add(ComparisonWoundBSelected(older))
+      ..add(const ComparisonCompareRequested());
+    // The fake mask links can't be downloaded, so the run then fails; the
+    // signing request is what this checks.
+    await bloc.stream
+        .firstWhere((s) => s.status == ComparisonStatus.failure || s.comparisonDate != null)
+        .timeout(const Duration(seconds: 5));
+    final call = repo.signLayersCalls.last;
+    expect(call.names, ['c1', 'c2']);
+    expect(call.layers, {WoundLayer.outline, WoundLayer.tissueMap, WoundLayer.mask});
+    await repo.close();
+    await bloc.close();
+  });
+
+  test('ComparisonWoundsRefreshed uses the same one-request outline rule', () async {
+    final repo = FakeWoundRepository()..withOverlay = {'l1'};
+    repo.emit([_check('l1', DateTime(2026, 9, 1)), _check('l2', DateTime(2026, 9, 2))]);
+    final bloc = ComparisonBloc(woundRepository: repo)..add(const ComparisonStarted(woundType: 'Leg'));
+    await bloc.stream.firstWhere((s) => s.availableWounds.isNotEmpty);
+    final before = repo.signLayersCalls.length;
+    bloc.add(const ComparisonWoundsRefreshed());
+    await pumpEventQueue();
+    expect(bloc.state.availableWounds.map((w) => w.originalImageName), ['l1']);
+    expect(repo.signLayersCalls.length, before + 1);
     await repo.close();
     await bloc.close();
   });
@@ -292,21 +340,4 @@ void main() {
       expect(find.text(kMeasuredDifferentlyText), findsOneWidget);
     });
   });
-}
-
-/// Overlay lookups that take a moment, count how many run at once, and fail
-/// for 'l2'.
-class _SlowOverlayRepo extends FakeWoundRepository {
-  int _inFlight = 0;
-  int maxInFlight = 0;
-
-  @override
-  Future<String?> getOverlayUrl(String imageName) async {
-    _inFlight++;
-    if (_inFlight > maxInFlight) maxInFlight = _inFlight;
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    _inFlight--;
-    if (imageName == 'l2') throw Exception('lookup failed');
-    return 'https://example.test/$imageName-overlay.png';
-  }
 }

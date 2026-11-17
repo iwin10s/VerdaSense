@@ -2,6 +2,10 @@
 
 Run before each release build. The first real-device test also counts as a release check.
 
+## Tomorrow's to-do (19 Nov 2026)
+- [ ] **Performance 6a: shell built 3× at launch; make Analysis/Dashboard starts idempotent; expect 4 streams.** Log auth state changes and AppShell create/dispose to find why the shell is built more than once, fix it, and make a repeated `AnalysisStarted` / `DashboardStarted` a no-op while already subscribed (reset on sign-out). Shell test: 4 `getWounds` calls at launch and after sign-out + sign-in. Re-run the perf script; expect 4 streams and 4 sign requests at launch. Plan first, no repository interface change.
+- [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `9451b3c`.
+
 ## Pending
 - [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: <date>.
 - [ ] **Replace placeholder clinic_settings row with real clinic details; fix `location` on test appointments booked with the placeholder.** The row was set to "VerdaSense Demo Clinic" (Universiti Malaya address, phone +60 3-0000 0000, placeholder maps_url) on 17 Nov 2026 so 8b could deploy. `book-slot` copies the address into both `appointments.location` and the Google Calendar event, so fix both on test bookings. Swap it via the Part 2 upsert in `supabase/batch8b_appointments.sql`.
@@ -20,6 +24,23 @@ Run the whole app end to end on iPhone SE (smallest screen) and a large iPhone, 
   - **Repeated per screen stream:** Home, Wounds, Analysis, Progress and each wound's Compare tab open their own `getWounds()` stream, and each re-signs everything (also on every refresh).
   - **Signing missing files:** older checks have no tissue map or mask, but their links are still requested and wait for a "not found" error.
   - **Comparison overlays signed one by one** in `getComparisons()`.
+  - **Progress (17–18 Nov 2026):** steps 1–5 done (`9451b3c`): timing log (debug only, `lib/diagnostics/perf_log.dart`, removed in the cleanup step); lists sign photos only in one batch `createSignedUrls` request; `signLayers` signs the shown check (outline + tissue map), the two compared checks and the picker's outline check in one request each; missing files → null. Measured on iPhone 17, account A (24 checks), debug build:
+
+    | Screen (warm) | Before | After |
+    |---|---|---|
+    | Home on launch | data 3.7 s · 384 sign requests | data 0.67 s · 4 requests (96 files) |
+    | Wounds tab | 40 requests | data 0.14 s · 1 request |
+    | Wound detail → Latest | 40 requests | first image 0.30 s · 1 request (2 files) |
+    | Wound detail → Compare | data 3.6 s · 118 requests | data 0.12 s · 4 requests |
+
+    | Screen (cold, after sign-in) | Before | After |
+    |---|---|---|
+    | Home | first image 0.5 s · 324 requests | data 0.26 s · 6 requests |
+    | Wound detail → Latest | data 1.2 s · 56 requests | first image 0.52 s · 1 request |
+    | Wound detail → Compare | data 2.2 s · 118 requests | data 0.48 s · 3 requests |
+    | Home tab | data 1.24 s · 128 requests | data 0.10 s · 1 request |
+
+    Latest's first image is ~0.2 s slower (one request to sign the outline and tissue map while the frame shows its spinner). **Still open:** the shell is built 2–3× at launch and Analysis/Dashboard start twice, so 10–12 wound streams open (6 after sign-in) where 4 would do → step 6a (to-do above). Step 6b (one shared stream) not needed: launch data is now under 1 s.
   - **Planned order:** (1) temporary timing log (counts and ms only) → fix 1: sign all checks in parallel → fix 2: `createSignedUrls` batch (one request per image kind) → fix 3: sign the mask only when comparing, and skip known-missing files → fix 4: one shared wounds stream, **only if still needed**. Fixes 1–3 change only the implementation in `packages/wound_repository` (interface unchanged); still ask before touching it.
   - **Partly answered (16 Nov 2026):** `supabase/rls_test_plan.md` notes no table is in the realtime publication, so `.stream()` loads once and doesn't push updates; signing reruns per stream opened and per refresh, not on realtime events. Still confirm in the timing log. Original note: I said signing reruns on realtime updates, but realtime is documented as off (`app_shell.dart`, `upload_main_screen.dart`, inventory IA-6). `getWounds()` / `getComparisons()` use Supabase `.stream()`, which is realtime-backed. Check which screens actually subscribe and whether the stream emits again after the first load.
 

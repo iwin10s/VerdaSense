@@ -22,7 +22,35 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     on<DashboardWoundTypeSelected>(_onWoundTypeSelected);
     on<_DashboardWoundsUpdated>(_onWoundsUpdated);
     on<_DashboardFailed>(_onFailed);
+    on<DashboardCheckLayersRequested>(_onCheckLayersRequested);
   }
+
+  /// Signs one shown check's outline and tissue map (one request). A missing
+  /// file, or a failed request, leaves that view unavailable, as before.
+  Future<void> _onCheckLayersRequested(DashboardCheckLayersRequested event, Emitter<DashboardState> emit) async {
+    final name = event.check.originalImageName;
+    if (state.checkLayers.containsKey(name)) return;
+    emit(_withLayers({...state.checkLayers, name: const CheckLayers.loading()}));
+    CheckLayers layers;
+    try {
+      final signed = await _woundRepository.signLayers([event.check], const {WoundLayer.outline, WoundLayer.tissueMap});
+      final c = signed.isEmpty ? null : signed.first;
+      layers = CheckLayers(outlineUrl: c?.overlayUrl, tissueMapUrl: c?.tissueUrl);
+    } catch (_) {
+      layers = const CheckLayers();
+    }
+    emit(_withLayers({...state.checkLayers, name: layers}));
+  }
+
+  DashboardState _withLayers(Map<String, CheckLayers> layers) => DashboardState(
+        status: state.status,
+        allWounds: state.allWounds,
+        filteredWounds: state.filteredWounds,
+        woundTypes: state.woundTypes,
+        selectedWoundType: state.selectedWoundType,
+        errorMessage: state.errorMessage,
+        checkLayers: layers,
+      );
 
   Future<void> _onStarted(
     DashboardStarted event,
@@ -53,6 +81,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         woundTypes: state.woundTypes,
         selectedWoundType: state.selectedWoundType,
         errorMessage: errorMessage,
+        checkLayers: state.checkLayers,
       );
 
   Future<void> _subscribe(Emitter<DashboardState> emit) async {
@@ -94,6 +123,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       woundTypes: state.woundTypes,
       selectedWoundType: event.woundType,
       filteredWounds: _filterAndSort(state.allWounds, event.woundType),
+      checkLayers: state.checkLayers,
     ));
   }
 

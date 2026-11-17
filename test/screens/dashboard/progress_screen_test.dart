@@ -155,6 +155,9 @@ void main() {
     await tester.tap(find.byType(CheckListRow).at(1)); // the older check
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    // Its outline / tissue map are signed on request.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
 
     final screen = tester.widget<AnalysisResultsScreen>(find.byType(AnalysisResultsScreen));
     expect(screen.check!.originalImageName, 'old');

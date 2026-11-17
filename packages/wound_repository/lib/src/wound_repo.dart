@@ -17,8 +17,15 @@ abstract class WoundRepository {
     String? woundType,
   });
 
-  // Stream of all wound images for a user
+  /// Stream of all of the user's checks, newest first. **Photo URL only**
+  /// (`imageUrl`); `overlayUrl`, `tissueUrl` and `maskUrl` are null here.
+  /// Screens that show those call [signLayers] for the checks they show.
   Stream<List<WoundImageModel>> getWounds();
+
+  /// Copies of [checks] with signed links for [layers] (one batch request).
+  /// A file that doesn't exist gives null for that layer (no error); layers
+  /// not asked for keep their current value.
+  Future<List<WoundImageModel>> signLayers(List<WoundImageModel> checks, Set<WoundLayer> layers);
 
   // Update bounding boxes for an existing wound image
   Future<void> updateBoundingBoxes(

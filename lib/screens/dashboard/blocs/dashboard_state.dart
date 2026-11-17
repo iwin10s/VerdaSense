@@ -5,6 +5,22 @@ enum DashboardStatus { initial, loading, success, failure }
 /// How many recent checks Progress shows before "View all" (decision F).
 const int kRecentChecksCount = 5;
 
+/// A check's outline and tissue-map links, signed when the check is shown
+/// (getWounds signs photos only; release checklist → Performance).
+class CheckLayers extends Equatable {
+  const CheckLayers({this.outlineUrl, this.tissueMapUrl, this.loading = false});
+
+  /// Still signing.
+  const CheckLayers.loading() : this(loading: true);
+
+  final String? outlineUrl;
+  final String? tissueMapUrl;
+  final bool loading;
+
+  @override
+  List<Object?> get props => [outlineUrl, tissueMapUrl, loading];
+}
+
 class DashboardState extends Equatable {
   final DashboardStatus status;
   final List<WoundImageModel> allWounds;
@@ -13,6 +29,10 @@ class DashboardState extends Equatable {
   final String? selectedWoundType;
   final String? errorMessage;
 
+  /// Image name → its signed outline / tissue map (see [CheckLayers]).
+  /// Cleared when the list reloads, so links stay fresh.
+  final Map<String, CheckLayers> checkLayers;
+
   const DashboardState({
     this.status = DashboardStatus.initial,
     this.allWounds = const [],
@@ -20,6 +40,7 @@ class DashboardState extends Equatable {
     this.woundTypes = const [],
     this.selectedWoundType,
     this.errorMessage,
+    this.checkLayers = const {},
   });
 
   /// imageName -> estimated tissue composition, for filtered wounds that have one.
@@ -58,5 +79,6 @@ class DashboardState extends Equatable {
         woundTypes,
         selectedWoundType,
         errorMessage,
+        checkLayers,
       ];
 }

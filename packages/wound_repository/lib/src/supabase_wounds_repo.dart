@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wound_repository/src/models/bbox.dart';
@@ -11,6 +12,9 @@ import 'package:wound_repository/src/models/inference_results.dart';
 import 'package:wound_repository/src/models/wound.dart';
 import 'package:wound_repository/src/wound_repo.dart';
 import 'package:wound_repository/wound_repository.dart';
+
+/// Signs a batch of storage paths (createSignedUrls); injectable for tests.
+typedef SignPaths = Future<List<SignedUrl>> Function(List<String> paths, int expiresIn);
 
 class SupabaseWoundsRepo implements WoundRepository {
   final SupabaseClient _supabase;
@@ -28,7 +32,145 @@ class SupabaseWoundsRepo implements WoundRepository {
   SupabaseWoundsRepo(
     this._supabase, {
     required String baseUrl,
-  }) : _baseUrl = baseUrl;
+    @visibleForTesting SignPaths? signPaths,
+  })  : _baseUrl = baseUrl,
+        _signPathsOverride = signPaths;
+
+  final SignPaths? _signPathsOverride;
+
+  /// Most paths per batch signing request.
+  static const int signBatchSize = 100;
+
+  /// How long signed links last (unchanged: 7 days).
+  static const int signedUrlSeconds = 60 * 60 * 24 * 7;
+
+  // ---- Temporary debug hooks (release checklist → Performance). Set only in
+  // debug builds by lib/diagnostics/perf_log.dart; removed in the cleanup step.
+
+  /// Told about every signing request: which method, how many files.
+  static void Function(String op, int files)? debugOnSign;
+
+  /// A getWounds() stream was opened.
+  static void Function()? debugOnWoundsSubscribed;
+
+  /// A getWounds() update finished signing ([checks] in it).
+  static void Function(int checks)? debugOnWoundsEmitted;
+
+  /// One signed link (one request).
+  Future<String> _signOne(String op, String path) {
+    debugOnSign?.call(op, 1);
+    return _supabase.storage.from(bucketName).createSignedUrl(path, signedUrlSeconds);
+  }
+
+  /// Storage path of [layer] for check [imageName] of [userId].
+  static String layerPath(String userId, String imageName, WoundLayer layer) => switch (layer) {
+        WoundLayer.photo => '$userId/original_wound/$imageName',
+        WoundLayer.outline => '$userId/overlay_wound/${imageName}_overlay.webp',
+        WoundLayer.tissueMap => '$userId/tissue_classification/${imageName}_tissue.webp',
+        WoundLayer.mask => '$userId/segmentation_mask/${imageName}_mask.webp',
+      };
+
+  /// Pairs batch results with the requested paths. A result without a
+  /// `token=` is a missing file: storage_client 2.4.1 turns the server's
+  /// `signedURL: null` into "…null" instead of reporting it.
+  @visibleForTesting
+  static Map<String, String?> mapSignedUrls(List<String> requested, List<SignedUrl> results) {
+    final byPath = {for (final r in results) if (r.path.isNotEmpty) r.path: r.signedUrl};
+    final sameOrder = results.length == requested.length;
+    return {
+      for (var i = 0; i < requested.length; i++)
+        requested[i]: _usable(byPath[requested[i]] ?? (sameOrder && results[i].path.isEmpty ? results[i].signedUrl : null)),
+    };
+  }
+
+  static String? _usable(String? url) => (url != null && url.contains('token=')) ? url : null;
+
+  Future<List<SignedUrl>> _signBatch(List<String> paths) =>
+      (_signPathsOverride ?? _supabase.storage.from(bucketName).createSignedUrls)(paths, signedUrlSeconds);
+
+  /// Signs [paths] in batches of [signBatchSize], all at once. Path → link,
+  /// or null when the file is missing or its batch failed.
+  Future<Map<String, String?>> _signAll(String op, Iterable<String> paths) async {
+    final unique = paths.toSet().toList();
+    if (unique.isEmpty) return const {};
+    final batches = [
+      for (var i = 0; i < unique.length; i += signBatchSize)
+        unique.sublist(i, i + signBatchSize > unique.length ? unique.length : i + signBatchSize),
+    ];
+    final maps = await Future.wait(batches.map((batch) async {
+      debugOnSign?.call(op, batch.length);
+      try {
+        return mapSignedUrls(batch, await _signBatch(batch));
+      } catch (e) {
+        log('SupabaseWoundsRepo: signing ${batch.length} files failed ($op): $e');
+        return {for (final p in batch) p: null};
+      }
+    }));
+    return {for (final m in maps) ...m};
+  }
+
+  /// [check] with [layers] taken from [urls] (missing → null; a missing
+  /// photo is '' as before). Other fields are unchanged.
+  static WoundImageModel _withLayers(WoundImageModel check, Set<WoundLayer> layers, Map<String, String?> urls) {
+    String? url(WoundLayer l) => urls[layerPath(check.userId, check.originalImageName, l)];
+    return WoundImageModel(
+      userId: check.userId,
+      imageUrl: layers.contains(WoundLayer.photo) ? (url(WoundLayer.photo) ?? '') : check.imageUrl,
+      overlayUrl: layers.contains(WoundLayer.outline) ? url(WoundLayer.outline) : check.overlayUrl,
+      tissueUrl: layers.contains(WoundLayer.tissueMap) ? url(WoundLayer.tissueMap) : check.tissueUrl,
+      maskUrl: layers.contains(WoundLayer.mask) ? url(WoundLayer.mask) : check.maskUrl,
+      originalImageName: check.originalImageName,
+      boxes: check.boxes,
+      createdAt: check.createdAt,
+      woundType: check.woundType,
+      pixelsPerCm: check.pixelsPerCm,
+      tissueComposition: check.tissueComposition,
+    );
+  }
+
+  @override
+  Future<List<WoundImageModel>> signLayers(List<WoundImageModel> checks, Set<WoundLayer> layers) async {
+    if (checks.isEmpty || layers.isEmpty) return List.of(checks);
+    final urls = await _signAll('signLayers', [
+      for (final c in checks)
+        for (final l in layers) layerPath(c.userId, c.originalImageName, l),
+    ]);
+    return [for (final c in checks) _withLayers(c, layers, urls)];
+  }
+
+  /// Wound rows → checks with [layers] signed in one batch. Unreadable rows
+  /// are skipped (logged), as before.
+  @visibleForTesting
+  Future<List<WoundImageModel>> checksFromRecords(
+    List<Map<String, dynamic>> records, {
+    Set<WoundLayer> layers = const {WoundLayer.photo},
+    String op = 'getWounds',
+  }) async {
+    final checks = <WoundImageModel>[];
+    for (final rec in records) {
+      try {
+        final entity = WoundImageEntity.fromDocument(Map<String, dynamic>.from(rec));
+        checks.add(WoundImageModel(
+          userId: entity.userId,
+          imageUrl: '',
+          originalImageName: entity.imageUrl,
+          boxes: entity.boxes.map((be) => BoundingBoxModel.fromEntity(be)).toList(),
+          createdAt: entity.createdAt,
+          woundType: entity.woundType,
+          pixelsPerCm: entity.pixelsPerCm,
+          tissueComposition: entity.tissueComposition,
+        ));
+      } catch (e, st) {
+        log('Error parsing wound record: $e\n$st');
+      }
+    }
+    if (checks.isEmpty) return checks;
+    final urls = await _signAll(op, [
+      for (final c in checks)
+        for (final l in layers) layerPath(c.userId, c.originalImageName, l),
+    ]);
+    return [for (final c in checks) _withLayers(c, layers, urls)];
+  }
 
   @override
   Future<void> saveWoundWithResults({
@@ -107,7 +249,8 @@ class SupabaseWoundsRepo implements WoundRepository {
       return Stream.value([]);
     }
     final userId = user.id;
-    
+    debugOnWoundsSubscribed?.call();
+
     // Subscribe to realtime changes on the wounds table filtered by userId
     final realtime = _supabase
       .from('wounds')
@@ -115,57 +258,11 @@ class SupabaseWoundsRepo implements WoundRepository {
       .eq('user_id', userId)
       .order('created_at', ascending: false);
 
-    // Convert each realtime emission
-    return realtime.asyncMap((records) async{
-      final List<WoundImageModel> results = [];
-
-      // if records is not a list, return empty
-      if (records.isEmpty) return results;
-
-      for (final rec in records) {
-        try {
-          final doc = Map<String, dynamic>.from(rec as Map);
-          final entity = WoundImageEntity.fromDocument(doc);
-
-          final imageName = entity.imageUrl;
-          
-          // Define paths
-          final originalPath = '${entity.userId}/original_wound/$imageName';
-          final overlayPath = '${entity.userId}/overlay_wound/${imageName}_overlay.webp';
-          final tissuePath = '${entity.userId}/tissue_classification/${imageName}_tissue.webp';
-          final maskPath = '${entity.userId}/segmentation_mask/${imageName}_mask.webp';
-
-          // Fetch all 4 signed URLs in parallel
-          final urls = await Future.wait([
-            _supabase.storage.from(bucketName).createSignedUrl(originalPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(overlayPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(tissuePath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(maskPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-          ]);
-
-          final boxes = entity.boxes
-              .map((be) => BoundingBoxModel.fromEntity(be))
-              .toList();
-
-          final model = WoundImageModel(
-            userId: userId,
-            imageUrl: urls[0],
-            overlayUrl: urls[1].isNotEmpty ? urls[1] : null,
-            tissueUrl: urls[2].isNotEmpty ? urls[2] : null,
-            maskUrl: urls[3].isNotEmpty ? urls[3] : null,
-            originalImageName: imageName,
-            boxes: boxes,
-            createdAt: entity.createdAt,
-            woundType: entity.woundType,
-            pixelsPerCm: entity.pixelsPerCm,
-            tissueComposition: entity.tissueComposition,
-          );
-
-          results.add(model);
-        } catch (e, st) {
-          log('Error parsing wound record: $e\n$st');
-        }
-      }
+    // Each update: the photo link only, all checks in one batch (decision:
+    // release checklist → Performance). Other layers via signLayers.
+    return realtime.asyncMap((records) async {
+      final results = await checksFromRecords([for (final r in records) Map<String, dynamic>.from(r as Map)]);
+      debugOnWoundsEmitted?.call(results.length);
       return results;
     });
   }
@@ -355,9 +452,7 @@ class SupabaseWoundsRepo implements WoundRepository {
 
       // print('SupabaseWoundsRepo: Fetching overlay from path: $overlayPath');
 
-      final signedUrl = await _supabase.storage
-        .from(bucketName)
-        .createSignedUrl(overlayPath, 60 * 60 * 24 * 7);
+      final signedUrl = await _signOne('getOverlayUrl', overlayPath);
 
       return signedUrl;
     } catch (e, st) {
@@ -374,9 +469,7 @@ class SupabaseWoundsRepo implements WoundRepository {
       final maskPath = '$userId/segmentation_mask/$maskFileName';
 
 
-      final signedUrl = await _supabase.storage
-        .from(bucketName)
-        .createSignedUrl(maskPath, 60 * 60 * 24 * 7);
+      final signedUrl = await _signOne('getMaskUrl', maskPath);
 
       return signedUrl;
     } catch (e, st) {
@@ -394,9 +487,7 @@ class SupabaseWoundsRepo implements WoundRepository {
 
       // print('SupabaseWoundsRepo: Fetching tissue from path: $tissuePath');
 
-      final signedUrl = await _supabase.storage
-        .from(bucketName)
-        .createSignedUrl(tissuePath, 60 * 60 * 24 * 7);
+      final signedUrl = await _signOne('getTissueUrl', tissuePath);
 
       return signedUrl;
     } catch (e, st) {
@@ -470,25 +561,22 @@ class SupabaseWoundsRepo implements WoundRepository {
         .order('created_at', ascending: false);
 
     return realtime.asyncMap((records) async {
-      final List<WoundComparisonModel> results = [];
-
+      final models = <WoundComparisonModel>[];
       for (final rec in records) {
         try {
-          final doc = Map<String, dynamic>.from(rec as Map);
-          final model = WoundComparisonModel.fromDocument(doc);
-          
-          String? signedOverlayUrl;
-          if (model.overlayPath != null && model.overlayPath!.isNotEmpty) {
-            try {
-              signedOverlayUrl = await _supabase.storage
-                  .from(bucketName)
-                  .createSignedUrl(model.overlayPath!, 60 * 60 * 24 * 7);
-            } catch (e) {
-              log('SupabaseWoundsRepo: Error signing comparison overlay ${model.overlayPath}: $e');
-            }
-          }
-
-          results.add(WoundComparisonModel(
+          models.add(WoundComparisonModel.fromDocument(Map<String, dynamic>.from(rec as Map)));
+        } catch (e, st) {
+          log('Error parsing comparison record: $e\n$st');
+        }
+      }
+      // Every saved overlay in one batch; a missing one is just null.
+      final urls = await _signAll('getComparisons', [
+        for (final m in models)
+          if (m.overlayPath != null && m.overlayPath!.isNotEmpty) m.overlayPath!,
+      ]);
+      return [
+        for (final model in models)
+          WoundComparisonModel(
             id: model.id,
             userId: model.userId,
             woundAImageName: model.woundAImageName,
@@ -497,89 +585,26 @@ class SupabaseWoundsRepo implements WoundRepository {
             currentDate: model.currentDate,
             sizeChangePct: model.sizeChangePct,
             overlayPath: model.overlayPath,
-            overlayUrl: signedOverlayUrl,
+            overlayUrl: model.overlayPath == null ? null : urls[model.overlayPath],
             createdAt: model.createdAt,
-          ));
-        } catch (e, st) {
-          log('Error parsing comparison record: $e\n$st');
-        }
-      }
-
-      return results;
+          ),
+      ];
     });
   }
 
   @override
-  Future<List<WoundImageModel>> getWoundsByImageNames(
-      List<String> imageNames) async {
+  Future<List<WoundImageModel>> getWoundsByImageNames(List<String> imageNames) async {
     try {
       final userId = _supabase.auth.currentUser!.id;
-
-      // Query wounds by image names - query each separately and combine
-      final List<Map<String, dynamic>> allRecords = [];
-      for (final imageName in imageNames) {
-        try {
-          final response = await _supabase
-              .from('wounds')
-              .select()
-              .eq('user_id', userId)
-              .eq('image_url', imageName)
-              .maybeSingle();
-          if (response != null) {
-            allRecords.add(response);
-          }
-        } catch (e) {
-          log('Error querying wound $imageName: $e');
-        }
-      }
-
-      final List<WoundImageModel> results = [];
-
-      for (final rec in allRecords) {
-        try {
-          final doc = Map<String, dynamic>.from(rec as Map);
-          final entity = WoundImageEntity.fromDocument(doc);
-
-          final imageName = entity.imageUrl;
-          
-          final originalPath = '${entity.userId}/original_wound/$imageName';
-          final overlayPath = '${entity.userId}/overlay_wound/${imageName}_overlay.webp';
-          final tissuePath = '${entity.userId}/tissue_classification/${imageName}_tissue.webp';
-          final maskPath = '${entity.userId}/segmentation_mask/${imageName}_mask.webp';
-
-          // Fetch all in parallel
-          final urls = await Future.wait([
-            _supabase.storage.from(bucketName).createSignedUrl(originalPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(overlayPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(tissuePath, 60 * 60 * 24 * 7).catchError((_) => ''),
-            _supabase.storage.from(bucketName).createSignedUrl(maskPath, 60 * 60 * 24 * 7).catchError((_) => ''),
-          ]);
-
-          final boxes = entity.boxes
-              .map((be) => BoundingBoxModel.fromEntity(be))
-              .toList();
-
-          final model = WoundImageModel(
-            userId: userId,
-            imageUrl: urls[0],
-            overlayUrl: urls[1].isNotEmpty ? urls[1] : null,
-            tissueUrl: urls[2].isNotEmpty ? urls[2] : null,
-            maskUrl: urls[3].isNotEmpty ? urls[3] : null,
-            originalImageName: imageName,
-            boxes: boxes,
-            createdAt: entity.createdAt,
-            woundType: entity.woundType,
-            pixelsPerCm: entity.pixelsPerCm,
-            tissueComposition: entity.tissueComposition,
-          );
-
-          results.add(model);
-        } catch (e, st) {
-          log('Error parsing wound record: $e\n$st');
-        }
-      }
-
-      return results;
+      if (imageNames.isEmpty) return [];
+      // One query for all names, then every layer in one batch (a saved
+      // comparison shows outlines and tissue maps).
+      final rows = await _supabase.from('wounds').select().eq('user_id', userId).inFilter('image_url', imageNames);
+      return checksFromRecords(
+        [for (final r in rows) Map<String, dynamic>.from(r)],
+        layers: WoundLayer.values.toSet(),
+        op: 'getWoundsByImageNames',
+      );
     } catch (e, st) {
       log('Error getting wounds by image names: $e\n$st');
       rethrow;
@@ -589,9 +614,7 @@ class SupabaseWoundsRepo implements WoundRepository {
   @override
   Future<String?> getOverlayMaskUrl(String overlayPath) async {
     try {
-      final signedUrl = await _supabase.storage
-          .from(bucketName)
-          .createSignedUrl(overlayPath, 60 * 60 * 24 * 7);
+      final signedUrl = await _signOne('getOverlayMaskUrl', overlayPath);
       return signedUrl;
     } catch (e) {
       log('Error getting overlay mask URL for $overlayPath: $e');

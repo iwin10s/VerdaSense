@@ -1755,6 +1755,8 @@ class _ImageFrameSection extends StatelessWidget {
         semanticLabel: 'Sample photo',
         caption: Text('Caption under the frame'),
       ),
+      const _Label('loading (signed link still being fetched)'),
+      const WoundImageFrame(imageUrl: null, isLoading: true, semanticLabel: 'Loading'),
       const _Label('no image; error with Try again'),
       const WoundImageFrame(imageUrl: null, semanticLabel: 'No image'),
       WoundImageFrame(imageUrl: 'https://invalid.example/none.jpg', semanticLabel: 'Broken', onRetry: _noop),

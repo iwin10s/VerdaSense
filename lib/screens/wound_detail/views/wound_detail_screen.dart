@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
 
+import 'package:verdasense/diagnostics/perf_log.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
@@ -61,6 +62,7 @@ class _WoundDetailScreenState extends State<WoundDetailScreen> {
   @override
   void initState() {
     super.initState();
+    PerfLog.start('Wound detail ${widget.initialTab.name}');
     _analysisBloc.add(AnalysisSiteSelected(widget.woundSite));
     context.read<DashboardBloc>().add(DashboardWoundTypeSelected(widget.woundSite));
   }
@@ -99,6 +101,7 @@ class _WoundDetailScreenState extends State<WoundDetailScreen> {
                 options: [for (final label in WoundDetailScreen.tabLabels) SegmentOption(label: label)],
                 selectedIndex: _tab.index,
                 onChanged: (i) => setState(() {
+                  if (i != _tab.index) PerfLog.start('Wound detail ${WoundDetailTab.values[i].name}');
                   _tab = WoundDetailTab.values[i];
                   _opened.add(_tab);
                 }),

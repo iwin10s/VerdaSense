@@ -61,6 +61,7 @@ void main() {
 
   setUp(() {
     wounds = FakeWoundRepository()
+      ..holdSignLayers = true // no real image loads in shell tests
       ..emit(const [])
       ..emitComparisons(const []);
     users = FakeUserRepository();

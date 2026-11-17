@@ -72,6 +72,9 @@ void main() {
       ),
     ));
     await tester.pump();
+    // The shown check's outline / tissue map are signed on request.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
   }
 
   List<String> shownUrls(WidgetTester tester) =>
@@ -95,6 +98,7 @@ void main() {
   testWidgets('missing images: Photo by default; Outline and Tissue map unavailable', (tester) async {
     final handle = tester.ensureSemantics();
     final c = _check('a', DateTime(2026, 11, 2));
+    wounds.withOverlay = {}; // no outline file in storage
     wounds.emit([c]);
     await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
     expect(shownUrls(tester), ['https://x/a-photo']);
@@ -192,5 +196,29 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('signs only the shown check\'s outline and tissue map, once; loading look until then', (tester) async {
+    final a = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/a-outline', tissue: 'https://x/a-tissue');
+    final b = _check('b', DateTime(2026, 11, 9), overlay: 'https://x/b-outline', tissue: 'https://x/b-tissue');
+    wounds.emit([a, b]);
+    dashboard.add(const DashboardStarted());
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    await tester.pumpWidget(MultiBlocProvider(
+      providers: [BlocProvider.value(value: dashboard), BlocProvider.value(value: analysis)],
+      child: MaterialApp(theme: AppTheme.light(), home: Scaffold(body: AnalysisResultsScreen(check: a, clock: () => now))),
+    ));
+    await tester.pump();
+    expect(tester.widget<WoundImageFrame>(find.byType(WoundImageFrame)).isLoading, isTrue);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(tester.widget<WoundImageFrame>(find.byType(WoundImageFrame)).isLoading, isFalse);
+    expect(shownUrls(tester), ['https://x/a-outline']);
+    expect(wounds.signLayersCalls.single.names, ['a'], reason: 'only the check shown');
+    expect(wounds.signLayersCalls.single.layers, {WoundLayer.outline, WoundLayer.tissueMap});
+    // Rebuilds don't sign again.
+    await tester.tap(find.text('Tissue map'));
+    await tester.pump();
+    expect(wounds.signLayersCalls, hasLength(1));
   });
 }

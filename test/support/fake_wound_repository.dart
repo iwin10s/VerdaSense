@@ -60,9 +60,51 @@ class FakeWoundRepository implements WoundRepository {
   Future<String?> getOverlayUrl(String imageName) async =>
       (withOverlay == null || withOverlay!.contains(imageName)) ? 'overlay:$imageName' : null;
 
+  /// signLayers calls: the image names and layers of each batch.
+  final List<({List<String> names, Set<WoundLayer> layers})> signLayersCalls = [];
+
+  /// Makes signLayers throw (a failed batch request).
+  Object? signLayersError;
+
+  /// Keeps signLayers pending until [close] (the frame stays in its loading
+  /// look). For tests that run real async time with a check on screen: the
+  /// image cache plugin isn't available in tests.
+  bool holdSignLayers = false;
+  final _released = Completer<void>();
+
+  /// Like the real batch: one call for all [checks]. A layer the check
+  /// already carries keeps that link (test data); otherwise the outline
+  /// follows [withOverlay] and the other layers are 'layer:name'.
+  @override
+  Future<List<WoundImageModel>> signLayers(List<WoundImageModel> checks, Set<WoundLayer> layers) async {
+    signLayersCalls.add((names: [for (final c in checks) c.originalImageName], layers: layers));
+    if (holdSignLayers) await _released.future;
+    final error = signLayersError;
+    if (error != null) throw error;
+    return [
+      for (final c in checks)
+        WoundImageModel(
+          userId: c.userId,
+          imageUrl: c.imageUrl,
+          overlayUrl: !layers.contains(WoundLayer.outline)
+              ? c.overlayUrl
+              : (c.overlayUrl ?? await getOverlayUrl(c.originalImageName)),
+          tissueUrl: !layers.contains(WoundLayer.tissueMap) ? c.tissueUrl : c.tissueUrl,
+          maskUrl: !layers.contains(WoundLayer.mask) ? c.maskUrl : (c.maskUrl ?? 'mask:${c.originalImageName}'),
+          originalImageName: c.originalImageName,
+          boxes: c.boxes,
+          createdAt: c.createdAt,
+          woundType: c.woundType,
+          pixelsPerCm: c.pixelsPerCm,
+          tissueComposition: c.tissueComposition,
+        ),
+    ];
+  }
+
   /// Ends every stream. ComparisonBloc listens with a plain `await for`,
   /// and Bloc.close waits for running handlers, so close this first.
   Future<void> close() async {
+    if (!_released.isCompleted) _released.complete();
     await _wounds.close();
     await _comparisons.close();
   }
