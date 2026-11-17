@@ -14,6 +14,12 @@ class BoundingBoxScreen extends StatefulWidget {
   
   const BoundingBoxScreen({super.key, required this.onAnalysisRequested});
 
+  /// Stable keys for the measurement regression guard
+  /// (test/screens/upload/upload_regression_test.dart). Keep them on the same
+  /// widgets through any restyle.
+  static const Key canvasKey = ValueKey('mark-canvas');
+  static const Key submitKey = ValueKey('mark-submit');
+
   @override
   State<BoundingBoxScreen> createState() => _BoundingBoxScreenState();
 }
@@ -43,6 +49,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
             },
             builder: (context, state) {
               return ConfirmButton(
+                key: BoundingBoxScreen.submitKey,
                 label: _boxes.isEmpty ? 'Draw wound region' : 'Complete ${_boxes.length} wound region${_boxes.length != 1 ? 's' : ''}',
                 icon: Icons.check,
                 isLoading: state.status == UploadStatus.saving,
@@ -75,6 +82,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                   ),
                   Positioned.fill(
                     child: GestureDetector(
+                      key: BoundingBoxScreen.canvasKey,
                       onPanStart: (details) {
                         final start = details.localPosition;
                         final deleteIndex = _getDeleteButtonAtPosition(start);

@@ -9,6 +9,13 @@ import 'package:verdasense/screens/upload/widgets/length_input_dialog.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
 class ReferenceObjectScreen extends StatefulWidget {
+  /// Stable keys for the measurement regression guard
+  /// (test/screens/upload/upload_regression_test.dart). Keep them on the same
+  /// widgets through any restyle.
+  static const Key drawModeKey = ValueKey('reference-draw-mode');
+  static const Key canvasKey = ValueKey('reference-canvas');
+  static const Key actionKey = ValueKey('reference-action');
+
   final VoidCallback onAnalysisRequested;
   
   const ReferenceObjectScreen({super.key, required this.onAnalysisRequested});
@@ -130,6 +137,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                                     IgnorePointer(
                                       ignoring: !_isLocked || isFinalized,
                                       child: GestureDetector(
+                                        key: ReferenceObjectScreen.canvasKey,
                                         behavior: HitTestBehavior.opaque,
                                         onPanStart: (details) {
                                           final local = details.localPosition;
@@ -182,6 +190,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                                       onTap: () => setState(() => _isLocked = false),
                                     ),
                                     _buildModeButton(
+                                      key: ReferenceObjectScreen.drawModeKey,
                                       icon: Icons.edit,
                                       label: "Draw",
                                       isActive: _isLocked,
@@ -242,6 +251,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
               width: double.infinity,
               height: 54,
               child: ElevatedButton(
+                key: ReferenceObjectScreen.actionKey,
                 onPressed: _getButtonAction(),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.primary,
@@ -259,8 +269,9 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
     );
   }
 
-  Widget _buildModeButton({required IconData icon, required String label, required bool isActive, required VoidCallback onTap}) {
+  Widget _buildModeButton({Key? key, required IconData icon, required String label, required bool isActive, required VoidCallback onTap}) {
     return GestureDetector(
+      key: key,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

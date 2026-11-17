@@ -17,6 +17,10 @@ class LengthInputDialog extends StatefulWidget {
 
   static const String errorText = 'Enter a length greater than 0 cm';
 
+  /// Stable keys for the measurement regression guard; keep through restyles.
+  static const Key fieldKey = ValueKey('length-field');
+  static const Key confirmKey = ValueKey('length-confirm');
+
   /// A length > 0, else null.
   static double? parse(String text) {
     final val = double.tryParse(text.replaceAll(',', '.'));
@@ -43,6 +47,7 @@ class _LengthInputDialogState extends State<LengthInputDialog> {
     return AlertDialog(
       title: const Text("Enter real-world length"),
       content: TextField(
+        key: LengthInputDialog.fieldKey,
         controller: _controller,
         autofocus: true,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -75,6 +80,7 @@ class _LengthInputDialogState extends State<LengthInputDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
         ElevatedButton(
+          key: LengthInputDialog.confirmKey,
           onPressed: () {
             final val = LengthInputDialog.parse(_controller.text);
             if (val == null) {
