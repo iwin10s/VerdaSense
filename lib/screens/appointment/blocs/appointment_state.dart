@@ -2,7 +2,9 @@ import 'package:appointment_repository/appointment_repository.dart';
 import 'package:equatable/equatable.dart';
 import 'package:verdasense/screens/appointment/appointment_time.dart';
 
-enum AppointmentStatus { initial, loading, success, error, booking, bookSuccess, cancelling, cancelSuccess }
+/// The list and cancelling. Booking and rescheduling live in BookingCubit
+/// (decision AR).
+enum AppointmentStatus { initial, loading, success, error, cancelling, cancelSuccess }
 
 /// What failed, so screens show their own readable copy instead of
 /// [AppointmentState.errorMessage] (kept for logs only).
@@ -12,9 +14,6 @@ enum AppointmentFailure {
 
   /// A cancel failed: the list stays, a SnackBar says so.
   cancel,
-
-  /// A booking failed (Book screen; rebuilt in 8d).
-  book,
 }
 
 class AppointmentState extends Equatable {

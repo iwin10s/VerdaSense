@@ -227,5 +227,6 @@ void main() {
     expect(formatWeekdayShort(d), 'Fri');
     expect(formatMonthAbbr(d), 'Oct');
     expect(formatWeekdayDate(d), 'Fri,\u00A023\u00A0Oct\u00A02026', reason: 'no-break spaces throughout');
+    expect(formatMonthYear(d), 'October 2026');
   });
 }

@@ -13,10 +13,13 @@ import 'package:verdasense/theme/app_spacing.dart';
 /// decisions AP and AQ). The [AppointmentBloc] comes from AppShell, which
 /// also owns the top bar and its "Book" action.
 class AppointmentMainScreen extends StatefulWidget {
-  const AppointmentMainScreen({super.key, this.onBook, this.now, this.openLink});
+  const AppointmentMainScreen({super.key, this.onBook, this.onReschedule, this.now, this.openLink});
 
   /// Opens the Book screen (from the empty Upcoming state).
   final VoidCallback? onBook;
+
+  /// Opens the Reschedule screen for an appointment (8e).
+  final ValueChanged<Appointment>? onReschedule;
 
   /// The clock for Upcoming / Past and "Today" (injectable for tests).
   final DateTime Function()? now;
@@ -32,6 +35,7 @@ class AppointmentMainScreen extends StatefulWidget {
   static const String joinCallLabel = 'Join call';
   static const String directionsLabel = 'Directions';
   static const String callClinicLabel = 'Call clinic';
+  static const String rescheduleLabel = 'Reschedule';
   static const String cancelLabel = 'Cancel';
   static const String cancelTitle = 'Cancel appointment?';
   static const String cancelMessage = "This can't be undone.";
@@ -191,15 +195,19 @@ class _AppointmentMainScreenState extends State<AppointmentMainScreen> {
           note: isUpcoming && type == AppointmentCardType.video && joinCallUri(a) == null
               ? AppointmentMainScreen.noLinkNote
               : null,
-          actions: isUpcoming ? _actions(a, state.clinic, cancelling: cancelling) : null,
+          actions: isUpcoming ? _actions(a, state.clinic, now, cancelling: cancelling) : null,
         );
       },
     );
   }
 
   /// Join call (video, with a link) or Directions (in clinic), Call clinic,
-  /// Cancel. Actions without a target are hidden.
-  Widget _actions(Appointment a, ClinicSettings? clinic, {required bool cancelling}) {
+  /// Reschedule, Cancel. Actions without a target are hidden; Reschedule
+  /// also once the appointment has started or has no calendar event
+  /// (reschedule-slot refuses both).
+  Widget _actions(Appointment a, ClinicSettings? clinic, DateTime now, {required bool cancelling}) {
+    final reschedule = widget.onReschedule;
+    final canReschedule = reschedule != null && a.googleEventId != null && now.isBefore(appointmentStart(a));
     final join = joinCallUri(a);
     final directions = directionsUri(a, clinic);
     final call = callClinicUri(clinic);
@@ -218,6 +226,8 @@ class _AppointmentMainScreenState extends State<AppointmentMainScreen> {
         if (directions != null)
           action(AppointmentMainScreen.directionsLabel, Icons.directions_outlined, () => _open(directions)),
         if (call != null) action(AppointmentMainScreen.callClinicLabel, Icons.call_outlined, () => _open(call)),
+        if (canReschedule)
+          action(AppointmentMainScreen.rescheduleLabel, Icons.edit_calendar_outlined, () => reschedule(a)),
         action(AppointmentMainScreen.cancelLabel, Icons.close, cancelling ? null : () => _confirmCancel(a)),
       ],
     );

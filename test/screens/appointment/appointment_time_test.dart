@@ -135,4 +135,29 @@ void main() {
     expect(cardTypeOf(appt('b', DateTime(2026, 1, 1), '09:00', type: AppointmentType.video)),
         AppointmentCardType.video);
   });
+
+  group('booking (decision AR)', () {
+    test('slotStart: clinic day + "HH:MM" as an exact instant', () {
+      expect(slotStart(DateTime(2026, 11, 20), '14:00'), myt(2026, 11, 20, 14));
+      expect(slotStart(DateTime(2026, 11, 20), '09:30:00'), myt(2026, 11, 20, 9, 30));
+    });
+
+    test('clinicToday follows the clinic calendar, not UTC', () {
+      // 23:30 UTC on the 19th is 07:30 on the 20th in Malaysia.
+      expect(clinicToday(DateTime.utc(2026, 11, 19, 23, 30)), DateTime(2026, 11, 20));
+      expect(clinicToday(myt(2026, 11, 20, 23, 59)), DateTime(2026, 11, 20));
+    });
+
+    test('the window is today + 90 days', () {
+      expect(lastBookableDay(myt(2026, 11, 17, 10)), DateTime(2027, 2, 15));
+    });
+
+    test('slots that have started are dropped; no lead time', () {
+      const free = ['09:00', '10:00', '11:00', '12:00'];
+      final day = DateTime(2026, 11, 20);
+      expect(slotsNotStarted(day, free, myt(2026, 11, 20, 10)), ['11:00', '12:00'], reason: '10:00 has started');
+      expect(slotsNotStarted(day, free, myt(2026, 11, 20, 10, 59)), ['11:00', '12:00']);
+      expect(slotsNotStarted(day, free, myt(2026, 11, 19, 18)), free, reason: 'another day: all kept');
+    });
+  });
 }

@@ -44,6 +44,11 @@ String formatMonthAbbr(DateTime value) => _monthAbbr.format(value.toLocal());
 /// "Thu, 23 Oct 2026" (appointment summaries).
 String formatWeekdayDate(DateTime value) => _noBreak(_weekdayDate.format(value.toLocal()));
 
+final DateFormat _monthYear = DateFormat('MMMM yyyy', _locale);
+
+/// "October 2026" (calendar month header).
+String formatMonthYear(DateTime value) => _monthYear.format(value.toLocal());
+
 /// "16 Sep" (chart axes and summaries).
 String formatDayMonth(DateTime value) => _noBreak(_dayMonth.format(value.toLocal()));
 

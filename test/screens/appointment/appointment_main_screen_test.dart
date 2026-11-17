@@ -28,11 +28,13 @@ void main() {
   late AppointmentBloc bloc;
   late List<Uri> opened;
   late int bookTaps;
+  late List<String> rescheduleTaps;
 
   setUp(() {
     repo = FakeAppointmentRepository()..clinic = _clinic;
     opened = [];
     bookTaps = 0;
+    rescheduleTaps = [];
   });
   tearDown(() => bloc.close());
 
@@ -67,6 +69,7 @@ void main() {
             child: AppointmentMainScreen(
               now: () => now,
               onBook: () => bookTaps++,
+              onReschedule: (a) => rescheduleTaps.add(a.id),
               openLink: (uri) async {
                 opened.add(uri);
                 return true;
@@ -259,4 +262,31 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('Reschedule action (8e)', () {
+    testWidgets('on upcoming cards before Cancel; opens Reschedule for that appointment', (tester) async {
+      repo.current = [appt('a', DateTime(2026, 11, 25), '10:00:00')];
+      await pump(tester, now: now);
+      final labels = [
+        for (final b in tester.widgetList<AppButton>(
+            find.descendant(of: find.byType(AppointmentCard), matching: find.byType(AppButton))))
+          b.label,
+      ];
+      expect(labels, [S.directionsLabel, S.callClinicLabel, S.rescheduleLabel, S.cancelLabel]);
+      await tester.tap(_button(S.rescheduleLabel));
+      await tester.pump();
+      expect(rescheduleTaps, ['a']);
+    });
+
+    testWidgets('hidden once started (still Upcoming), with no calendar event, and on Past', (tester) async {
+      repo.current = [
+        appt('started', DateTime(2026, 11, 20), '09:00:00'),
+        appt('no-event', DateTime(2026, 11, 25), '10:00:00', googleEventId: null),
+      ];
+      await pump(tester, now: myt(2026, 11, 20, 9, 30));
+      expect(find.byType(AppointmentCard), findsNWidgets(2));
+      expect(_button(S.rescheduleLabel), findsNothing);
+      expect(_button(S.cancelLabel), findsNWidgets(2));
+    });
+  });
 }

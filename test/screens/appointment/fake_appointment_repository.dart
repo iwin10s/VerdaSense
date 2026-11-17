@@ -14,6 +14,7 @@ Appointment appt(
   AppointmentType type = AppointmentType.inClinic,
   String? meetLink,
   String? location,
+  String? googleEventId = 'evt',
 }) =>
     Appointment(
       id: id,
@@ -26,6 +27,7 @@ Appointment appt(
       type: type,
       meetLink: meetLink,
       location: location,
+      googleEventId: googleEventId,
     );
 
 /// Each getAppointments() call is a new subscription that replays [current]
@@ -38,6 +40,44 @@ class FakeAppointmentRepository implements AppointmentRepository {
   Object? bookError;
   int subscriptions = 0;
   final List<String> cancelled = [];
+
+  /// Free times per clinic day ("2026-11-20" → ["09:00", …]).
+  Map<String, List<String>> slots = {};
+  Object? slotsError;
+
+  /// Completes a day's slots request by hand (stale-response tests).
+  final Map<String, Completer<List<String>>> slotGates = {};
+  final List<String> slotRequests = [];
+
+  bool inviteSent = true;
+  final List<({DateTime date, String time, AppointmentType type, String name, String phone})> booked = [];
+  Object? rescheduleError;
+  final List<({String id, DateTime date, String time})> rescheduled = [];
+
+  static String day(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<List<String>> getAvailableSlots(DateTime date) async {
+    final key = day(date);
+    slotRequests.add(key);
+    final gate = slotGates[key];
+    if (gate != null) return gate.future;
+    final error = slotsError;
+    if (error != null) throw error;
+    return slots[key] ?? const [];
+  }
+
+  @override
+  Future<Appointment> rescheduleAppointment({required String id, required DateTime date, required String time}) async {
+    final error = rescheduleError;
+    if (error != null) throw error;
+    rescheduled.add((id: id, date: date, time: time));
+    final old = current.firstWhere((a) => a.id == id, orElse: () => appt(id, date, time));
+    final moved = old.copyWith(date: date, time: '$time:00');
+    current = [for (final a in current) a.id == id ? moved : a];
+    return moved;
+  }
 
   @override
   Stream<List<Appointment>> getAppointments() {
@@ -68,7 +108,13 @@ class FakeAppointmentRepository implements AppointmentRepository {
   }) async {
     final error = bookError;
     if (error != null) throw error;
-    throw UnimplementedError();
+    booked.add((date: date, time: time, type: type, name: patientName, phone: phone));
+    final a = appt('new-${booked.length}', date, '$time:00',
+        type: type,
+        meetLink: type == AppointmentType.video ? 'https://meet.google.com/abc-defg-hij' : null,
+        location: type == AppointmentType.inClinic ? 'Universiti Malaya, 50603 Kuala Lumpur' : null);
+    current = [...current, a];
+    return BookingResult(appointment: a, inviteSent: inviteSent, inviteEmail: inviteSent ? 'pat@example.com' : null);
   }
 
   @override

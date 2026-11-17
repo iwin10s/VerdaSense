@@ -20,12 +20,36 @@ const Duration kAppointmentLength = Duration(hours: 1);
 
 /// Start of [a] as an exact (UTC) instant. Reads "HH:MM" or "HH:MM:SS";
 /// an unreadable time counts as midnight clinic time.
-DateTime appointmentStart(Appointment a) {
-  final parts = a.time.split(':');
+DateTime appointmentStart(Appointment a) => slotStart(a.date, a.time);
+
+/// Slot [time] ("HH:MM" or "HH:MM:SS", clinic time) on clinic calendar day
+/// [day] (only its year, month and day are used) as an exact instant.
+DateTime slotStart(DateTime day, String time) {
+  final parts = time.split(':');
   final hour = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 0 : 0;
   final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-  return DateTime.utc(a.date.year, a.date.month, a.date.day, hour, minute).subtract(kClinicUtcOffset);
+  return DateTime.utc(day.year, day.month, day.day, hour, minute).subtract(kClinicUtcOffset);
 }
+
+/// How far ahead the Book screen offers days (decision AR).
+const int kBookingWindowDays = 90;
+
+/// [now]'s calendar day in clinic time, as a plain date (local midnight).
+DateTime clinicToday(DateTime now) {
+  final clinicNow = now.toUtc().add(kClinicUtcOffset);
+  return DateTime(clinicNow.year, clinicNow.month, clinicNow.day);
+}
+
+/// The last day the Book screen offers.
+DateTime lastBookableDay(DateTime now) {
+  final first = clinicToday(now);
+  return DateTime(first.year, first.month, first.day + kBookingWindowDays);
+}
+
+/// Free [slots] ("HH:MM") on [day] that haven't started at [now]; get-slots
+/// also returns times that already passed today (decision AR).
+List<String> slotsNotStarted(DateTime day, List<String> slots, DateTime now) =>
+    [for (final s in slots) if (now.isBefore(slotStart(day, s))) s];
 
 /// End of [a]: start + one slot.
 DateTime appointmentEnd(Appointment a) => appointmentStart(a).add(kAppointmentLength);

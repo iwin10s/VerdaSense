@@ -12,9 +12,7 @@
 - Reference colours calibrated on 2 images only; build a labelled test set (5–10 images).
 - Necrotic untested. No epithelial class (pale new skin labelled slough).
 ## Appointment type (online vs in-person)
-- No appointment-type field exists. `book-slot` always requests a Google Meet link, so every booking has `meet_link`, which can't tell online from in-person visits.
-- Until a type field exists (e.g. `appointment_type: online | in_person`, set at booking), the app shows no "Online" label and no Meet link in the Booked dialog or AppointmentCard.
-- Needs: DB column, a `book-slot` change (only request a Meet link for online), a model field, and a type choice in the booking UI.
+- ~~No appointment-type field exists.~~ **Done:** `appointment_type` (`in_clinic` / `video`) added in 8b (decision AP); Meet links only for video; the Book screen chooses the type (8d, decision AR).
 
 ## Dressing guidance data source
 - The Latest tab has a DressingGuidanceCard with three states: noGuidance / aiSuggestion / clinicApproved. There is no data source yet, so it always shows "Dressing guidance isn't available for this check yet."
@@ -71,7 +69,7 @@
 - **Ghost calendar events from before `cancel-slot`.** Until 14 Nov 2026 cancelling never saved and never deleted the Google Calendar event. Compare the clinic calendar with `select a.date, a.time, a.status, a.google_event_id, u.email from public.appointments a left join auth.users u on u.id = a.user_id order by a.date, a.time;` and delete events nobody needs. (Cancelling now goes through `cancel-slot`, which deletes the event.)
 - ~~**History lists oldest first.**~~ **Done (8c, decision AQ):** Past is newest first. The repository orders by date ascending, so a recent cancellation is the last card in History. Show History newest first (Active can stay soonest first).
 - ~~**Card row overflow.**~~ **Done (8c):** the old card is deleted; the new screen is tested at 320 / 360pt, text scale 2.0. `_infoChip`'s `Row` in `appointment_card.dart` (around line 410) overflowed by 94–107px at 393pt in a widget test (test fonts are wider; check on a device). Fix in the Appointments rebuild.
-- ~~**Raw function errors in the UI.**~~ **Done for the Appointments tab (8c):** readable copy via `AppointmentFailure`. The Book screen still shows raw text until 8d. When an edge function fails the app shows `FunctionException(status: …, details: …)` (e.g. "Error: FunctionException(…)"). Map function errors to friendly copy in the Appointments rebuild.
+- ~~**Raw function errors in the UI.**~~ **Done (8c Appointments tab, 8d Book / Reschedule):** readable copy via `AppointmentFailure` and `BookingFailure`; raw text is never shown. When an edge function fails the app shows `FunctionException(status: …, details: …)` (e.g. "Error: FunctionException(…)"). Map function errors to friendly copy in the Appointments rebuild.
 
 ## Diagnostics and performance
 - **Repository errors are invisible while testing.** Repositories log with `dart:developer` `log()`, which doesn't show in the `flutter run` console, so a failed request can look like nothing happened. Use `debugPrint` (or a logger that prints) in debug builds.
@@ -99,4 +97,4 @@
 - **Saved comparisons with neither check loaded.** Comparisons are matched to a wound through their checks' image names (the table has no site). If neither check is loaded (e.g. both deleted), the comparison can't be placed under any wound and doesn't show. Decide: show such rows under every wound, or in a separate full history list. Store the site on the comparison to remove the guesswork (needs a schema change; ask first).
 - **PDPA / privacy notice for calendar invites (decision AP).** Booking sends the patient's sign-in email to Google Calendar as an event guest, and the event title carries the patient's name. Before release: privacy-notice wording at booking (what is shared, with whom (Google, the clinic), and why), checked against Malaysia's PDPA 2010 notice-and-choice principle; consider a neutral event title (e.g. "VerdaSense appointment") instead of the patient's name.
 - **Orphaned appointment claims (decision AP, 8b).** `book-slot` claims the row before creating the Calendar event and removes the claim if Google fails, but a crash or timeout between the two (function killed, network drop) can leave a **confirmed row with no `google_event_id`**. It blocks the slot through the unique index, while `get-slots` (calendar only) still offers it, so the next patient gets "That time was just taken". Add a periodic check (e.g. a scheduled edge function or `pg_cron` job every 10 minutes) that finds `status = 'confirmed' and google_event_id is null and created_at < now() - interval '5 minutes'` and cancels or removes them, logging each one. Until then, the same query can be run by hand. Needs approval (new scheduled job).
-
+- **`table_calendar` is now unused** (8d built the month grid in plain Flutter, decision AR). Remove it from `pubspec.yaml` in a dependency clean-up.

@@ -74,13 +74,6 @@ void main() {
     expect(bloc.state.failure, AppointmentFailure.load);
   });
 
-  test('book failure: failure = book', () async {
-    repo.bookError = const SlotTakenException();
-    bloc.add(AppointmentBookRequested(date: DateTime(2099, 1, 8), time: '10:00', patientName: 'P', phone: '0'));
-    await pumpEventQueue();
-    expect(bloc.state.failure, AppointmentFailure.book);
-  });
-
   test('upcoming / past split uses the end of the slot', () async {
     repo.current = [appt('ten', DateTime(2026, 11, 20), '10:00:00')];
     bloc.add(const AppointmentFetchRequested());

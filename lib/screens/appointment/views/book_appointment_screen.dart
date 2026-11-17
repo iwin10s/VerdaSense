@@ -1,402 +1,475 @@
-import 'dart:developer';
+import 'package:add_2_calendar/add_2_calendar.dart';
+import 'package:appointment_repository/appointment_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:add_2_calendar/add_2_calendar.dart';
-import '../blocs/appointment_bloc.dart';
-import '../blocs/appointment_event.dart';
-import '../blocs/appointment_state.dart';
 
-class BookAppointmentScreen extends StatefulWidget {
-  final String? userClinicLocation;
-  final String? patientName;
-  final String? patientEmail;
-  final String? patientPhone;
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/appointment/appointment_time.dart';
+import 'package:verdasense/screens/appointment/blocs/booking_cubit.dart';
+import 'package:verdasense/screens/appointment/widgets/calendar_month_grid.dart';
+import 'package:verdasense/screens/appointment/widgets/time_slot_grid.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/theme/app_spacing.dart';
+import 'package:verdasense/theme/app_typography.dart';
 
+/// Opens the phone's "add event" screen; returns whether it opened.
+typedef AddToCalendar = Future<bool> Function(Event event);
+
+/// Book appointment (Stitch "Book appointment" + "Appointment Booked —
+/// Centered", decisions AP and AR). With [rescheduling] the same screen
+/// moves that appointment instead (8e): the type is fixed and the button
+/// reads "Confirm new time".
+///
+/// Creates its own [BookingCubit]; the shell reloads the list when it closes.
+class BookAppointmentScreen extends StatelessWidget {
   const BookAppointmentScreen({
     super.key,
-    this.userClinicLocation, // kept for backward compatibility if passed by main screen
+    this.rescheduling,
     this.patientName,
     this.patientEmail,
     this.patientPhone,
+    this.clinic,
+    this.now,
+    this.addToCalendar,
   });
 
+  /// The appointment to move; null books a new one.
+  final Appointment? rescheduling;
+  final String? patientName;
+
+  /// The sign-in email (the invite goes there, server side).
+  final String? patientEmail;
+  final String? patientPhone;
+
+  /// For the success dialog's place line; null hides it.
+  final ClinicSettings? clinic;
+
+  /// Injectable clock (tests).
+  final DateTime Function()? now;
+
+  /// Injectable "Add to calendar" (tests).
+  final AddToCalendar? addToCalendar;
+
+  static const String bookTitle = 'Book appointment';
+  static const String rescheduleTitle = 'Reschedule';
+  static const String typeTitle = 'Appointment type';
+  static const String inClinicLabel = 'In clinic';
+  static const String videoLabel = 'Video call';
+  static const String dateTitle = 'Choose a date';
+  static const String timeTitle = 'Choose a time';
+  static const String currentlyPrefix = 'Currently';
+  static const String profileMissing = 'Add your name and phone number in Profile before booking.';
+  static const String confirmLabel = 'Confirm booking';
+  static const String confirmNewTimeLabel = 'Confirm new time';
+  static const String slotTakenMessage = 'That time was just taken. Choose another time.';
+  static const String bookFailedMessage = "Couldn't book the appointment. Try again.";
+  static const String rescheduleFailedMessage = "Couldn't move the appointment. Try again.";
+  static const String bookedTitle = 'Appointment booked';
+  static const String rescheduledTitle = 'Appointment rescheduled';
+  static const String videoDetail = 'Join from Appointments or your calendar invite.';
+  static const String addToCalendarLabel = 'Add to calendar';
+  static const String calendarFailedMessage = "Couldn't open your calendar.";
+  static const String doneLabel = 'Done';
+  static const String calendarEventTitle = 'VerdaSense appointment';
+
+  static String inviteLine(String email) => "We'll send a calendar invite to $email.";
+  static String updatedInviteLine(String email) => "We'll send the updated invite to $email.";
+  static String invitedNote(String email) => "We've sent a calendar invite to $email.";
+
+  /// "That time was just taken. Your appointment is still on Wed, 18 Nov 2026 · 10:00 AM."
+  static String rescheduleTakenMessage(DateTime start) =>
+      'That time was just taken. Your appointment is still on ${formatWeekdayDate(start)} · ${formatTime(start)}.';
+
   @override
-  State<BookAppointmentScreen> createState() => _BookAppointmentScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (context) => BookingCubit(
+        appointmentRepository: context.read<AppointmentRepository>(),
+        original: rescheduling,
+        now: now,
+      ),
+      child: _BookView(screen: this),
+    );
+  }
 }
 
-class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
-  DateTime? selectedDate;
-  String? selectedTime;
-  List<String> availableSlots = [];
-  bool isLoadingSlots = false;
-  String slotError = '';
+class _BookView extends StatelessWidget {
+  const _BookView({required this.screen});
 
-  @override
-  void initState() {
-    super.initState();
+  final BookAppointmentScreen screen;
+
+  DateTime _now() => (screen.now ?? DateTime.now)();
+  bool get _reschedule => screen.rescheduling != null;
+  String get _email => screen.patientEmail?.trim() ?? '';
+  String get _name => screen.patientName?.trim() ?? '';
+  String get _phone => screen.patientPhone?.trim() ?? '';
+  bool get _profileMissing => !_reschedule && (_name.isEmpty || _phone.isEmpty);
+
+  void _snack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
-  Future<void> _selectDate(BuildContext context) async {
-    final DateTime now = DateTime.now();
-    final DateTime initialDate = selectedDate ?? now.add(const Duration(days: 1));
-    final DateTime firstDate = now;
-    final DateTime lastDate = now.add(const Duration(days: 90)); // 3 months ahead
-
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: initialDate.isBefore(firstDate) ? firstDate : initialDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
-    );
-
-    if (picked != null && picked != selectedDate) {
-      setState(() {
-        selectedDate = picked;
-        selectedTime = null; // reset time selection
-      });
-      _fetchSlotsForDate(picked);
-    }
-  }
-
-  Future<void> _fetchSlotsForDate(DateTime date) async {
-    setState(() {
-      isLoadingSlots = true;
-      slotError = '';
-      availableSlots = [];
-    });
-
-    final dateStr = "${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
-
-    try {
-      final res = await Supabase.instance.client.functions.invoke(
-        'get-slots',
-        body: {'date': dateStr},
-      );
-
-      if (res.status == 200) {
-        final data = res.data;
-        if (data != null && data['available'] != null) {
-          setState(() {
-            availableSlots = List<String>.from(data['available']);
-            isLoadingSlots = false;
-          });
-        }
-      } else {
-        throw Exception(res.data?['error'] ?? 'Unknown error');
-      }
-    } catch (e) {
-      log('Error fetching slots: $e');
-      setState(() {
-        slotError = 'Failed to load slots: $e';
-        isLoadingSlots = false;
-      });
-    }
-  }
-
-  void _bookAppointment() {
-    if (selectedDate == null || selectedTime == null) return;
-    
-    final pName = widget.patientName?.trim() ?? '';
-    final pPhone = widget.patientPhone?.trim() ?? '';
-
-    if (pName.isEmpty || pPhone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please update your name and phone number in your Profile first.')),
-      );
-      return;
-    }
-
-    context.read<AppointmentBloc>().add(
-          AppointmentBookRequested(
-            date: selectedDate!,
-            time: selectedTime!,
-            patientName: pName,
-            phone: pPhone,
-          ),
+  void _onState(BuildContext context, BookingState state) {
+    switch (state.submit) {
+      case BookingSubmit.failed:
+        final original = screen.rescheduling;
+        _snack(
+          context,
+          state.failure == BookingFailure.slotTaken
+              ? (original == null
+                  ? BookAppointmentScreen.slotTakenMessage
+                  : BookAppointmentScreen.rescheduleTakenMessage(appointmentStart(original)))
+              : (_reschedule ? BookAppointmentScreen.rescheduleFailedMessage : BookAppointmentScreen.bookFailedMessage),
         );
+      case BookingSubmit.booked:
+        final result = state.booking;
+        if (result != null) _showDone(context, result.appointment, booking: result);
+      case BookingSubmit.rescheduled:
+        final moved = state.rescheduled;
+        if (moved != null) _showDone(context, moved);
+      case BookingSubmit.idle:
+      case BookingSubmit.submitting:
+        break;
+    }
+  }
+
+  /// The success dialog. Done, the close button and tapping outside all
+  /// close the dialog and this screen (the list then reloads).
+  Future<void> _showDone(BuildContext context, Appointment appointment, {BookingResult? booking}) async {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final offerCalendar = booking != null && !booking.inviteSent;
+    await showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        tone: AppDialogTone.success,
+        showClose: true,
+        title: booking != null ? BookAppointmentScreen.bookedTitle : BookAppointmentScreen.rescheduledTitle,
+        content: _Summary(
+          appointment: appointment,
+          clinic: screen.clinic,
+          note: booking != null && booking.inviteSent && (booking.inviteEmail ?? '').isNotEmpty
+              ? BookAppointmentScreen.invitedNote(booking.inviteEmail!)
+              : null,
+        ),
+        primaryAction: AppButton(
+          label: BookAppointmentScreen.doneLabel,
+          trailing: const Icon(Icons.arrow_forward),
+          onPressed: () => Navigator.pop(dialogContext),
+        ),
+        // Only when Google didn't send an invite (decision AP).
+        secondaryAction: offerCalendar
+            ? AppButton(
+                label: BookAppointmentScreen.addToCalendarLabel,
+                variant: AppButtonVariant.secondary,
+                leading: const Icon(Icons.edit_calendar_outlined),
+                onPressed: () async {
+                  final ok = await _addToCalendar(appointment);
+                  if (!ok) messenger.showSnackBar(const SnackBar(content: Text(BookAppointmentScreen.calendarFailedMessage)));
+                },
+              )
+            : null,
+      ),
+    );
+    if (navigator.mounted) navigator.pop();
+  }
+
+  Future<bool> _addToCalendar(Appointment a) async {
+    final start = appointmentStart(a).toLocal();
+    final event = Event(
+      title: BookAppointmentScreen.calendarEventTitle,
+      location: a.type == AppointmentType.video ? a.meetLink : (a.location ?? screen.clinic?.address),
+      startDate: start,
+      endDate: start.add(kAppointmentLength),
+    );
+    try {
+      return await (screen.addToCalendar ?? Add2Calendar.addEvent2Cal)(event);
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final original = screen.rescheduling;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Book Appointment'),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.black,
+      appBar: AppTopBar.detail(
+        title: _reschedule ? BookAppointmentScreen.rescheduleTitle : BookAppointmentScreen.bookTitle,
       ),
-      body: BlocConsumer<AppointmentBloc, AppointmentState>(
-        listener: (context, state) {
-          if (state.status == AppointmentStatus.bookSuccess) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Appointment booked successfully!')),
-            );
-            context.read<AppointmentBloc>().add(const AppointmentFetchRequested());
-
-            if (selectedDate != null && selectedTime != null) {
-              final timeParts = selectedTime!.split(':');
-              final startDate = DateTime(
-                selectedDate!.year,
-                selectedDate!.month,
-                selectedDate!.day,
-                int.parse(timeParts[0]),
-                int.parse(timeParts[1]),
-              );
-              Add2Calendar.addEvent2Cal(
-                Event(
-                  title: 'Clinic Appointment',
-                  description: 'Wound care appointment booked via VerdaSense.',
-                  startDate: startDate,
-                  endDate: startDate.add(const Duration(hours: 1)),
-                ),
-              );
-            }
-
-            Navigator.pop(context);
-          } else if (state.status == AppointmentStatus.error) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error: \${state.errorMessage}')),
-            );
-            // Refresh slots in case the slot was just taken
-            if (selectedDate != null) {
-              _fetchSlotsForDate(selectedDate!);
-            }
-          }
-        },
+      body: BlocConsumer<BookingCubit, BookingState>(
+        listenWhen: (prev, curr) => prev.submit != curr.submit,
+        listener: _onState,
         builder: (context, state) {
-          final isBooking = state.status == AppointmentStatus.booking;
+          final cubit = context.read<BookingCubit>();
+          final now = _now();
+          final firstDay = clinicToday(now);
+          var step = 0;
+          String nextStep() => 'Step ${++step}';
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if ((widget.patientName?.isEmpty ?? true) || (widget.patientPhone?.isEmpty ?? true))
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 24),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.amber.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Text(
-                            'Please update your Name and Phone Number in your Profile before booking.',
-                            style: TextStyle(color: Colors.black87),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                _buildSectionHeader('STEP 1: SELECT DATE'),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: () => _selectDate(context),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calendar_month, color: Colors.blueGrey),
-                        const SizedBox(width: 8),
-                        Text(
-                          selectedDate != null
-                              ? DateFormat('MMM dd, yyyy').format(selectedDate!)
-                              : 'Tap to select date',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: selectedDate != null ? FontWeight.bold : FontWeight.normal,
-                            color: selectedDate != null ? Colors.black : Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                if (selectedDate != null) ...[
-                  _buildSectionHeader('STEP 2: SELECT TIME SLOT'),
-                  const SizedBox(height: 8),
-                  _buildSlotsGrid(),
-                  const SizedBox(height: 40),
-                ],
-
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: (isBooking || selectedTime == null) ? null : _bookAppointment,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_profileMissing) ...[
+                    const InfoBanner(tone: InfoBannerTone.warning, message: BookAppointmentScreen.profileMissing),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (original != null) ...[
+                    _CurrentCard(appointment: original),
+                    const SizedBox(height: AppSpacing.md),
+                  ] else ...[
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _StepHeading(step: nextStep(), title: BookAppointmentScreen.typeTitle),
+                          const SizedBox(height: AppSpacing.smd),
+                          _TypeChoice(selected: state.type, onSelected: cubit.typeSelected),
+                        ],
                       ),
-                      disabledBackgroundColor: Colors.grey.shade300,
                     ),
-                    child: isBooking
-                        ? const SizedBox(
-                            height: 24,
-                            width: 24,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Text(
-                            'CONFIRM BOOKING',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _StepHeading(step: nextStep(), title: BookAppointmentScreen.dateTitle),
+                        const SizedBox(height: AppSpacing.sm),
+                        CalendarMonthGrid(
+                          firstDay: firstDay,
+                          lastDay: lastBookableDay(now),
+                          selectedDay: state.date,
+                          initialMonth: original?.date,
+                          onDaySelected: cubit.dateSelected,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _StepHeading(step: nextStep(), title: BookAppointmentScreen.timeTitle),
+                        const SizedBox(height: AppSpacing.smd),
+                        TimeSlotGrid(
+                          state: switch (state.slotsStatus) {
+                            SlotsStatus.idle => TimeSlotGridState.noDate,
+                            SlotsStatus.loading => TimeSlotGridState.loading,
+                            SlotsStatus.loaded => TimeSlotGridState.loaded,
+                            SlotsStatus.failure => TimeSlotGridState.error,
+                          },
+                          slots: [
+                            for (final s in state.slots)
+                              if (state.date case final date?)
+                                TimeSlotOption(value: s, label: formatTime(slotStart(date, s))),
+                          ],
+                          selected: state.time,
+                          onSelected: cubit.timeSelected,
+                          onRetry: cubit.retrySlots,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  AppButton(
+                    label: _reschedule ? BookAppointmentScreen.confirmNewTimeLabel : BookAppointmentScreen.confirmLabel,
+                    isLoading: state.submit == BookingSubmit.submitting,
+                    onPressed: state.canSubmit && !_profileMissing
+                        ? () => cubit.submit(patientName: _name, phone: _phone)
+                        : null,
+                  ),
+                  if (_email.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.smd),
+                    Text(
+                      _reschedule
+                          ? BookAppointmentScreen.updatedInviteLine(_email)
+                          : BookAppointmentScreen.inviteLine(_email),
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.bold,
-        color: Colors.blueGrey,
-        letterSpacing: 1.2,
+/// "STEP 1" over "Appointment type".
+class _StepHeading extends StatelessWidget {
+  const _StepHeading({required this.step, required this.title});
+
+  final String step;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(title: step, style: SectionHeaderStyle.overline),
+          const SizedBox(height: AppSpacing.xs),
+          SectionHeader(title: title),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildSlotsGrid() {
-    if (isLoadingSlots) {
-      return Container(
-        height: 150,
-        alignment: Alignment.center,
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Checking calendar availability...', style: TextStyle(color: Colors.grey)),
-          ],
-        ),
+/// In clinic / Video call (booking only).
+class _TypeChoice extends StatelessWidget {
+  const _TypeChoice({required this.selected, required this.onSelected});
+
+  final AppointmentType selected;
+  final ValueChanged<AppointmentType> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(AppointmentType type, String label, IconData icon) => SelectChip(
+          key: ValueKey('type-${type.value}'),
+          label: label,
+          icon: icon,
+          selected: selected == type,
+          onTap: () => onSelected(type),
+        );
+    final inClinic = chip(AppointmentType.inClinic, BookAppointmentScreen.inClinicLabel, Icons.location_on_outlined);
+    final video = chip(AppointmentType.video, BookAppointmentScreen.videoLabel, Icons.videocam_outlined);
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [inClinic, const SizedBox(height: AppSpacing.sm), video],
       );
     }
+    return Row(
+      children: [
+        Expanded(child: inClinic),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: video),
+      ],
+    );
+  }
+}
 
-    if (slotError.isNotEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.red.shade200),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, color: Colors.red.shade700),
-            const SizedBox(width: 12),
-            Expanded(child: Text(slotError, style: TextStyle(color: Colors.red.shade900))),
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: () => _fetchSlotsForDate(selectedDate!),
-            )
-          ],
-        ),
-      );
-    }
+/// Reschedule: the fixed type and the current time.
+class _CurrentCard extends StatelessWidget {
+  const _CurrentCard({required this.appointment});
 
-    if (availableSlots.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.amber.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.amber.shade200),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.event_busy, color: Colors.amber.shade800),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'No available slots for this date. Please select another date.',
-                style: TextStyle(color: Colors.black87),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+  final Appointment appointment;
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 2.5,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
+  @override
+  Widget build(BuildContext context) {
+    final start = appointmentStart(appointment);
+    final video = appointment.type == AppointmentType.video;
+    return AppCard(
+      variant: AppCardVariant.subtle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SummaryRow(
+            icon: video ? Icons.videocam_outlined : Icons.location_on_outlined,
+            title: video ? BookAppointmentScreen.videoLabel : BookAppointmentScreen.inClinicLabel,
+          ),
+          const SizedBox(height: AppSpacing.smd),
+          _SummaryRow(
+            icon: Icons.event_outlined,
+            title: '${BookAppointmentScreen.currentlyPrefix}: ${formatWeekdayDate(start)}',
+            detail: formatTime(start),
+          ),
+        ],
       ),
-      itemCount: availableSlots.length,
-      itemBuilder: (context, index) {
-        final slot = availableSlots[index];
-        final isSelected = selectedTime == slot;
+    );
+  }
+}
 
-        return InkWell(
-          onTap: () {
-            setState(() {
-              selectedTime = slot;
-            });
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            decoration: BoxDecoration(
-              color: isSelected ? Theme.of(context).colorScheme.primary : Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
-                width: isSelected ? 2 : 1,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
-                      )
-                    ]
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              slot,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                color: isSelected ? Colors.white : Colors.black87,
-              ),
+/// The success dialog's summary: when, and where / how.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.appointment, this.clinic, this.note});
+
+  final Appointment appointment;
+  final ClinicSettings? clinic;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = appointmentStart(appointment);
+    final video = appointment.type == AppointmentType.video;
+    final place = [?clinic?.name, ?(appointment.location ?? clinic?.address)].join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          variant: AppCardVariant.subtle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SummaryRow(icon: Icons.event_outlined, title: formatWeekdayDate(start), detail: formatTime(start)),
+              const SizedBox(height: AppSpacing.smd),
+              video
+                  ? const _SummaryRow(
+                      icon: Icons.videocam_outlined,
+                      title: BookAppointmentScreen.videoLabel,
+                      detail: BookAppointmentScreen.videoDetail,
+                    )
+                  : _SummaryRow(
+                      icon: Icons.location_on_outlined,
+                      title: BookAppointmentScreen.inClinicLabel,
+                      detail: place.isEmpty ? null : place,
+                    ),
+            ],
+          ),
+        ),
+        if (note != null) ...[
+          const SizedBox(height: AppSpacing.smd),
+          Text(
+            note!,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({required this.icon, required this.title, this.detail});
+
+  final IconData icon;
+  final String title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconTile(icon: icon, size: IconTileSize.sm),
+          const SizedBox(width: AppSpacing.smd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppTypography.titleMd.copyWith(color: AppColors.textHeading)),
+                if (detail != null)
+                  Text(detail!, style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary)),
+              ],
             ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

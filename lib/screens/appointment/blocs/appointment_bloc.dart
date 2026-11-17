@@ -14,7 +14,6 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
       : _appointmentRepository = appointmentRepository,
         super(const AppointmentState()) {
     on<AppointmentFetchRequested>(_onFetchRequested);
-    on<AppointmentBookRequested>(_onBookRequested);
     on<AppointmentCancelRequested>(_onCancelRequested);
     on<AppointmentsUpdated>(
       (event, emit) => emit(state.copyWith(status: AppointmentStatus.success, appointments: event.appointments)),
@@ -54,25 +53,6 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
       }
     } catch (e) {
       log('Clinic settings not loaded: $e');
-    }
-  }
-
-  Future<void> _onBookRequested(AppointmentBookRequested event, Emitter<AppointmentState> emit) async {
-    emit(state.copyWith(status: AppointmentStatus.booking));
-    try {
-      await _appointmentRepository.bookAppointment(
-        date: event.date,
-        time: event.time,
-        patientName: event.patientName,
-        phone: event.phone,
-      );
-      emit(state.copyWith(status: AppointmentStatus.bookSuccess));
-    } catch (e) {
-      emit(state.copyWith(
-        status: AppointmentStatus.error,
-        failure: AppointmentFailure.book,
-        errorMessage: e.toString(),
-      ));
     }
   }
 

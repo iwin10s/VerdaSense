@@ -56,30 +56,28 @@ class _AppShellState extends State<AppShell> with RouteAware {
   /// The Wounds tab's bloc, refreshed the same way (decision AJ).
   PastRecordsBloc? _woundsBloc;
 
-  /// The Appointments tab's bloc. Held here so the top-bar "Book" and
-  /// Home's "Book one" open the Book screen on the same bloc (decision AQ).
+  /// The Appointments tab's bloc. Held here so it reloads when the tab is
+  /// shown or Book / Reschedule closes, and so Book gets the clinic details.
   AppointmentBloc? _appointmentBloc;
 
-  /// Opens the Book screen on the shared [AppointmentBloc]. [context] must
-  /// be under ProfileBloc (any tab's context is). Coming back refreshes the
-  /// current tab (didPopNext).
-  void openBookAppointment(BuildContext context) {
-    final bloc = _appointmentBloc;
-    if (bloc == null) return;
-    _pushBook(context.read<ProfileBloc>().state, bloc);
-  }
+  /// Opens the Book screen. [context] must be under ProfileBloc (any tab's
+  /// context is). Coming back refreshes the current tab (didPopNext), so the
+  /// list shows the new booking (decision AQ).
+  void openBookAppointment(BuildContext context) => _pushBook(context.read<ProfileBloc>().state);
 
-  void _pushBook(ProfileState profile, AppointmentBloc bloc) {
+  /// Opens the same screen to move [appointment] (8e, decision AR).
+  void openReschedule(BuildContext context, Appointment appointment) =>
+      _pushBook(context.read<ProfileBloc>().state, rescheduling: appointment);
+
+  void _pushBook(ProfileState profile, {Appointment? rescheduling}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => BlocProvider.value(
-          value: bloc,
-          child: BookAppointmentScreen(
-            userClinicLocation: profile.clinicLocation,
-            patientName: profile.name,
-            patientEmail: profile.email,
-            patientPhone: profile.phone,
-          ),
+        builder: (_) => BookAppointmentScreen(
+          rescheduling: rescheduling,
+          patientName: profile.name,
+          patientEmail: profile.email,
+          patientPhone: profile.phone,
+          clinic: _appointmentBloc?.state.clinic,
         ),
       ),
     );
@@ -176,7 +174,10 @@ class _AppShellState extends State<AppShell> with RouteAware {
             create: (_) => _appointmentBloc = AppointmentBloc(
               appointmentRepository: context.read<AppointmentRepository>(),
             )..add(const AppointmentFetchRequested()),
-            child: AppointmentMainScreen(onBook: () => openBookAppointment(context)),
+            child: AppointmentMainScreen(
+              onBook: () => openBookAppointment(context),
+              onReschedule: (appointment) => openReschedule(context, appointment),
+            ),
           );
         },
       ),
@@ -261,11 +262,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
             variant: AppButtonVariant.tonal,
             size: AppButtonSize.compact,
             expand: false,
-            // Looked up on tap: the tab creates the bloc on its first build.
-            onPressed: () {
-              final bloc = _appointmentBloc;
-              if (bloc != null) _pushBook(profile, bloc);
-            },
+            onPressed: () => _pushBook(profile),
           ),
           avatar,
         ]),
