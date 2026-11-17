@@ -13,6 +13,7 @@ import 'package:verdasense/screens/auth/views/sign_in_screen.dart';
 import 'package:verdasense/screens/auth/views/sign_up_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
+import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import 'screens/auth/auth_test_harness.dart';
@@ -167,6 +168,22 @@ void main() {
     expect(find.byType(BookAppointmentScreen), findsNothing);
     expect(find.byType(SignInScreen), findsOneWidget);
     expect(find.byType(AppShell), findsNothing);
+  });
+
+  testWidgets('Profile → Sign out → confirm: sign-in screen, nothing left on top', (tester) async {
+    await launchSignedIn(tester, 'u1');
+    await tester.tap(find.descendant(of: find.byType(AppBottomNav), matching: find.text('Profile')));
+    await _steps(tester);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text(ProfileScreen.signOutLabel), 200, scrollable: list);
+    await tester.tap(find.text(ProfileScreen.signOutLabel));
+    await _steps(tester);
+    await tester.tap(_button(ProfileScreen.signOutLabel)); // the dialog's confirm
+    await _steps(tester);
+    expect(users.logOutCalls, 1);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(AppShell), findsNothing);
+    expect(find.text(ProfileScreen.signOutTitle), findsNothing, reason: 'dialog closed too');
   });
 
   group('sign-up', () {

@@ -1,7 +1,5 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:appointment_repository/appointment_repository.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:home_repository/home_repository.dart';
@@ -17,6 +15,8 @@ import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
+import 'package:verdasense/screens/profile/profile_avatar.dart';
+import 'package:verdasense/screens/profile/views/edit_profile_screen.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/appointment/blocs/appointment_bloc.dart';
 import 'package:verdasense/screens/appointment/blocs/appointment_event.dart';
@@ -53,6 +53,9 @@ class _AppShellState extends State<AppShell> with RouteAware {
   /// The Wounds tab's bloc, refreshed the same way (decision AJ).
   PastRecordsBloc? _woundsBloc;
 
+  /// Profile's bloc (created in build), for "Go to Profile" from Book.
+  ProfileBloc? _profileBloc;
+
   /// The Appointments tab's bloc. Held here so it reloads when the tab is
   /// shown or Book / Reschedule closes, and so Book gets the clinic details.
   AppointmentBloc? _appointmentBloc;
@@ -71,6 +74,8 @@ class _AppShellState extends State<AppShell> with RouteAware {
       MaterialPageRoute<void>(
         builder: (_) => BookAppointmentScreen(
           rescheduling: rescheduling,
+          // Booking needs a name and phone: the banner's "Go to Profile".
+          onGoToProfile: rescheduling == null ? _editProfileFromBook : null,
           patientName: profile.name,
           patientEmail: profile.email,
           patientPhone: profile.phone,
@@ -78,6 +83,16 @@ class _AppShellState extends State<AppShell> with RouteAware {
         ),
       ),
     );
+  }
+
+  /// Book's "Go to Profile" (decision AT): closes Book, shows the Profile
+  /// tab and opens Edit profile. Saving updates ProfileBloc, so the next
+  /// Book sees the new name and phone.
+  void _editProfileFromBook() {
+    final bloc = _profileBloc;
+    Navigator.of(context).pop();
+    switchTab(AppTab.profile);
+    if (bloc != null) EditProfileScreen.open(context, bloc);
   }
 
   void switchTab(AppTab tab) {
@@ -189,7 +204,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => ProfileBloc(
+      create: (context) => _profileBloc = ProfileBloc(
         userRepository: context.read<AuthenticationBloc>().userRepository,
       )..add(ProfileStarted(context.read<AuthenticationBloc>().state.user ?? MyUser.empty)),
       child: BlocListener<AuthenticationBloc, AuthenticationState>(
@@ -222,7 +237,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
     if (tab == AppTab.profile) return AppTopBar.title(title: _titleFor(tab));
     final avatar = AppAvatar(
       name: profile.name,
-      image: _avatarImage(profile),
+      image: profileAvatarImage(profile),
       onTap: () => switchTab(AppTab.profile),
       semanticLabel: AppShell.avatarSemanticLabel,
     );
@@ -253,17 +268,6 @@ class _AppShellState extends State<AppShell> with RouteAware {
         ]),
       _ => AppTopBar.title(title: _titleFor(tab), actions: [avatar]),
     };
-  }
-
-  /// A just-picked photo (while it uploads), else the signed URL. Cached by
-  /// URL, never by storage path: profile photos are upserted to a fixed path
-  /// (decision AG).
-  static ImageProvider? _avatarImage(ProfileState profile) {
-    final local = profile.localImagePath;
-    if (local != null) return FileImage(File(local));
-    final url = profile.profileImageUrl;
-    if (url != null && url.isNotEmpty) return CachedNetworkImageProvider(url);
-    return null;
   }
 
   String _titleFor(AppTab tab) => switch (tab) {

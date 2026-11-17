@@ -115,7 +115,7 @@ void main() {
       expect(find.text(S.inviteLine('pat@example.com')), findsOneWidget);
       expect(find.text('Choose a date to see free times.'), findsOneWidget);
       expect(tester.widget<AppButton>(_button(S.confirmLabel)).onPressed, isNull);
-      expect(find.text(S.profileMissing), findsNothing);
+      expect(find.textContaining(S.profileMissing, findRichText: true), findsNothing);
 
       await choose(tester);
       expect(tester.widget<SelectChip>(_slot('14:00')).selected, isTrue);
@@ -132,7 +132,8 @@ void main() {
 
     testWidgets('missing name or phone: banner, and confirm stays off', (tester) async {
       await pump(tester, phone: '');
-      expect(find.text(S.profileMissing), findsOneWidget);
+      expect(find.textContaining(S.profileMissing, findRichText: true), findsOneWidget);
+      expect(_button(S.goToProfileLabel), findsNothing, reason: 'no button without a target');
       await choose(tester);
       expect(tester.widget<AppButton>(_button(S.confirmLabel)).onPressed, isNull);
     });
@@ -221,7 +222,7 @@ void main() {
       expect(find.text(S.videoLabel), findsOneWidget);
       expect(find.textContaining('${S.currentlyPrefix}: '), findsOneWidget);
       expect(find.text(S.updatedInviteLine('pat@example.com')), findsOneWidget);
-      expect(find.text(S.profileMissing), findsNothing);
+      expect(find.textContaining(S.profileMissing, findRichText: true), findsNothing);
       await tester.tap(_day(20));
       await steps(tester);
       expect(_slot('10:00'), findsNothing, reason: 'the current time');

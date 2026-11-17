@@ -16,6 +16,9 @@ class ProfileStarted extends ProfileEvent {
   List<Object?> get props => [user];
 }
 
+/// Saves name, phone and date of birth (the Edit profile screen). Fields
+/// left null keep their current value; the clinic fields are kept as loaded
+/// (setUserData writes them back).
 class ProfileUpdated extends ProfileEvent {
   final String? name;
   final String? email;
@@ -46,4 +49,10 @@ class ProfilePhotoUpdated extends ProfileEvent {
 
   @override
   List<Object?> get props => [path];
+}
+
+/// Signs out (the Profile tab's confirm dialog). app_view then shows Sign in
+/// (decision AS).
+class ProfileSignOutRequested extends ProfileEvent {
+  const ProfileSignOutRequested();
 }

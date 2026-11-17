@@ -5,7 +5,7 @@ Run before each release build. The first real-device test also counts as a relea
 ## Tomorrow's to-do (18 Nov 2026)
 In this order:
 - [x] **Performance 6a: shell built 3× at launch; make Analysis/Dashboard starts idempotent; expect 4 streams.** Log auth state changes and AppShell create/dispose to find why the shell is built more than once, fix it, and make a repeated `AnalysisStarted` / `DashboardStarted` a no-op while already subscribed (reset on sign-out). Shell test: 4 `getWounds` calls at launch and after sign-out + sign-in. Re-run the perf script; expect 4 streams and 4 sign requests at launch. Plan first, no repository interface change.
-- [ ] **Profile restyle** (Stitch "Profile", fetched fresh; plan first). Last screen before the upload flow.
+- [x] **Profile restyle** (Stitch "Profile", fetched fresh; plan first). ✅ Built and checked on iPhone 17, 18 Nov 2026 (decision AT). Last screen before the upload flow.
 - [ ] **iPhone SE at the largest text size + VoiceOver, whole app including Profile.** Covers the "Final full-flow test" items below (incl. 8c Home "Book one" above the bottom nav).
 - [ ] **Privacy page + publish the Google OAuth app.** The OAuth item under Pending: GitHub Pages homepage + privacy notice (PDPA wording), Branding URLs, publish, new refresh token.
 - [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `8c644ee`.
@@ -16,6 +16,7 @@ In this order:
 
 ## Final full-flow test
 Run the whole app end to end on iPhone SE (smallest screen) and a large iPhone, at normal and the largest accessibility text size.
+- [ ] **Book → Go to Profile → save → Book again, with a phone-less account.** Book's banner shows "Go to Profile"; it closes Book and opens Edit profile on the Profile tab; after saving the phone, Book shows no banner and Confirm works (decision AT; covered by the shell test).
 - [ ] **8c on SE at largest text: Home empty card "Book one" must scroll fully above the bottom nav.** Also on SE at largest text: Appointments cards (chip moves under the details, actions wrap, nothing clipped), the cancel dialog, and the Upcoming/Past empty and error states. 8c passed on iPhone 17 at normal text and in the gallery (17 Nov 2026); SE and largest text were deferred to here.
 
 ## Measurement and upload
@@ -51,5 +52,5 @@ Run the whole app end to end on iPhone SE (smallest screen) and a large iPhone, 
 
 ## Security
 - [ ] **Two-account RLS test** (`supabase/rls_test_plan.md`, all checks incl. sign-up trigger, edge functions and `cancel-slot`). **Must pass before merging `fix/rls` (or `redesign`, which contains it) into `phase2`.** RLS has been live in the database since 14 Nov 2026.
-- [ ] **Restrict `GOOGLE_PLACES_API_KEY`** in Google Cloud to the iOS bundle ID and the Android package (it ships in the app via `.env`, so anyone can extract it).
+- [ ] **Remove `GOOGLE_PLACES_API_KEY`** from `.env` and delete the key in Google Cloud (it ships in the app via `.env`, so anyone can extract it). No code uses it since the Profile restyle (decision AT); replaces the old "restrict the key" item. See backlog → Cleanup.
 - [x] **Batch 6 check history must land before release.** Since R3 the Wounds tab no longer lists every past check photo; Progress gets the check list in Batch 6 (decision AJ). ✅ Closed by the Progress — Wound size rebuild (decision AN): every past check is listed on Progress and opens on tap.

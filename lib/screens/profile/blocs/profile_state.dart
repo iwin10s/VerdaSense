@@ -1,5 +1,14 @@
 part of 'profile_bloc.dart';
 
+/// Saving name / phone / date of birth.
+enum ProfileSaveStatus { idle, saving, saved, failed }
+
+/// Uploading a new photo.
+enum ProfilePhotoStatus { idle, uploading, failed }
+
+/// Signing out.
+enum ProfileSignOutStatus { idle, signingOut, failed }
+
 class ProfileState extends Equatable {
   final String userId;
   final String name;
@@ -11,6 +20,12 @@ class ProfileState extends Equatable {
   final String clinicPhone;
   final String? profileImageUrl;
   final String? localImagePath;
+  final ProfileSaveStatus saveStatus;
+  final ProfilePhotoStatus photoStatus;
+  final ProfileSignOutStatus signOutStatus;
+
+  /// Name and phone are needed to book (Book's banner sends people here).
+  bool get missingBookingDetails => name.trim().isEmpty || phone.trim().isEmpty;
 
   const ProfileState({
     this.userId = '',
@@ -23,6 +38,9 @@ class ProfileState extends Equatable {
     this.clinicPhone = '',
     this.profileImageUrl,
     this.localImagePath,
+    this.saveStatus = ProfileSaveStatus.idle,
+    this.photoStatus = ProfilePhotoStatus.idle,
+    this.signOutStatus = ProfileSignOutStatus.idle,
   });
 
   ProfileState copyWith({
@@ -38,6 +56,9 @@ class ProfileState extends Equatable {
     bool clearProfileImageUrl = false,
     String? localImagePath,
     bool clearLocalPath = false,
+    ProfileSaveStatus? saveStatus,
+    ProfilePhotoStatus? photoStatus,
+    ProfileSignOutStatus? signOutStatus,
   }) {
     return ProfileState(
       userId: userId ?? this.userId,
@@ -50,9 +71,15 @@ class ProfileState extends Equatable {
       clinicPhone: clinicPhone ?? this.clinicPhone,
       profileImageUrl: clearProfileImageUrl ? null : (profileImageUrl ?? this.profileImageUrl),
       localImagePath: clearLocalPath ? null : (localImagePath ?? this.localImagePath),
+      saveStatus: saveStatus ?? this.saveStatus,
+      photoStatus: photoStatus ?? this.photoStatus,
+      signOutStatus: signOutStatus ?? this.signOutStatus,
     );
   }
 
   @override
-  List<Object?> get props => [userId, name, email, phone, dateOfBirth, clinicLocation, clinicName, clinicPhone, profileImageUrl, localImagePath];
+  List<Object?> get props => [
+        userId, name, email, phone, dateOfBirth, clinicLocation, clinicName, clinicPhone, //
+        profileImageUrl, localImagePath, saveStatus, photoStatus, signOutStatus,
+      ];
 }

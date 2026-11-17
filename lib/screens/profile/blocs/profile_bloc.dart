@@ -3,6 +3,7 @@ import 'dart:developer';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:user_repository/user_repository.dart';
+import 'package:verdasense/screens/profile/date_of_birth.dart';
 
 part 'profile_event.dart';
 part 'profile_state.dart';
@@ -14,6 +15,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileStarted>(_onProfileStarted);
     on<ProfileUpdated>(_onProfileUpdated);
     on<ProfilePhotoUpdated>(_onProfilePhotoUpdated);
+    on<ProfileSignOutRequested>(_onSignOutRequested);
   }
 
   void _onProfileStarted(ProfileStarted event, Emitter<ProfileState> emit) {
@@ -32,75 +34,70 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     ));
   }
 
-  Future<void> _onProfileUpdated(ProfileUpdated event, Emitter<ProfileState> emit) async {
-    final updatedState = state.copyWith(
-      name: event.name,
-      email: event.email,
-      phone: event.phone,
-      dateOfBirth: event.dateOfBirth,
-      clinicLocation: event.clinicLocation,
-      clinicName: event.clinicName,
-      clinicPhone: event.clinicPhone,
-    );
-    
-    emit(updatedState);
-
-    try {
-      if (updatedState.userId.isEmpty) {
-        log('[ProfileBloc] Error: Cannot save, userId is empty');
-        return;
-      }
-
-      final user = MyUser(
-        userId: updatedState.userId,
-        email: updatedState.email,
-        name: updatedState.name,
-        profileImageUrl: updatedState.profileImageUrl,
-        phone: updatedState.phone,
-        dateOfBirth: updatedState.dateOfBirth,
-        clinicLocation: updatedState.clinicLocation,
-        clinicName: updatedState.clinicName,
-        clinicPhone: updatedState.clinicPhone,
+  /// The user to write: [state] with the given changes. The date of birth is
+  /// ISO or null (the column is a `date`; '' is rejected), and the clinic
+  /// fields are passed back as loaded.
+  MyUser _userFrom(ProfileState s, {String? name, String? phone, String? dateOfBirth, String? photo}) => MyUser(
+        userId: s.userId,
+        email: s.email,
+        name: name ?? s.name,
+        profileImageUrl: photo ?? s.profileImageUrl,
+        phone: phone ?? s.phone,
+        dateOfBirth: storeDateOfBirth(parseDateOfBirth(dateOfBirth ?? s.dateOfBirth)),
+        clinicLocation: s.clinicLocation,
+        clinicName: s.clinicName,
+        clinicPhone: s.clinicPhone,
       );
-      
-      log('[ProfileBloc] Saving user details to repository...');
-      await userRepository.setUserData(user);
-      log('[ProfileBloc] Successfully saved profile details');
+
+  /// Saves first and only then shows the new values: a failed save keeps the
+  /// saved ones (decision AT).
+  Future<void> _onProfileUpdated(ProfileUpdated event, Emitter<ProfileState> emit) async {
+    if (state.userId.isEmpty) {
+      log('[ProfileBloc] Error: Cannot save, userId is empty');
+      emit(state.copyWith(saveStatus: ProfileSaveStatus.failed));
+      return;
+    }
+    final name = event.name?.trim();
+    final phone = event.phone?.trim();
+    final dob = event.dateOfBirth == null ? null : (storeDateOfBirth(parseDateOfBirth(event.dateOfBirth)) ?? '');
+    emit(state.copyWith(saveStatus: ProfileSaveStatus.saving));
+    try {
+      await userRepository.setUserData(_userFrom(state, name: name, phone: phone, dateOfBirth: dob));
+      emit(state.copyWith(
+        name: name,
+        phone: phone,
+        dateOfBirth: dob,
+        saveStatus: ProfileSaveStatus.saved,
+      ));
     } catch (e) {
-      log('[ProfileBloc] Error persisting profile update: $e');
+      log('[ProfileBloc] Error saving profile: $e');
+      emit(state.copyWith(saveStatus: ProfileSaveStatus.failed));
     }
   }
 
+  /// Shows the picked photo at once; a failed upload brings back the old one.
   Future<void> _onProfilePhotoUpdated(ProfilePhotoUpdated event, Emitter<ProfileState> emit) async {
-    log('[ProfileBloc] New photo selected: ${event.path}');
-    emit(state.copyWith(localImagePath: event.path));
-
+    log('[ProfileBloc] New photo selected');
+    emit(state.copyWith(localImagePath: event.path, photoStatus: ProfilePhotoStatus.uploading));
     try {
-      if (state.userId.isEmpty) {
-        log('[ProfileBloc] Error: Cannot upload photo, userId is empty');
-        return;
-      }
-
-      log('[ProfileBloc] Uploading photo to storage...');
+      if (state.userId.isEmpty) throw StateError('no user');
       final storagePath = await userRepository.uploadProfilePhoto(File(event.path), state.userId);
-      
-      final updatedUser = MyUser(
-        userId: state.userId,
-        email: state.email,
-        name: state.name,
-        profileImageUrl: storagePath,
-        phone: state.phone,
-        dateOfBirth: state.dateOfBirth,
-        clinicLocation: state.clinicLocation,
-        clinicName: state.clinicName,
-        clinicPhone: state.clinicPhone,
-      );
-      
-      log('[ProfileBloc] Updating database with new photo path...');
-      await userRepository.setUserData(updatedUser);
-      log('[ProfileBloc] Profile photo process complete');
+      await userRepository.setUserData(_userFrom(state, photo: storagePath));
+      emit(state.copyWith(photoStatus: ProfilePhotoStatus.idle));
     } catch (e) {
       log('[ProfileBloc] Error uploading profile photo: $e');
+      emit(state.copyWith(clearLocalPath: true, photoStatus: ProfilePhotoStatus.failed));
+    }
+  }
+
+  Future<void> _onSignOutRequested(ProfileSignOutRequested event, Emitter<ProfileState> emit) async {
+    emit(state.copyWith(signOutStatus: ProfileSignOutStatus.signingOut));
+    try {
+      await userRepository.logOut();
+      // app_view now shows Sign in and disposes this bloc (decision AS).
+    } catch (e) {
+      log('[ProfileBloc] Error signing out: $e');
+      if (!isClosed) emit(state.copyWith(signOutStatus: ProfileSignOutStatus.failed));
     }
   }
 }

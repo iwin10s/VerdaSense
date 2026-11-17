@@ -13,6 +13,7 @@ import 'package:verdasense/screens/home/app_tab.dart';
 import 'package:verdasense/screens/home/views/app_shell.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
 import 'package:verdasense/screens/wounds/views/past_records_screen.dart';
+import 'package:verdasense/screens/profile/views/edit_profile_screen.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
 import 'package:verdasense/main.dart' show routeObserver;
@@ -251,6 +252,36 @@ void main() {
           .where((d) => d.decoration is BoxDecoration && (d.decoration as BoxDecoration).gradient != null);
       expect(gradients, isEmpty);
     });
+  });
+
+  testWidgets('Book → "Go to Profile" → save name and phone → Book again: no banner (decision AT)', (tester) async {
+    Finder banner() => find.textContaining(BookAppointmentScreen.profileMissing, findRichText: true);
+    await pumpShell(tester); // Pat, no phone
+    await tester.tap(_nav('Appointments'));
+    await _steps(tester);
+    await tester.tap(_button(AppShell.bookLabel));
+    await _steps(tester);
+    expect(banner(), findsOneWidget);
+
+    await tester.tap(_button(BookAppointmentScreen.goToProfileLabel));
+    await _steps(tester);
+    expect(find.byType(BookAppointmentScreen), findsNothing, reason: 'Book closed');
+    expect(find.byType(EditProfileScreen), findsOneWidget);
+
+    final phone = find.byWidgetPredicate((w) => w is AppTextField && w.label == EditProfileScreen.phoneLabel);
+    await tester.enterText(phone, '+60 12-345 6789');
+    await tester.tap(_button(EditProfileScreen.saveLabel));
+    await _steps(tester);
+    expect(find.byType(EditProfileScreen), findsNothing);
+    expect(currentTab(tester), AppTab.profile.index, reason: 'back on the Profile tab');
+    expect(users.setUserDataCalls.single.phone, '+60 12-345 6789');
+
+    await tester.tap(_nav('Appointments'));
+    await _steps(tester);
+    await tester.tap(_button(AppShell.bookLabel));
+    await _steps(tester);
+    expect(find.byType(BookAppointmentScreen), findsOneWidget);
+    expect(banner(), findsNothing, reason: "Book's check passes with the saved name and phone");
   });
 
   group('Appointments tab (8c)', () {

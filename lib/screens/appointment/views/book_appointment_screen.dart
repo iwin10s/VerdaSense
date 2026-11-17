@@ -31,6 +31,7 @@ class BookAppointmentScreen extends StatelessWidget {
     this.clinic,
     this.now,
     this.addToCalendar,
+    this.onGoToProfile,
   });
 
   /// The appointment to move; null books a new one.
@@ -50,6 +51,10 @@ class BookAppointmentScreen extends StatelessWidget {
   /// Injectable "Add to calendar" (tests).
   final AddToCalendar? addToCalendar;
 
+  /// The profile banner's "Go to Profile" (closes Book, opens Edit profile;
+  /// decision AT). Null hides the button.
+  final VoidCallback? onGoToProfile;
+
   static const String bookTitle = 'Book appointment';
   static const String rescheduleTitle = 'Reschedule';
   static const String typeTitle = 'Appointment type';
@@ -59,6 +64,7 @@ class BookAppointmentScreen extends StatelessWidget {
   static const String timeTitle = 'Choose a time';
   static const String currentlyPrefix = 'Currently';
   static const String profileMissing = 'Add your name and phone number in Profile before booking.';
+  static const String goToProfileLabel = 'Go to Profile';
   static const String confirmLabel = 'Confirm booking';
   static const String confirmNewTimeLabel = 'Confirm new time';
   static const String slotTakenMessage = 'That time was just taken. Choose another time.';
@@ -216,7 +222,19 @@ class _BookView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_profileMissing) ...[
-                    const InfoBanner(tone: InfoBannerTone.warning, message: BookAppointmentScreen.profileMissing),
+                    InfoBanner(
+                      tone: InfoBannerTone.warning,
+                      message: BookAppointmentScreen.profileMissing,
+                      trailing: screen.onGoToProfile == null
+                          ? null
+                          : AppButton(
+                              label: BookAppointmentScreen.goToProfileLabel,
+                              variant: AppButtonVariant.tonal,
+                              size: AppButtonSize.compact,
+                              expand: false,
+                              onPressed: screen.onGoToProfile,
+                            ),
+                    ),
                     const SizedBox(height: AppSpacing.md),
                   ],
                   if (original != null) ...[

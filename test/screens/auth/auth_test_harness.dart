@@ -50,8 +50,15 @@ class FakeUserRepository implements UserRepository {
     return myUser;
   }
 
+  /// Every saved user (Profile), and an error to throw instead.
+  final setUserDataCalls = <MyUser>[];
+  Object? setUserDataError;
+
   @override
-  Future<void> setUserData(MyUser user) async {}
+  Future<void> setUserData(MyUser user) async {
+    if (setUserDataError != null) throw setUserDataError!;
+    setUserDataCalls.add(user);
+  }
 
   @override
   Future<void> resetPassword(String email) async {
@@ -66,11 +73,27 @@ class FakeUserRepository implements UserRepository {
     if (updateError != null) throw updateError!;
   }
 
+  int logOutCalls = 0;
+  Object? logOutError;
+
+  /// Signing out ends the session: the user stream emits the empty user,
+  /// as Supabase's signedOut event does.
   @override
-  Future<void> logOut() async {}
+  Future<void> logOut() async {
+    logOutCalls++;
+    if (logOutError != null) throw logOutError!;
+    _user.add(MyUser.empty);
+  }
+
+  /// Storage path returned by uploadProfilePhoto, or an error to throw.
+  String uploadedPhotoPath = 'u1/profile_u1.jpg';
+  Object? uploadError;
 
   @override
-  Future<String> uploadProfilePhoto(File file, String userId) => throw UnimplementedError();
+  Future<String> uploadProfilePhoto(File file, String userId) async {
+    if (uploadError != null) throw uploadError!;
+    return uploadedPhotoPath;
+  }
 }
 
 /// Pumps [home] in the app theme with an AuthenticationBloc above the
