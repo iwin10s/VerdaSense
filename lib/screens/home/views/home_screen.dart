@@ -25,7 +25,8 @@ import 'app_shell.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.clock = DateTime.now});
 
-  /// The device clock, for the time-of-day greeting (replaceable in tests).
+  /// The device clock, for the time-of-day greeting and the appointment's
+  /// "Today" (replaceable in tests).
   final DateTime Function() clock;
 
   static const String newWoundCheckLabel = 'New wound check';
@@ -61,6 +62,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openAppointments() => AppShell.of(context)?.switchTab(AppTab.appointments);
+
+  void _openBook() => AppShell.of(context)?.openBookAppointment(context);
 
   @override
   Widget build(BuildContext context) {
@@ -161,10 +164,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                   const SizedBox(height: AppSpacing.md),
                   NextAppointmentSection(
-                    startsAt: next == null ? null : HomeBloc.startOf(next),
-                    clinicName: profile.clinicName,
+                    appointment: next,
+                    clinic: home.clinic,
+                    now: widget.clock(),
                     onView: _openAppointments,
-                    onBook: _openAppointments,
+                    onBook: _openBook,
                   ),
                 ],
               ),

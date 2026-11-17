@@ -21,7 +21,9 @@ enum AppointmentCardVariant {
 
 /// An appointment's status as shown (the screen maps it from the entity).
 /// Named `AppointmentCardStatus` because `AppointmentStatus` is the BLoC's.
-enum AppointmentCardStatus { booked, today, completed, cancelled }
+/// [past] covers every appointment that has ended, whatever the database
+/// says: the app never claims a visit was "Completed" (decision AQ).
+enum AppointmentCardStatus { booked, today, past, cancelled }
 
 /// In clinic or video call (decision AP). The screen maps a missing type to
 /// [inClinic].
@@ -72,7 +74,7 @@ class AppointmentCard extends StatelessWidget {
   static (String, IconData, StatusTone) statusLook(AppointmentCardStatus s) => switch (s) {
         AppointmentCardStatus.booked => ('Booked', Icons.check_circle_outline, StatusTone.success),
         AppointmentCardStatus.today => ('Today', Icons.today_outlined, StatusTone.primary),
-        AppointmentCardStatus.completed => ('Completed', Icons.task_alt, StatusTone.neutral),
+        AppointmentCardStatus.past => ('Past', Icons.history, StatusTone.neutral),
         AppointmentCardStatus.cancelled => ('Cancelled', Icons.cancel_outlined, StatusTone.neutral),
       };
 
@@ -101,7 +103,13 @@ class AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (statusLabel, statusIcon, statusTone) = statusLook(status);
-    final chip = StatusChip(label: statusLabel, icon: statusIcon, tone: statusTone, size: ChipSize.sm);
+    final chip = StatusChip(
+      label: statusLabel,
+      icon: statusIcon,
+      tone: statusTone,
+      size: ChipSize.sm,
+      outlined: true,
+    );
     final chipBeside = MediaQuery.textScalerOf(context).scale(14) <= 14 * _chipBesideMaxScale;
 
     final details = variant == AppointmentCardVariant.list
@@ -165,8 +173,13 @@ class _ListDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final start = card.start;
     final clinic = AppointmentCard._clean(card.clinicName);
+    final location = AppointmentCard._clean(card.location);
     final note = AppointmentCard._clean(card.note);
     final (typeLabel, typeIcon) = AppointmentCard.typeLook(card.type);
+    // In clinic → "In clinic · <address>"; video calls never show an address.
+    final typeText = card.type == AppointmentCardType.inClinic && location != null
+        ? '$typeLabel · $location'
+        : typeLabel;
 
     final badge = Container(
       width: 52,
@@ -189,7 +202,7 @@ class _ListDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${formatWeekday(start)} ${formatTime(start)}',
+          '${formatWeekdayShort(start)} · ${formatTime(start)}',
           style: AppTypography.titleMd.copyWith(color: AppColors.textHeading),
         ),
         if (clinic != null) ...[
@@ -197,7 +210,7 @@ class _ListDetails extends StatelessWidget {
           Text(clinic, style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary)),
         ],
         const SizedBox(height: AppSpacing.xs),
-        _IconLine(icon: typeIcon, text: typeLabel),
+        _IconLine(icon: typeIcon, text: typeText),
         if (note != null) ...[
           const SizedBox(height: AppSpacing.xs),
           _IconLine(icon: Icons.info_outline, text: note),

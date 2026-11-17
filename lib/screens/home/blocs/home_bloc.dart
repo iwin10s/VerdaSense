@@ -4,6 +4,7 @@ import 'package:appointment_repository/appointment_repository.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:home_repository/home_repository.dart';
+import 'package:verdasense/screens/appointment/appointment_time.dart' as appointment_time;
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -69,6 +70,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         onError: (Object _) => add(const _HomeAppointmentsUpdated([])),
       );
 
+      // Clinic details for the card's clinic line and actions (decision
+      // AQ). Missing ones only hide those.
+      try {
+        emit(state.withClinic(await _appointmentRepository.getClinicSettings()));
+      } catch (_) {
+        // Keep whatever was loaded before.
+      }
+
     } catch (e) {
       emit(state.copyWith(status: HomeStatus.failure, errorMessage: e.toString()));
     }
@@ -82,30 +91,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     emit(state.withNextAppointment(nextAppointmentOf(event.appointments, _now())));
   }
 
-  /// The earliest confirmed appointment that hasn't started yet, or null.
-  static Appointment? nextAppointmentOf(List<Appointment> appointments, DateTime now) {
-    Appointment? next;
-    DateTime? nextAt;
-    for (final a in appointments) {
-      if (a.status != 'confirmed') continue;
-      final at = startOf(a);
-      if (at.isBefore(now)) continue;
-      if (nextAt == null || at.isBefore(nextAt)) {
-        next = a;
-        nextAt = at;
-      }
-    }
-    return next;
-  }
+  /// The soonest confirmed appointment that hasn't ended yet (start + 1
+  /// hour, clinic time; decision AQ), or null. An appointment in progress
+  /// stays the next one.
+  static Appointment? nextAppointmentOf(List<Appointment> appointments, DateTime now) =>
+      appointment_time.nextAppointmentOf(appointments, now);
 
-  /// Start time of [a] (its date plus "HH:MM[:SS]"); midnight if the time
-  /// can't be read.
-  static DateTime startOf(Appointment a) {
-    final parts = a.time.split(':');
-    final hour = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 0 : 0;
-    final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-    return DateTime(a.date.year, a.date.month, a.date.day, hour, minute);
-  }
+  /// Start of [a] as an exact instant (date + time at +08:00).
+  static DateTime startOf(Appointment a) => appointment_time.appointmentStart(a);
 
   // cancel the stream subscriptions after the HomeBloc is disposed
   @override

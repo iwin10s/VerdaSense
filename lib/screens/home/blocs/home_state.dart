@@ -10,9 +10,12 @@ class HomeState extends Equatable {
   final List<WoundSiteSummary> sites;
   final String? errorMessage;
 
-  /// The earliest confirmed appointment that hasn't started yet; null when
+  /// The soonest confirmed appointment that hasn't ended yet; null when
   /// there is none (or before appointments have loaded).
   final Appointment? nextAppointment;
+
+  /// The clinic's details (decision AQ); null when not set or not loaded.
+  final ClinicSettings? clinic;
 
   const HomeState({
     required this.status,
@@ -20,6 +23,7 @@ class HomeState extends Equatable {
     this.sites = const [],
     this.errorMessage,
     this.nextAppointment,
+    this.clinic,
   });
 
   const HomeState.initial()
@@ -27,7 +31,8 @@ class HomeState extends Equatable {
         wounds = const [],
         sites = const [],
         errorMessage = null,
-        nextAppointment = null;
+        nextAppointment = null,
+        clinic = null;
 
   HomeState copyWith({
     HomeStatus? status,
@@ -41,6 +46,7 @@ class HomeState extends Equatable {
       sites: sites ?? this.sites,
       errorMessage: errorMessage ?? this.errorMessage,
       nextAppointment: nextAppointment,
+      clinic: clinic,
     );
   }
 
@@ -51,6 +57,17 @@ class HomeState extends Equatable {
         sites: sites,
         errorMessage: errorMessage,
         nextAppointment: next,
+        clinic: clinic,
+      );
+
+  /// A copy with [clinic] (which may be null).
+  HomeState withClinic(ClinicSettings? clinic) => HomeState(
+        status: status,
+        wounds: wounds,
+        sites: sites,
+        errorMessage: errorMessage,
+        nextAppointment: nextAppointment,
+        clinic: clinic,
       );
 
   /// The newest dated check across all wound sites ("Last check: …"); null
@@ -65,7 +82,7 @@ class HomeState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [status, wounds, sites, errorMessage, nextAppointment];
+  List<Object?> get props => [status, wounds, sites, errorMessage, nextAppointment, clinic];
 }
 
 

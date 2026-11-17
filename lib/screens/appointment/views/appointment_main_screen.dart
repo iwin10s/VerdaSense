@@ -1,231 +1,236 @@
+import 'package:appointment_repository/appointment_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:appointment_repository/appointment_repository.dart';
-import '../blocs/appointment_bloc.dart';
-import '../blocs/appointment_event.dart';
-import '../blocs/appointment_state.dart';
-import '../widgets/appointment_card.dart';
-import 'book_appointment_screen.dart';
-import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
+import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/appointment/appointment_links.dart';
+import 'package:verdasense/screens/appointment/appointment_time.dart';
+import 'package:verdasense/screens/appointment/blocs/appointment_bloc.dart';
+import 'package:verdasense/screens/appointment/blocs/appointment_event.dart';
+import 'package:verdasense/screens/appointment/blocs/appointment_state.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 
-class AppointmentMainScreen extends StatelessWidget {
-  const AppointmentMainScreen({super.key});
+/// Appointments tab (Stitch "Appointments" / "Appointments — Past",
+/// decisions AP and AQ). The [AppointmentBloc] comes from AppShell, which
+/// also owns the top bar and its "Book" action.
+class AppointmentMainScreen extends StatefulWidget {
+  const AppointmentMainScreen({super.key, this.onBook, this.now, this.openLink});
+
+  /// Opens the Book screen (from the empty Upcoming state).
+  final VoidCallback? onBook;
+
+  /// The clock for Upcoming / Past and "Today" (injectable for tests).
+  final DateTime Function()? now;
+
+  /// Opens a Meet / maps / phone link (injectable for tests).
+  final Future<bool> Function(Uri uri)? openLink;
+
+  static const String upcomingLabel = 'Upcoming';
+  static const String pastLabel = 'Past';
+  static const String emergencyTitle = 'Emergency?';
+  static const String emergencyMessage = "Go to the nearest emergency department. Don't wait for an appointment.";
+  static const String noLinkNote = 'The link is in your calendar invite.';
+  static const String joinCallLabel = 'Join call';
+  static const String directionsLabel = 'Directions';
+  static const String callClinicLabel = 'Call clinic';
+  static const String cancelLabel = 'Cancel';
+  static const String cancelTitle = 'Cancel appointment?';
+  static const String cancelMessage = "This can't be undone.";
+  static const String cancelConfirmLabel = 'Cancel appointment';
+  static const String cancelKeepLabel = 'Keep appointment';
+  static const String cancelledMessage = 'Appointment cancelled.';
+  static const String cancelFailedMessage = "Couldn't cancel the appointment. Try again.";
+  static const String linkFailedMessage = "Couldn't open that on this phone.";
+  static const String emptyUpcomingTitle = 'No upcoming appointments';
+  static const String emptyUpcomingMessage = 'Book a check with your clinic.';
+  static const String bookLabel = 'Book';
+  static const String emptyPastTitle = 'No past appointments';
+  static const String emptyPastMessage = 'Past and cancelled appointments will appear here.';
+  static const String loadingTitle = 'Loading your appointments…';
+  static const String loadFailedTitle = "Couldn't load your appointments";
+  static const String loadFailedMessage = 'Check your connection and try again.';
+  static const String tryAgainLabel = 'Try again';
 
   @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => AppointmentBloc(
-        appointmentRepository: context.read<AppointmentRepository>(),
-      )..add(const AppointmentFetchRequested()),
-      child: const _AppointmentMainView(),
-    );
-  }
+  State<AppointmentMainScreen> createState() => _AppointmentMainScreenState();
 }
 
-class _AppointmentMainView extends StatefulWidget {
-  const _AppointmentMainView();
+class _AppointmentMainScreenState extends State<AppointmentMainScreen> {
+  int _tab = 0;
 
-  @override
-  State<_AppointmentMainView> createState() => _AppointmentMainViewState();
-}
+  DateTime _now() => (widget.now ?? DateTime.now)();
 
-class _AppointmentMainViewState extends State<_AppointmentMainView> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  Future<void> _open(Uri uri) async {
+    final opened = await (widget.openLink ?? openAppointmentLink)(uri);
+    if (!opened && mounted) _snack(AppointmentMainScreen.linkFailedMessage);
   }
 
-  bool _isPast(Appointment a) {
-    try {
-      final timeParts = a.time.split(':');
-      final hour = int.parse(timeParts[0]);
-      final minute = int.parse(timeParts[1]);
-      
-      final appointmentDateTime = DateTime(
-        a.date.year,
-        a.date.month,
-        a.date.day,
-        hour,
-        minute,
-      );
-      return appointmentDateTime.isBefore(DateTime.now());
-    } catch (e) {
-      // Fallback if time parsing fails
-      return a.date.isBefore(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Container(
-              height: 50,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(25),
-              ),
-              child: TabBar(
-                controller: _tabController,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                indicator: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(25),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                labelColor: Colors.black,
-                unselectedLabelColor: Colors.grey.shade600,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                tabs: const [
-                  Tab(text: 'Active'),
-                  Tab(text: 'History'),
-                ],
-              ),
-            ),
-          ),
-          // ── Emergency Disclaimer ────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.orange.shade200, width: 1),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Emergency? ',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                              color: Colors.orange.shade800,
-                            ),
-                          ),
-                          TextSpan(
-                            text: 'For accidents or trauma, please seek immediate treatment at the nearest emergency facility — do not wait for an appointment.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.orange.shade800,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: BlocBuilder<AppointmentBloc, AppointmentState>(
-              builder: (context, state) {
-                if (state.status == AppointmentStatus.loading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (state.status == AppointmentStatus.error) {
-                  return Center(child: Text('Error: ${state.errorMessage}'));
-                }
-
-                final activeAppointments = state.appointments
-                    .where((a) => a.status == 'confirmed' && !_isPast(a))
-                    .toList();
-                
-                final historyAppointments = state.appointments
-                    .where((a) => a.status == 'completed' || a.status == 'cancelled' || (a.status == 'confirmed' && _isPast(a)))
-                    .toList();
-
-                return TabBarView(
-                  controller: _tabController,
-                  children: [
-                    // Active Tab
-                    _buildAppointmentList(activeAppointments, 'No active appointments'),
-                    // History Tab
-                    _buildAppointmentList(historyAppointments, 'No appointment history'),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          final appointmentBloc = context.read<AppointmentBloc>();
-          final profileState = context.read<ProfileBloc>().state;
-          final clinicLocation = profileState.clinicLocation;
-          final patientName = profileState.name;
-          final patientEmail = profileState.email;
-          final patientPhone = profileState.phone;
-
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => BlocProvider.value(
-                value: appointmentBloc,
-                child: BookAppointmentScreen(
-                  userClinicLocation: clinicLocation,
-                  patientName: patientName,
-                  patientEmail: patientEmail,
-                  patientPhone: patientPhone,
-                ),
-              ),
-            ),
-          );
-        },
-        backgroundColor: Colors.lightBlue.withValues(alpha: 0.08),
-        elevation: 0,
-        shape: const CircleBorder(),
-        child: Icon(Icons.add, color: Colors.lightBlue.shade700, size: 28),
-      ),
-    );
-  }
-
-  Widget _buildAppointmentList(List<Appointment> appointments, String emptyMessage) {
-    if (appointments.isEmpty) {
-      return Center(
-        child: Text(
-          emptyMessage,
-          style: const TextStyle(fontSize: 16, color: Colors.grey),
+  Future<void> _confirmCancel(Appointment appointment) async {
+    final bloc = context.read<AppointmentBloc>();
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        tone: AppDialogTone.destructive,
+        title: AppointmentMainScreen.cancelTitle,
+        message: AppointmentMainScreen.cancelMessage,
+        primaryAction: AppButton(
+          label: AppointmentMainScreen.cancelConfirmLabel,
+          variant: AppButtonVariant.destructive,
+          onPressed: () => Navigator.pop(dialogContext, true),
         ),
-      );
-    }
+        secondaryAction: AppButton(
+          label: AppointmentMainScreen.cancelKeepLabel,
+          variant: AppButtonVariant.text,
+          onPressed: () => Navigator.pop(dialogContext, false),
+        ),
+      ),
+    );
+    if (confirmed == true) bloc.add(AppointmentCancelRequested(appointmentId: appointment.id));
+  }
 
-    return ListView.builder(
-      itemCount: appointments.length,
-      itemBuilder: (context, index) {
-        return AppointmentCard(appointment: appointments[index]);
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<AppointmentBloc, AppointmentState>(
+      listenWhen: (prev, curr) => prev.status != curr.status,
+      listener: (context, state) {
+        if (state.status == AppointmentStatus.cancelSuccess) {
+          _snack(AppointmentMainScreen.cancelledMessage);
+        } else if (state.status == AppointmentStatus.error && state.failure == AppointmentFailure.cancel) {
+          _snack(AppointmentMainScreen.cancelFailedMessage);
+        }
+      },
+      builder: (context, state) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
+              child: SegmentedControl(
+                options: const [
+                  SegmentOption(label: AppointmentMainScreen.upcomingLabel),
+                  SegmentOption(label: AppointmentMainScreen.pastLabel),
+                ],
+                selectedIndex: _tab,
+                onChanged: (i) => setState(() => _tab = i),
+              ),
+            ),
+            // On both tabs (decision AP).
+            const Padding(
+              padding: EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 0),
+              child: InfoBanner(
+                tone: InfoBannerTone.warning,
+                title: AppointmentMainScreen.emergencyTitle,
+                message: AppointmentMainScreen.emergencyMessage,
+              ),
+            ),
+            Expanded(child: _body(state)),
+          ],
+        );
       },
     );
   }
+
+  Widget _body(AppointmentState state) {
+    final hasList = state.appointments.isNotEmpty;
+    if (!hasList && (state.status == AppointmentStatus.initial || state.status == AppointmentStatus.loading)) {
+      return const StateView(kind: StateViewKind.loading, title: AppointmentMainScreen.loadingTitle);
+    }
+    if (!hasList && state.failure == AppointmentFailure.load) {
+      return _scrollable(StateView(
+        kind: StateViewKind.error,
+        title: AppointmentMainScreen.loadFailedTitle,
+        message: AppointmentMainScreen.loadFailedMessage,
+        actionLabel: AppointmentMainScreen.tryAgainLabel,
+        onAction: () => context.read<AppointmentBloc>().add(const AppointmentFetchRequested()),
+      ));
+    }
+
+    final now = _now();
+    final upcoming = _tab == 0;
+    final items = upcoming ? state.upcoming(now) : state.past(now);
+    if (items.isEmpty) {
+      return _scrollable(upcoming
+          ? StateView(
+              kind: StateViewKind.empty,
+              icon: Icons.event_outlined,
+              title: AppointmentMainScreen.emptyUpcomingTitle,
+              message: AppointmentMainScreen.emptyUpcomingMessage,
+              actionLabel: widget.onBook == null ? null : AppointmentMainScreen.bookLabel,
+              onAction: widget.onBook,
+            )
+          : const StateView(
+              kind: StateViewKind.empty,
+              icon: Icons.history,
+              title: AppointmentMainScreen.emptyPastTitle,
+              message: AppointmentMainScreen.emptyPastMessage,
+            ));
+    }
+
+    final cancelling = state.status == AppointmentStatus.cancelling;
+    return ListView.separated(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+      itemBuilder: (context, i) {
+        final a = items[i];
+        final status = cardStatusOf(a, now);
+        final isUpcoming = status == AppointmentCardStatus.booked || status == AppointmentCardStatus.today;
+        final type = cardTypeOf(a);
+        return AppointmentCard(
+          key: ValueKey(a.id),
+          start: appointmentStart(a),
+          status: status,
+          type: type,
+          clinicName: state.clinic?.name,
+          location: a.location ?? state.clinic?.address,
+          note: isUpcoming && type == AppointmentCardType.video && joinCallUri(a) == null
+              ? AppointmentMainScreen.noLinkNote
+              : null,
+          actions: isUpcoming ? _actions(a, state.clinic, cancelling: cancelling) : null,
+        );
+      },
+    );
+  }
+
+  /// Join call (video, with a link) or Directions (in clinic), Call clinic,
+  /// Cancel. Actions without a target are hidden.
+  Widget _actions(Appointment a, ClinicSettings? clinic, {required bool cancelling}) {
+    final join = joinCallUri(a);
+    final directions = directionsUri(a, clinic);
+    final call = callClinicUri(clinic);
+    AppButton action(String label, IconData icon, VoidCallback? onPressed) => AppButton(
+          label: label,
+          leading: Icon(icon),
+          variant: AppButtonVariant.text,
+          size: AppButtonSize.compact,
+          expand: false,
+          onPressed: onPressed,
+        );
+    return Wrap(
+      spacing: AppSpacing.xs,
+      children: [
+        if (join != null) action(AppointmentMainScreen.joinCallLabel, Icons.videocam_outlined, () => _open(join)),
+        if (directions != null)
+          action(AppointmentMainScreen.directionsLabel, Icons.directions_outlined, () => _open(directions)),
+        if (call != null) action(AppointmentMainScreen.callClinicLabel, Icons.call_outlined, () => _open(call)),
+        action(AppointmentMainScreen.cancelLabel, Icons.close, cancelling ? null : () => _confirmCancel(a)),
+      ],
+    );
+  }
+
+  /// Keeps a state view scrollable (large text, short screens).
+  Widget _scrollable(Widget child) => LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (constraints.maxHeight - 2 * AppSpacing.md).clamp(0, double.infinity)),
+            child: Center(child: child),
+          ),
+        ),
+      );
 }

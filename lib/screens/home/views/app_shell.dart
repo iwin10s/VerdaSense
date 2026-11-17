@@ -21,7 +21,10 @@ import 'package:wound_repository/wound_repository.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/profile/blocs/profile_bloc.dart';
 import 'package:verdasense/screens/profile/views/profile_screen.dart';
+import 'package:verdasense/screens/appointment/blocs/appointment_bloc.dart';
+import 'package:verdasense/screens/appointment/blocs/appointment_event.dart';
 import 'package:verdasense/screens/appointment/views/appointment_main_screen.dart';
+import 'package:verdasense/screens/appointment/views/book_appointment_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -34,6 +37,9 @@ class AppShell extends StatefulWidget {
 
   /// The Wounds tab's top-bar action.
   static const String newWoundLabel = 'New wound';
+
+  /// The Appointments tab's top-bar action (decided: no FAB).
+  static const String bookLabel = 'Book';
 
   static _AppShellState? of(BuildContext context) =>
       context.findAncestorStateOfType<_AppShellState>();
@@ -50,6 +56,35 @@ class _AppShellState extends State<AppShell> with RouteAware {
   /// The Wounds tab's bloc, refreshed the same way (decision AJ).
   PastRecordsBloc? _woundsBloc;
 
+  /// The Appointments tab's bloc. Held here so the top-bar "Book" and
+  /// Home's "Book one" open the Book screen on the same bloc (decision AQ).
+  AppointmentBloc? _appointmentBloc;
+
+  /// Opens the Book screen on the shared [AppointmentBloc]. [context] must
+  /// be under ProfileBloc (any tab's context is). Coming back refreshes the
+  /// current tab (didPopNext).
+  void openBookAppointment(BuildContext context) {
+    final bloc = _appointmentBloc;
+    if (bloc == null) return;
+    _pushBook(context.read<ProfileBloc>().state, bloc);
+  }
+
+  void _pushBook(ProfileState profile, AppointmentBloc bloc) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider.value(
+          value: bloc,
+          child: BookAppointmentScreen(
+            userClinicLocation: profile.clinicLocation,
+            patientName: profile.name,
+            patientEmail: profile.email,
+            patientPhone: profile.phone,
+          ),
+        ),
+      ),
+    );
+  }
+
   void switchTab(AppTab tab) {
     if (tab != _tab) _refresh(tab);
     setState(() {
@@ -57,7 +92,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
     });
   }
 
-  /// Re-reads [tab]'s data (realtime is off). Only Home and Wounds have any.
+  /// Re-reads [tab]'s data (realtime is off).
   void _refresh(AppTab tab) {
     switch (tab) {
       case AppTab.home:
@@ -65,6 +100,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
       case AppTab.wounds:
         _woundsBloc?.add(const PastRecordsStarted());
       case AppTab.appointments:
+        _appointmentBloc?.add(const AppointmentFetchRequested());
       case AppTab.profile:
         break;
     }
@@ -134,7 +170,16 @@ class _AppShellState extends State<AppShell> with RouteAware {
           );
         },
       ),
-      const AppointmentMainScreen(),
+      Builder(
+        builder: (context) {
+          return BlocProvider(
+            create: (_) => _appointmentBloc = AppointmentBloc(
+              appointmentRepository: context.read<AppointmentRepository>(),
+            )..add(const AppointmentFetchRequested()),
+            child: AppointmentMainScreen(onBook: () => openBookAppointment(context)),
+          );
+        },
+      ),
       Builder(
         builder: (context) {
           return const ProfileScreen();
@@ -206,6 +251,21 @@ class _AppShellState extends State<AppShell> with RouteAware {
             size: AppButtonSize.compact,
             expand: false,
             onPressed: () => openUploadFlow(context),
+          ),
+          avatar,
+        ]),
+      AppTab.appointments => AppTopBar.title(title: _titleFor(tab), actions: [
+          AppButton(
+            label: AppShell.bookLabel,
+            leading: const Icon(Icons.add),
+            variant: AppButtonVariant.tonal,
+            size: AppButtonSize.compact,
+            expand: false,
+            // Looked up on tap: the tab creates the bloc on its first build.
+            onPressed: () {
+              final bloc = _appointmentBloc;
+              if (bloc != null) _pushBook(profile, bloc);
+            },
           ),
           avatar,
         ]),

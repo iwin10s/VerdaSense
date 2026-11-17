@@ -25,6 +25,21 @@ void main() {
     }
   });
 
+  testWidgets('outlined: 1px border in the tone; default has none', (tester) async {
+    BoxDecoration decoration() => tester
+        .widget<DecoratedBox>(find.descendant(of: find.byType(StatusChip), matching: find.byType(DecoratedBox)))
+        .decoration as BoxDecoration;
+    for (final tone in StatusTone.values) {
+      await pumpComponent(tester, StatusChip(label: 'L', icon: Icons.star, tone: tone, outlined: true));
+      final border = decoration().border as Border;
+      expect(border.top.color, StatusChip.borderFor(tone), reason: '$tone');
+      expect(border.top.width, 1);
+      expect(decoration().color, StatusChip.colorsFor(tone).$1, reason: 'fill unchanged');
+    }
+    await pumpComponent(tester, const StatusChip(label: 'L', icon: Icons.star));
+    expect(decoration().border, isNull);
+  });
+
   testWidgets('both sizes use 14px text; icon 16 (sm) / 18 (md); min heights 28 / 32',
       (tester) async {
     for (final (size, icon, minHeight) in [(ChipSize.sm, 16.0, 28.0), (ChipSize.md, 18.0, 32.0)]) {

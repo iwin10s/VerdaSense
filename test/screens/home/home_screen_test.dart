@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:home_repository/home_repository.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/appointment/appointment_time.dart';
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/views/home_screen.dart';
@@ -23,9 +24,13 @@ import '../auth/auth_test_harness.dart';
 
 class _Appointments implements AppointmentRepository {
   final controller = StreamController<List<Appointment>>.broadcast();
+  ClinicSettings? clinic;
 
   @override
   Stream<List<Appointment>> getAppointments() => controller.stream;
+
+  @override
+  Future<ClinicSettings?> getClinicSettings() async => clinic;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -217,32 +222,67 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('appointment: date, time and clinic; clinic line hidden when empty', (tester) async {
-    await pumpHome(tester, clinic: 'Specialist Wound Care Clinic');
-    wounds.emit(const []);
-    appointments.controller.add([
+  Appointment appointmentAt(String time, {AppointmentType type = AppointmentType.inClinic, String? meetLink}) =>
       Appointment(
         id: '1',
         userId: 'u1',
         date: DateTime(2099, 10, 23),
-        time: '10:30:00',
+        time: time,
         patientName: 'W',
         phone: '0',
         status: 'confirmed',
-      ),
-    ]);
+        type: type,
+        meetLink: meetLink,
+        location: type == AppointmentType.inClinic ? 'Universiti Malaya' : null,
+      );
+
+  testWidgets('next appointment: highlight card with weekday date · time, clinic, address and actions',
+      (tester) async {
+    appointments.clinic = const ClinicSettings(
+      name: 'VerdaSense Demo Clinic',
+      address: 'Universiti Malaya',
+      phone: '+60 3-0000 0000',
+      mapsUrl: 'https://maps.app.goo.gl/demo',
+    );
+    await pumpHome(tester);
+    wounds.emit(const []);
+    final a = appointmentAt('10:30:00');
+    appointments.controller.add([a]);
     await settle(tester);
+    final start = appointmentStart(a);
+    expect(find.byType(AppointmentCard), findsOneWidget);
+    expect(tester.widget<AppointmentCard>(find.byType(AppointmentCard)).variant, AppointmentCardVariant.highlight);
     expect(find.text('Next appointment'), findsOneWidget);
     expect(find.text('Booked'), findsOneWidget);
-    expect(find.text('23\u00A0Oct\u00A02099, 10:30\u00A0AM'), findsOneWidget);
-    expect(find.text('Specialist Wound Care Clinic'), findsOneWidget);
-    expect(_button('View'), findsOneWidget);
+    expect(find.text('${formatWeekdayDate(start)} · ${formatTime(start)}'), findsOneWidget);
+    expect(find.text('VerdaSense Demo Clinic, Universiti Malaya'), findsOneWidget);
+    expect(_button(NextAppointmentSection.directionsLabel), findsOneWidget);
+    expect(_button(NextAppointmentSection.callClinicLabel), findsOneWidget);
+    expect(_button(NextAppointmentSection.joinCallLabel), findsNothing);
+    expect(_button('View'), findsNothing);
+    expect(find.text('Cancel'), findsNothing, reason: 'no Cancel on Home');
+  });
 
-    await pumpHome(tester, clinic: '');
+  testWidgets('next appointment: video without a link shows the note; no clinic → no clinic line or Call',
+      (tester) async {
+    await pumpHome(tester);
+    wounds.emit(const []);
+    appointments.controller.add([appointmentAt('10:30:00', type: AppointmentType.video)]);
     await settle(tester);
-    final section = tester.widget<NextAppointmentSection>(find.byType(NextAppointmentSection));
-    expect(section.clinicName, '');
-    expect(find.text('Specialist Wound Care Clinic'), findsNothing);
+    expect(find.text(NextAppointmentSection.noLinkNote), findsOneWidget);
+    expect(_button(NextAppointmentSection.joinCallLabel), findsNothing);
+    expect(_button(NextAppointmentSection.callClinicLabel), findsNothing);
+    expect(find.text('Video call'), findsOneWidget);
+  });
+
+  testWidgets('no upcoming appointment: empty card with "Book one"', (tester) async {
+    await pumpHome(tester);
+    wounds.emit(const []);
+    appointments.controller.add(const []);
+    await settle(tester);
+    expect(find.text(NextAppointmentSection.emptyTitle), findsOneWidget);
+    expect(_button(NextAppointmentSection.bookLabel), findsOneWidget);
+    expect(find.byType(AppointmentCard), findsNothing);
   });
 
   testWidgets('no name: greeting only', (tester) async {

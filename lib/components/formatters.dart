@@ -30,8 +30,13 @@ final DateFormat _weekday = DateFormat('EEEE', _locale);
 final DateFormat _monthAbbr = DateFormat('MMM', _locale);
 final DateFormat _weekdayDate = DateFormat('EEE, d MMM yyyy', _locale);
 
-/// "Thursday" (appointment cards).
+/// "Thursday" (appointment screen-reader labels).
 String formatWeekday(DateTime value) => _weekday.format(value.toLocal());
+
+final DateFormat _weekdayShort = DateFormat('EEE', _locale);
+
+/// "Thu" (appointment list cards, next to the date badge).
+String formatWeekdayShort(DateTime value) => _weekdayShort.format(value.toLocal());
 
 /// "Oct" (appointment date badge).
 String formatMonthAbbr(DateTime value) => _monthAbbr.format(value.toLocal());

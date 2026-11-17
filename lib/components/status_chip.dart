@@ -30,12 +30,17 @@ class StatusChip extends StatelessWidget {
     required this.icon,
     this.tone = StatusTone.neutral,
     this.size = ChipSize.md,
+    this.outlined = false,
   });
 
   final String label;
   final IconData icon;
   final StatusTone tone;
   final ChipSize size;
+
+  /// Adds a 1px [borderFor] outline in the chip's tone (appointment cards,
+  /// decision AQ). The fill, icon and label stay the same.
+  final bool outlined;
 
   /// Fill and text / icon colour for [tone].
   static (Color fill, Color foreground) colorsFor(StatusTone tone) => switch (tone) {
@@ -46,7 +51,7 @@ class StatusChip extends StatelessWidget {
         StatusTone.danger => (AppColors.dangerBg, AppColors.danger),
       };
 
-  /// A 1px outline colour in [tone] (used by AreaDeltaChip, decision AN).
+  /// A 1px outline colour in [tone] (AreaDeltaChip, decision AN; [outlined]).
   static Color borderFor(StatusTone tone) => switch (tone) {
         StatusTone.primary => AppColors.primaryBorder,
         StatusTone.neutral => AppColors.border,
@@ -77,7 +82,11 @@ class StatusChip extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minHeight),
         child: DecoratedBox(
-          decoration: BoxDecoration(color: fill, borderRadius: AppRadii.fullAll),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: AppRadii.fullAll,
+            border: outlined ? Border.all(color: borderFor(tone)) : null,
+          ),
           child: Padding(
             padding: padding,
             child: Row(

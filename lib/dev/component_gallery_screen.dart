@@ -546,7 +546,7 @@ class _StateViewSection extends StatelessWidget {
         kind: StateViewKind.empty,
         icon: Icons.history,
         title: 'No past appointments',
-        message: 'Completed appointments will appear here.',
+        message: 'Past and cancelled appointments will appear here.',
       ),
       const _Label('Inline · error'),
       const StateView(
@@ -1124,11 +1124,28 @@ class _StatusChipSection extends StatelessWidget {
         StatusChip(label: 'Warning', icon: Icons.schedule, tone: StatusTone.warning, size: ChipSize.sm),
         StatusChip(label: 'Danger', icon: Icons.error_outline, tone: StatusTone.danger, size: ChipSize.sm),
       ]),
-      const _Label('Appointment statuses'),
+      const _Label('Outlined (md, sm): 1px border in the tone'),
       row(const [
-        StatusChip(label: 'Booked', icon: Icons.event_available, tone: StatusTone.primary),
-        StatusChip(label: 'Completed', icon: Icons.check_circle, tone: StatusTone.success),
-        StatusChip(label: 'Cancelled', icon: Icons.cancel),
+        StatusChip(label: 'Primary', icon: Icons.info_outline, tone: StatusTone.primary, outlined: true),
+        StatusChip(label: 'Neutral', icon: Icons.info_outline, outlined: true),
+        StatusChip(label: 'Success', icon: Icons.check_circle, tone: StatusTone.success, outlined: true),
+        StatusChip(label: 'Warning', icon: Icons.schedule, tone: StatusTone.warning, outlined: true),
+        StatusChip(label: 'Danger', icon: Icons.error_outline, tone: StatusTone.danger, outlined: true),
+      ]),
+      row(const [
+        StatusChip(label: 'Primary', icon: Icons.info_outline, tone: StatusTone.primary, size: ChipSize.sm, outlined: true),
+        StatusChip(label: 'Neutral', icon: Icons.info_outline, size: ChipSize.sm, outlined: true),
+        StatusChip(label: 'Success', icon: Icons.check_circle, tone: StatusTone.success, size: ChipSize.sm, outlined: true),
+        StatusChip(label: 'Warning', icon: Icons.schedule, tone: StatusTone.warning, size: ChipSize.sm, outlined: true),
+        StatusChip(label: 'Danger', icon: Icons.error_outline, tone: StatusTone.danger, size: ChipSize.sm, outlined: true),
+      ]),
+      const _Label('Appointment statuses (as AppointmentCard shows them: sm, outlined)'),
+      row([
+        for (final status in AppointmentCardStatus.values)
+          () {
+            final (label, icon, tone) = AppointmentCard.statusLook(status);
+            return StatusChip(label: label, icon: icon, tone: tone, size: ChipSize.sm, outlined: true);
+          }(),
       ]),
       const _Label('Tags'),
       row(const [
@@ -2113,7 +2130,7 @@ class _AppointmentCardSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GallerySection('AppointmentCard', [
-      const _Label('List · booked · in clinic · Directions / Reschedule / Cancel / Call'),
+      const _Label('List · booked · in clinic + address · Directions / Call clinic / Cancel'),
       AppointmentCard(
         start: _start,
         status: AppointmentCardStatus.booked,
@@ -2122,10 +2139,16 @@ class _AppointmentCardSection extends StatelessWidget {
         location: 'Outpatient Pavilion, Suite 204',
         actions: _actions([
           ('Directions', Icons.directions_outlined, false),
-          ('Reschedule', Icons.edit_calendar_outlined, false),
           ('Call clinic', Icons.call_outlined, false),
           ('Cancel', Icons.close, false),
         ]),
+      ),
+      const _Label('List · in clinic, no clinic details (no address, no Directions / Call)'),
+      AppointmentCard(
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.inClinic,
+        actions: _actions([('Cancel', Icons.close, false)]),
       ),
       const _Label('List · today · video call · Join call'),
       AppointmentCard(
@@ -2135,7 +2158,7 @@ class _AppointmentCardSection extends StatelessWidget {
         clinicName: 'Wound Care Clinic',
         actions: _actions([
           ('Join call', Icons.videocam_outlined, false),
-          ('Reschedule', Icons.edit_calendar_outlined, false),
+          ('Call clinic', Icons.call_outlined, false),
           ('Cancel', Icons.close, false),
         ]),
       ),
@@ -2147,16 +2170,17 @@ class _AppointmentCardSection extends StatelessWidget {
         clinicName: 'Wound Care Clinic',
         note: 'The link is in your calendar invite.',
         actions: _actions([
-          ('Reschedule', Icons.edit_calendar_outlined, false),
+          ('Call clinic', Icons.call_outlined, false),
           ('Cancel', Icons.close, false),
         ]),
       ),
-      const _Label('List · completed / cancelled (past, no actions)'),
+      const _Label('List · past / cancelled (Past tab, no actions, never "Completed")'),
       AppointmentCard(
         start: DateTime(2026, 10, 7, 11),
-        status: AppointmentCardStatus.completed,
+        status: AppointmentCardStatus.past,
         type: AppointmentCardType.inClinic,
         clinicName: 'Wound Care Clinic',
+        location: 'Outpatient Pavilion, Suite 204',
       ),
       AppointmentCard(
         start: DateTime(2026, 9, 23, 9, 30),
@@ -2173,7 +2197,7 @@ class _AppointmentCardSection extends StatelessWidget {
         type: AppointmentCardType.inClinic,
         clinicName: 'Wound Care Clinic, Hospital Sultanah Aminah Johor Bahru (Outpatient Pavilion)',
       ),
-      const _Label('Highlight (Home) · in clinic · View'),
+      const _Label('Highlight (Home) · in clinic · Directions / Call clinic · tap = Appointments'),
       AppointmentCard(
         variant: AppointmentCardVariant.highlight,
         start: _start,
@@ -2181,16 +2205,34 @@ class _AppointmentCardSection extends StatelessWidget {
         type: AppointmentCardType.inClinic,
         clinicName: 'Wound Care Clinic',
         location: 'Outpatient Pavilion, Suite 204',
-        actions: const Align(
-          alignment: Alignment.centerLeft,
-          child: AppButton(
-            label: 'View',
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.compact,
-            expand: false,
-            onPressed: _noop,
-          ),
-        ),
+        onTap: _noop,
+        actions: _actions([
+          ('Directions', Icons.directions_outlined, false),
+          ('Call clinic', Icons.call_outlined, false),
+        ]),
+      ),
+      const _Label('Highlight · today · video call · Join call / Call clinic'),
+      AppointmentCard(
+        variant: AppointmentCardVariant.highlight,
+        start: _start,
+        status: AppointmentCardStatus.today,
+        type: AppointmentCardType.video,
+        clinicName: 'Wound Care Clinic',
+        onTap: _noop,
+        actions: _actions([
+          ('Join call', Icons.videocam_outlined, false),
+          ('Call clinic', Icons.call_outlined, false),
+        ]),
+      ),
+      const _Label('Highlight · video call, no Meet link (note)'),
+      AppointmentCard(
+        variant: AppointmentCardVariant.highlight,
+        start: _start,
+        status: AppointmentCardStatus.booked,
+        type: AppointmentCardType.video,
+        clinicName: 'Wound Care Clinic',
+        note: 'The link is in your calendar invite.',
+        onTap: _noop,
       ),
       const _Label('Highlight · video call, no clinic name, no actions'),
       AppointmentCard(

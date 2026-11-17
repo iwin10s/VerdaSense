@@ -69,9 +69,9 @@
 
 ## Appointments
 - **Ghost calendar events from before `cancel-slot`.** Until 14 Nov 2026 cancelling never saved and never deleted the Google Calendar event. Compare the clinic calendar with `select a.date, a.time, a.status, a.google_event_id, u.email from public.appointments a left join auth.users u on u.id = a.user_id order by a.date, a.time;` and delete events nobody needs. (Cancelling now goes through `cancel-slot`, which deletes the event.)
-- **History lists oldest first.** The repository orders by date ascending, so a recent cancellation is the last card in History. Show History newest first (Active can stay soonest first).
-- **Card row overflow.** `_infoChip`'s `Row` in `appointment_card.dart` (around line 410) overflowed by 94–107px at 393pt in a widget test (test fonts are wider; check on a device). Fix in the Appointments rebuild.
-- **Raw function errors in the UI.** When an edge function fails the app shows `FunctionException(status: …, details: …)` (e.g. "Error: FunctionException(…)"). Map function errors to friendly copy in the Appointments rebuild.
+- ~~**History lists oldest first.**~~ **Done (8c, decision AQ):** Past is newest first. The repository orders by date ascending, so a recent cancellation is the last card in History. Show History newest first (Active can stay soonest first).
+- ~~**Card row overflow.**~~ **Done (8c):** the old card is deleted; the new screen is tested at 320 / 360pt, text scale 2.0. `_infoChip`'s `Row` in `appointment_card.dart` (around line 410) overflowed by 94–107px at 393pt in a widget test (test fonts are wider; check on a device). Fix in the Appointments rebuild.
+- ~~**Raw function errors in the UI.**~~ **Done for the Appointments tab (8c):** readable copy via `AppointmentFailure`. The Book screen still shows raw text until 8d. When an edge function fails the app shows `FunctionException(status: …, details: …)` (e.g. "Error: FunctionException(…)"). Map function errors to friendly copy in the Appointments rebuild.
 
 ## Diagnostics and performance
 - **Repository errors are invisible while testing.** Repositories log with `dart:developer` `log()`, which doesn't show in the `flutter run` console, so a failed request can look like nothing happened. Use `debugPrint` (or a logger that prints) in debug builds.

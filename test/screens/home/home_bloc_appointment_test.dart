@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appointment_repository/appointment_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_repository/home_repository.dart';
+import 'package:verdasense/screens/appointment/appointment_time.dart' show kClinicUtcOffset;
 import 'package:verdasense/screens/home/blocs/home_bloc.dart';
 
 import '../../support/fake_wound_repository.dart';
@@ -17,9 +18,21 @@ Appointment _appt(String id, DateTime date, String time, {String status = 'confi
       status: status,
     );
 
+/// [h]:[mi] clinic time (+08:00) as an exact instant.
+DateTime _myt(int y, int m, int d, int h, [int mi = 0]) =>
+    DateTime.utc(y, m, d, h, mi).subtract(kClinicUtcOffset);
+
 class _Appointments implements AppointmentRepository {
   final controller = StreamController<List<Appointment>>.broadcast();
   int subscriptions = 0;
+  ClinicSettings? clinic;
+  bool clinicFails = false;
+
+  @override
+  Future<ClinicSettings?> getClinicSettings() async {
+    if (clinicFails) throw Exception('offline');
+    return clinic;
+  }
 
   @override
   Stream<List<Appointment>> getAppointments() {
@@ -32,10 +45,10 @@ class _Appointments implements AppointmentRepository {
 }
 
 void main() {
-  final now = DateTime(2026, 11, 15, 10, 0);
+  final now = _myt(2026, 11, 15, 10);
 
   group('nextAppointmentOf', () {
-    test('earliest confirmed appointment that has not started', () {
+    test('earliest confirmed appointment that has not ended', () {
       final next = HomeBloc.nextAppointmentOf([
         _appt('later', DateTime(2026, 11, 20), '09:00:00'),
         _appt('soon', DateTime(2026, 11, 16), '14:00:00'),
@@ -44,12 +57,21 @@ void main() {
       expect(next!.id, 'soon');
     });
 
-    test('earlier today has passed; later today is next', () {
+    test('earlier today has ended; later today is next', () {
       final next = HomeBloc.nextAppointmentOf([
         _appt('this-morning', DateTime(2026, 11, 15), '09:00:00'),
         _appt('this-afternoon', DateTime(2026, 11, 15), '15:00:00'),
       ], now);
-      expect(next!.id, 'this-afternoon');
+      expect(next!.id, 'this-afternoon', reason: '09:00 ended at 10:00');
+    });
+
+    test('in progress stays next until it ends (decision AQ)', () {
+      final appts = [
+        _appt('ten', DateTime(2026, 11, 15), '10:00:00'),
+        _appt('later', DateTime(2026, 11, 16), '09:00:00'),
+      ];
+      expect(HomeBloc.nextAppointmentOf(appts, _myt(2026, 11, 15, 10, 30))!.id, 'ten');
+      expect(HomeBloc.nextAppointmentOf(appts, _myt(2026, 11, 15, 11))!.id, 'later');
     });
 
     test('cancelled and completed appointments are skipped', () {
@@ -69,13 +91,10 @@ void main() {
       );
     });
 
-    test('HH:MM and HH:MM:SS both work; an unreadable time counts as midnight', () {
-      expect(HomeBloc.startOf(_appt('a', DateTime(2026, 11, 16), '14:30')),
-          DateTime(2026, 11, 16, 14, 30));
-      expect(HomeBloc.startOf(_appt('b', DateTime(2026, 11, 16), '14:30:00')),
-          DateTime(2026, 11, 16, 14, 30));
-      expect(HomeBloc.startOf(_appt('c', DateTime(2026, 11, 16), 'soon')),
-          DateTime(2026, 11, 16));
+    test('startOf: clinic time (+08:00); HH:MM, HH:MM:SS, unreadable = midnight', () {
+      expect(HomeBloc.startOf(_appt('a', DateTime(2026, 11, 16), '14:30')), _myt(2026, 11, 16, 14, 30));
+      expect(HomeBloc.startOf(_appt('b', DateTime(2026, 11, 16), '14:30:00')), _myt(2026, 11, 16, 14, 30));
+      expect(HomeBloc.startOf(_appt('c', DateTime(2026, 11, 16), 'soon')), _myt(2026, 11, 16, 0));
     });
   });
 
@@ -119,6 +138,18 @@ void main() {
       await pumpEventQueue();
       expect(bloc.state.nextAppointment, isNull);
       expect(bloc.state.status, isNot(HomeStatus.failure));
+    });
+
+    test('loads the clinic details; a failure keeps the last ones', () async {
+      appointments.clinic = const ClinicSettings(name: 'Demo Clinic', phone: '+60 3-0000 0000');
+      bloc.add(const HomeRefreshRequested());
+      await pumpEventQueue();
+      expect(bloc.state.clinic?.name, 'Demo Clinic');
+
+      appointments.clinicFails = true;
+      bloc.add(const HomeRefreshRequested());
+      await pumpEventQueue();
+      expect(bloc.state.clinic?.name, 'Demo Clinic');
     });
 
     test('HomeRefreshRequested re-subscribes to appointments', () async {

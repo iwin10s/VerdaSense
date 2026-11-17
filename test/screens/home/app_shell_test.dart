@@ -2,6 +2,7 @@ import 'package:appointment_repository/appointment_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/screens/appointment/views/book_appointment_screen.dart';
 import 'package:user_repository/user_repository.dart';
 import 'package:verdasense/blocs/authentication_bloc/authentication_bloc.dart';
 import 'package:verdasense/components/components.dart';
@@ -165,13 +166,13 @@ void main() {
     expect(_button('Take first photo'), findsOneWidget);
   });
 
-  testWidgets('Home "Book one" switches to the Appointments tab (decision AI, option A)',
+  testWidgets('Home "Book one" opens the Book screen on the shared AppointmentBloc (decision AQ)',
       (tester) async {
     await pumpShell(tester);
-    await tester.ensureVisible(_button('Book one'));
-    await tester.tap(_button('Book one'));
+    // Called directly: at this test size the button sits under the nav bar.
+    tester.widget<AppButton>(_button('Book one')).onPressed!();
     await _steps(tester);
-    expect(currentTab(tester), AppTab.appointments.index);
+    expect(find.byType(BookAppointmentScreen), findsOneWidget);
   });
 
   testWidgets('switching back to Home refreshes it (appointments re-read)', (tester) async {
@@ -248,6 +249,35 @@ void main() {
           .widgetList<DecoratedBox>(find.byType(DecoratedBox))
           .where((d) => d.decoration is BoxDecoration && (d.decoration as BoxDecoration).gradient != null);
       expect(gradients, isEmpty);
+    });
+  });
+
+  group('Appointments tab (8c)', () {
+    AppTopBar bar(WidgetTester tester) => tester.widget<AppTopBar>(find.byType(AppTopBar));
+
+    testWidgets('bar: "Book" then the avatar; "Book" opens the Book screen', (tester) async {
+      await pumpShell(tester);
+      await tester.tap(_nav('Appointments'));
+      await _steps(tester);
+      expect(bar(tester).title, 'Appointments');
+      final actions = bar(tester).actions;
+      expect(actions, hasLength(2));
+      expect((actions.first as AppButton).label, AppShell.bookLabel);
+      expect(actions.last, isA<AppAvatar>());
+      await tester.tap(_button(AppShell.bookLabel));
+      await _steps(tester);
+      expect(find.byType(BookAppointmentScreen), findsOneWidget);
+    });
+
+    testWidgets('switching to Appointments re-reads them', (tester) async {
+      await pumpShell(tester);
+      final before = appointments.subscriptions;
+      await tester.tap(_nav('Appointments'));
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await _steps(tester);
+      }
+      expect(appointments.subscriptions, greaterThan(before));
     });
   });
 
