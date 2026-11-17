@@ -2,9 +2,13 @@
 
 Run before each release build. The first real-device test also counts as a release check.
 
-## Tomorrow's to-do (19 Nov 2026)
+## Tomorrow's to-do (18 Nov 2026)
+In this order:
 - [ ] **Performance 6a: shell built 3× at launch; make Analysis/Dashboard starts idempotent; expect 4 streams.** Log auth state changes and AppShell create/dispose to find why the shell is built more than once, fix it, and make a repeated `AnalysisStarted` / `DashboardStarted` a no-op while already subscribed (reset on sign-out). Shell test: 4 `getWounds` calls at launch and after sign-out + sign-in. Re-run the perf script; expect 4 streams and 4 sign requests at launch. Plan first, no repository interface change.
-- [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `9451b3c`.
+- [ ] **Profile restyle** (Stitch "Profile", fetched fresh; plan first). Last screen before the upload flow.
+- [ ] **iPhone SE at the largest text size + VoiceOver, whole app including Profile.** Covers the "Final full-flow test" items below (incl. 8c Home "Book one" above the bottom nav).
+- [ ] **Privacy page + publish the Google OAuth app.** The OAuth item under Pending: GitHub Pages homepage + privacy notice (PDPA wording), Branding URLs, publish, new refresh token.
+- [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `8c644ee`.
 
 ## Pending
 - [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: <date>.
@@ -24,7 +28,7 @@ Run the whole app end to end on iPhone SE (smallest screen) and a large iPhone, 
   - **Repeated per screen stream:** Home, Wounds, Analysis, Progress and each wound's Compare tab open their own `getWounds()` stream, and each re-signs everything (also on every refresh).
   - **Signing missing files:** older checks have no tissue map or mask, but their links are still requested and wait for a "not found" error.
   - **Comparison overlays signed one by one** in `getComparisons()`.
-  - **Progress (17–18 Nov 2026):** steps 1–5 done (`9451b3c`): timing log (debug only, `lib/diagnostics/perf_log.dart`, removed in the cleanup step); lists sign photos only in one batch `createSignedUrls` request; `signLayers` signs the shown check (outline + tissue map), the two compared checks and the picker's outline check in one request each; missing files → null. Measured on iPhone 17, account A (24 checks), debug build:
+  - **Progress (17–18 Nov 2026):** steps 1–5 done (`8c644ee`): timing log (debug only, `lib/diagnostics/perf_log.dart`, removed in the cleanup step); lists sign photos only in one batch `createSignedUrls` request; `signLayers` signs the shown check (outline + tissue map), the two compared checks and the picker's outline check in one request each; missing files → null. Measured on iPhone 17, account A (24 checks), debug build:
 
     | Screen (warm) | Before | After |
     |---|---|---|
