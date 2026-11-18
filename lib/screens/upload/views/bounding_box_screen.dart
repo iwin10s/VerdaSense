@@ -2,9 +2,11 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:verdasense/theme/app_typography.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:verdasense/components/confirm_button.dart';
-import 'package:verdasense/components/my_app_bar.dart';
+import 'package:verdasense/screens/upload/views/analysing_screen.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 
@@ -20,6 +22,13 @@ class BoundingBoxScreen extends StatefulWidget {
   static const Key canvasKey = ValueKey('mark-canvas');
   static const Key submitKey = ValueKey('mark-submit');
 
+  static const String title = 'Mark the wound';
+  static const String stepSubtitle = 'Step 3 of 4';
+  static const String drawPrompt = 'Draw a box slightly larger than the wound';
+  static String analyseLabel(int boxes) => 'Analyse $boxes wound region${boxes == 1 ? '' : 's'}';
+  static String regionsLabel(int boxes) => '$boxes wound region${boxes == 1 ? '' : 's'}';
+
+
   @override
   State<BoundingBoxScreen> createState() => _BoundingBoxScreenState();
 }
@@ -34,28 +43,30 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const MyAppBar(title: "Mark Wound Regions", actions: [UploadCloseButton()]),
+      appBar: const MyAppBar(
+        title: BoundingBoxScreen.title,
+        subtitle: BoundingBoxScreen.stepSubtitle,
+        actions: [UploadCloseButton()],
+      ),
       // FIX: Move button to bottomNavigationBar to prevent overlap
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: BlocConsumer<UploadBloc, UploadState>(
-            listener: (context, state) async {
-              if (state.status == UploadStatus.success) {
-                await _showSuccessDialog(context);
-              } else if (state.status == UploadStatus.error) {
-                _showErrorDialog(context, state.errorMessage);
-              }
-            },
+          child: BlocBuilder<UploadBloc, UploadState>(
             builder: (context, state) {
-              return ConfirmButton(
-                key: BoundingBoxScreen.submitKey,
-                label: _boxes.isEmpty ? 'Draw wound region' : 'Complete ${_boxes.length} wound region${_boxes.length != 1 ? 's' : ''}',
-                icon: Icons.check,
-                isLoading: state.status == UploadStatus.saving,
-                onPressed: _boxes.isEmpty ? null : () {
-                  context.read<UploadBloc>().add(UploadSaved(_boxes));
-                },
+              final saving = state.status == UploadStatus.saving;
+              // Held at 48 (§7): the button's height sets the body size
+              // that is sent as the UI image size.
+              return SizedBox(
+                height: 48,
+                child: AppButton(
+                  key: BoundingBoxScreen.submitKey,
+                  label: _boxes.isEmpty ? BoundingBoxScreen.drawPrompt : BoundingBoxScreen.analyseLabel(_boxes.length),
+                  isLoading: saving,
+                  // Repeat taps while saving do nothing (UploadBloc ignores
+                  // a second save too).
+                  onPressed: _boxes.isEmpty || saving ? null : () => _analyse(context),
+                ),
               );
             },
           ),
@@ -141,9 +152,9 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                     right: 16,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(16)),
-                      child: Text('${_boxes.length} wound region${_boxes.length != 1 ? 's' : ''}',
-                        style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
+                      child: Text(BoundingBoxScreen.regionsLabel(_boxes.length),
+                        style: AppTypography.labelMd.copyWith(color: AppColors.onPrimary, fontSize: 14)),
                     ),
                   ),
                 ],
@@ -155,34 +166,15 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
     );
   }
 
-  Future<void> _showSuccessDialog(BuildContext context) async {
-    return showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Analysis Ready'),
-        content: const Text("The wound segmentation is successful. You'll see the results for this wound next."),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              widget.onAnalysisRequested();
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showErrorDialog(BuildContext context, String? message) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Error'),
-        content: Text(message ?? 'An unexpected error occurred.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-      ),
+  /// Opens Analyse, which sends these boxes (decision AU). Once it's open
+  /// this screen isn't the current route, so a repeat tap does nothing.
+  void _analyse(BuildContext context) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    AnalysingScreen.open(
+      context,
+      context.read<UploadBloc>(),
+      boxes: List.of(_boxes),
+      onAnalysisRequested: widget.onAnalysisRequested,
     );
   }
 
@@ -211,10 +203,11 @@ class _BoxPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (boxes.isEmpty) return;
-    final fillPaint = Paint()..color = Colors.blueAccent.withValues(alpha: 0.3)..style = PaintingStyle.fill;
-    final strokePaint = Paint()..color = Colors.blue.shade900..style = PaintingStyle.stroke..strokeWidth = 2;
-    final delBg = Paint()..color = Colors.red..style = PaintingStyle.fill;
-    final xStroke = Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round;
+    // Colours only (§7): geometry below is unchanged.
+    final fillPaint = Paint()..color = AppColors.primary.withValues(alpha: 0.2)..style = PaintingStyle.fill;
+    final strokePaint = Paint()..color = AppColors.primary..style = PaintingStyle.stroke..strokeWidth = 2;
+    final delBg = Paint()..color = AppColors.danger..style = PaintingStyle.fill;
+    final xStroke = Paint()..color = AppColors.onPrimary..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round;
 
     for (final box in boxes) {
       canvas.drawRect(box, fillPaint);

@@ -44,7 +44,7 @@ const Size _surface = Size(393, 852);
 
 /// Pre-redesign values that must never change.
 const double _appBarHeight = kToolbarHeight + 1; // MyAppBar.preferredSize
-const double _boundingBoxButtonHeight = 48; // ConfirmButton
+const double _boundingBoxButtonHeight = 48; // bottom AppButton, held at 48
 const double _referenceButtonHeight = 54; // reference_object.dart bottom button
 
 class _Layout {
@@ -101,7 +101,13 @@ Future<_Layout> _pump(
 
   return _Layout(
     tester.getRect(inScreen(find.byType(AppBar))),
-    inScreen(find.byType(ElevatedButton)).evaluate().map((e) => tester.getRect(find.byWidget(e.widget))).toList(),
+    // The bottom action button, by its stable key (it was an ElevatedButton
+    // before the upload restyle, decision AU; the rect checks are unchanged).
+    [BoundingBoxScreen.submitKey, ReferenceObjectScreen.actionKey]
+        .map(find.byKey)
+        .where((f) => inScreen(f).evaluate().isNotEmpty)
+        .map((f) => tester.getRect(inScreen(f)))
+        .toList(),
     inScreen(find.byType(LayoutBuilder)).evaluate().map((e) => tester.getRect(find.byWidget(e.widget))).toList(),
   );
 }

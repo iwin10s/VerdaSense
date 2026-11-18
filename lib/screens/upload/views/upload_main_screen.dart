@@ -2,225 +2,262 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:verdasense/screens/upload/upload_routes.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:verdasense/components/action_card.dart';
+
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
+import 'package:verdasense/screens/upload/widgets/capture_tips_list.dart';
 import 'package:verdasense/screens/wound_detail/views/wound_detail_screen.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 
-// Step 1 of the upload flow: two actions (Capture or Upload) and a tips
-// section. Pushed by openUploadFlow (upload_flow.dart), which provides the
-// UploadBloc and the app bar.
+/// Picks a gallery photo; returns its path or null (injectable for tests).
+typedef PickGalleryPhoto = Future<String?> Function();
+
+Future<String?> _pickFromGallery() async => (await ImagePicker().pickImage(source: ImageSource.gallery))?.path;
+
+/// Step 1 of 4: Choose (Stitch "New Wound Check — Step 1 of 3", decision AU).
+/// Which wound (optional; none saves as "Unnamed wound"), then camera or
+/// gallery, then tips. Pushed by openUploadFlow, which provides the
+/// UploadBloc and the app bar.
 class UploadMainScreen extends StatelessWidget {
-  const UploadMainScreen({super.key});
+  const UploadMainScreen({super.key, this.pickGalleryPhoto = _pickFromGallery});
 
-  @override
-  Widget build(BuildContext context) => const _UploadMainView();
-}
+  final PickGalleryPhoto pickGalleryPhoto;
 
-class _UploadMainView extends StatelessWidget {
-  const _UploadMainView();
+  static const String stepLabel = 'Choose';
+  static const String whichWoundTitle = 'Which wound?';
+  static const String whichWoundSheetTitle = 'Choose a wound';
+  static const String addWoundLabel = 'Add a new wound';
+  static const String addWoundTitle = 'Add a wound';
+  static const String addWoundField = 'Wound name';
+  static const String addWoundHint = 'e.g. Left leg';
+  static const String addWoundError = 'Enter a name.';
+  static const String addLabel = 'Add';
+  static const String cancelLabel = 'Cancel';
+  static const String photoHeader = 'Add a photo';
+  static const String cameraTitle = 'Take a photo';
+  static const String cameraSubtitle = 'Use your camera';
+  static const String galleryTitle = 'Choose from gallery';
+  static const String gallerySubtitle = 'Use a photo you already have';
+  static const String galleryFailed = "Couldn't open your photos.";
+  static const String tipsTitle = 'Tips for a good measurement';
+  static const List<CaptureTip> tips = [
+    CaptureTip(icon: Icons.wb_sunny_outlined, title: 'Good, even light', description: 'Avoid shadows and flash glare.'),
+    CaptureTip(
+      icon: Icons.stay_current_portrait,
+      title: 'Phone parallel to the skin',
+      description: 'Hold the phone straight above the wound.',
+    ),
+    CaptureTip(
+      icon: Icons.straighten,
+      title: 'A ruler or an object of known length',
+      description: "Place it next to the wound, inside the photo. You'll mark its length in the next step.",
+    ),
+    CaptureTip(icon: Icons.back_hand_outlined, title: 'Hold still', description: 'A sharp photo measures better.'),
+  ];
 
-  void _showAddCategoryDialog(BuildContext context) {
-    final controller = TextEditingController();
-    showDialog(
+  /// Success: refresh (realtime is off), close the flow, and open the wound
+  /// detail container for the saved site on its Latest tab.
+  static void _navigateToAnalysis(BuildContext context) {
+    final site = context.read<UploadBloc>().state.woundType ?? kDefaultWoundSite;
+    context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
+    context.read<DashboardBloc>().add(const DashboardRefreshRequested());
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => WoundDetailScreen(woundSite: site)));
+  }
+
+  void _openCamera(BuildContext context) {
+    final bloc = context.read<UploadBloc>()..add(const UploadSourceSelected(UploadSource.camera));
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: CaptureScreen(onAnalysisRequested: () => _navigateToAnalysis(context)),
+      ),
+    ));
+  }
+
+  Future<void> _openGallery(BuildContext context) async {
+    final bloc = context.read<UploadBloc>()..add(const UploadSourceSelected(UploadSource.gallery));
+    final messenger = ScaffoldMessenger.of(context);
+    String? path;
+    try {
+      path = await pickGalleryPhoto();
+    } catch (_) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text(galleryFailed)));
+      return;
+    }
+    if (path == null || !context.mounted) return;
+    bloc.add(UploadImageCaptured(File(path)));
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: kSetScaleRoute),
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: ReferenceObjectScreen(onAnalysisRequested: () => _navigateToAnalysis(context)),
+      ),
+    ));
+  }
+
+  Future<void> _chooseWound(BuildContext context) {
+    final bloc = context.read<UploadBloc>();
+    return showAppSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add New Wound Type'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(hintText: 'e.g. Leg Wound, Burn'),
-          autofocus: true,
+      builder: (sheetContext) => BlocProvider.value(
+        value: bloc,
+        child: BlocBuilder<UploadBloc, UploadState>(
+          builder: (sheetContext, state) => AppSheet(
+            title: whichWoundSheetTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final site in state.categories)
+                  ListRow(
+                    title: woundSiteLabel(site),
+                    leading: const Icon(Icons.location_on_outlined),
+                    showChevron: false,
+                    trailing: site == state.woundType
+                        ? const Icon(Icons.check, color: AppColors.primary, semanticLabel: 'Selected')
+                        : null,
+                    onTap: () {
+                      bloc.add(UploadWoundTypeSet(site));
+                      Navigator.of(sheetContext).pop();
+                    },
+                  ),
+                ListRow(
+                  title: addWoundLabel,
+                  leading: const Icon(Icons.add),
+                  showChevron: false,
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await _addWound(context);
+                  },
+                ),
+              ],
+            ),
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final val = controller.text.trim();
-              if (val.isNotEmpty) {
-                context.read<UploadBloc>().add(UploadCategoryAdded(val));
-              }
-              Navigator.pop(dialogContext);
-            },
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
   }
 
+  Future<void> _addWound(BuildContext context) async {
+    final bloc = context.read<UploadBloc>();
+    final name = await showAppDialog<String>(context: context, builder: (_) => const _AddWoundDialog());
+    if (name != null) bloc.add(UploadCategoryAdded(name));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width * 0.85;
-
-    // Success: refresh (realtime is off), close the flow, and open the
-    // wound detail container for the saved site on its Latest tab.
-    void navigateToAnalysis() {
-      final site = context.read<UploadBloc>().state.woundType ?? kDefaultWoundSite;
-      context.read<AnalysisBloc>().add(const AnalysisRefreshRequested());
-      context.read<DashboardBloc>().add(const DashboardRefreshRequested());
-      final navigator = Navigator.of(context);
-      navigator.popUntil((route) => route.isFirst);
-      navigator.push(
-        MaterialPageRoute<void>(builder: (_) => WoundDetailScreen(woundSite: site)),
-      );
-    }
-
     return BlocBuilder<UploadBloc, UploadState>(
       builder: (context, state) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Wound Category',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-              const SizedBox(height: 8),
-              Row(
+        return ListView(
+          padding: const EdgeInsets.all(AppSpacing.pageMargin),
+          children: [
+            const StepProgressHeader(step: 1, totalSteps: 4, stepLabel: stepLabel),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(title: whichWoundTitle),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SelectChip(
+                key: const ValueKey('upload-which-wound'),
+                label: woundSiteLabel(state.woundType ?? kDefaultWoundSite),
+                icon: Icons.location_on_outlined,
+                onTap: () => _chooseWound(context),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(title: photoHeader, style: SectionHeaderStyle.overline),
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              padding: AppCardPadding.none,
+              child: Column(
                 children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: state.categories.contains(state.woundType) ? state.woundType : null,
-                      hint: const Text('Select category'),
-                      decoration: InputDecoration(
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      ),
-                      items: state.categories.map((cat) {
-                        return DropdownMenuItem(value: cat, child: Text(cat));
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          context.read<UploadBloc>().add(UploadWoundTypeSet(val));
-                        }
-                      },
-                    ),
+                  ListRow(
+                    title: cameraTitle,
+                    subtitle: cameraSubtitle,
+                    leading: const IconTile(icon: Icons.photo_camera_outlined, size: IconTileSize.sm),
+                    onTap: () => _openCamera(context),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => _showAddCategoryDialog(context),
-                    style: ElevatedButton.styleFrom(
-                      shape: const CircleBorder(),
-                      padding: const EdgeInsets.all(12),
-                      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                    ),
-                    child: const Icon(Icons.add, color: Colors.white),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: AppSpacing.md,
+                    endIndent: AppSpacing.md,
+                    color: AppColors.divider,
+                  ),
+                  ListRow(
+                    title: galleryTitle,
+                    subtitle: gallerySubtitle,
+                    leading: const IconTile(icon: Icons.photo_library_outlined, size: IconTileSize.sm),
+                    onTap: () => _openGallery(context),
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Center(
-                    child: SizedBox(
-                      width: width,
-                      child: ActionCard(
-                        icon: Icons.camera_alt,
-                        title: 'Capture New Image',
-                        caption: "Use your device's camera to take a new photo of the wound.",
-                        onTap: () async {
-                          context.read<UploadBloc>().add(const UploadSourceSelected(UploadSource.camera));
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => BlocProvider.value(
-                                value: context.read<UploadBloc>(),
-                                child: CaptureScreen(onAnalysisRequested: navigateToAnalysis),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Center(
-                    child: SizedBox(
-                      width: width,
-                      child: ActionCard(
-                        icon: Icons.photo_library,
-                        title: 'Upload From Gallery',
-                        caption: "Select a wound image from your photo gallery for analysis.",
-                        onTap: () async {
-                          context.read<UploadBloc>().add(const UploadSourceSelected(UploadSource.gallery));
-                          final picker = ImagePicker();
-                          final picked = await picker.pickImage(source: ImageSource.gallery);
-                          if (picked == null) return;
-                          if (!context.mounted) return;
-                          context.read<UploadBloc>().add(UploadImageCaptured(File(picked.path)));
-                          if (!context.mounted) return;
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => BlocProvider.value(
-                                value: context.read<UploadBloc>(),
-                                child: ReferenceObjectScreen(onAnalysisRequested: navigateToAnalysis),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              const Text('Tips: ', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
-              const SizedBox(height: 8),
-              _TipsCard(
-                tips: const [
-                  'Ensure good lighting and avoid shadows.',
-                  'Keep the camera parallel to the wound surface.',
-                  'Avoid motion blur, hold steadily while capturing.',
-                ],
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const CaptureTipsList(title: tipsTitle, tips: tips),
+          ],
         );
       },
     );
   }
 }
 
-class _TipsCard extends StatelessWidget {
-  final List<String> tips;
-  const _TipsCard({required this.tips});
+/// "Add a wound": a name, required.
+class _AddWoundDialog extends StatefulWidget {
+  const _AddWoundDialog();
+
+  @override
+  State<_AddWoundDialog> createState() => _AddWoundDialogState();
+}
+
+class _AddWoundDialogState extends State<_AddWoundDialog> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = UploadMainScreen.addWoundError);
+      return;
+    }
+    Navigator.of(context).pop(name);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2)),
-        ],
+    return AppDialog(
+      title: UploadMainScreen.addWoundTitle,
+      content: AppTextField(
+        controller: _name,
+        label: UploadMainScreen.addWoundField,
+        hint: UploadMainScreen.addWoundHint,
+        errorText: _error,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _add(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final tip in tips)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('•  '),
-                  Expanded(child: Text(tip)),
-                ],
-              ),
-            ),
-        ],
+      primaryAction: AppButton(label: UploadMainScreen.addLabel, onPressed: _add),
+      secondaryAction: AppButton(
+        label: UploadMainScreen.cancelLabel,
+        variant: AppButtonVariant.text,
+        onPressed: () => Navigator.of(context).pop(),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/upload/widgets/length_input_dialog.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_theme.dart';
@@ -32,7 +33,7 @@ void main() {
   Future<void> enterAndOk(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
     await tester.pump();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.byKey(LengthInputDialog.confirmKey));
     await tester.pumpAndSettle();
   }
 
@@ -59,7 +60,7 @@ void main() {
     await tester.pump();
     expect(find.text(LengthInputDialog.errorText), findsNothing, reason: 'clears on valid input');
 
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.byKey(LengthInputDialog.confirmKey));
     await tester.pumpAndSettle();
     expect(find.text('Enter real-world length'), findsNothing);
     expect(results, [5.0]);
@@ -72,7 +73,7 @@ void main() {
 
     results = await open(tester, initial: 3);
     expect(find.text('3.0'), findsOneWidget, reason: 'previous length pre-filled');
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.byWidgetPredicate((w) => w is AppButton && w.label == LengthInputDialog.cancelLabel));
     await tester.pumpAndSettle();
     expect(results, [null]);
   });

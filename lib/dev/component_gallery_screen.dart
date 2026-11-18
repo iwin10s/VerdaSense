@@ -64,6 +64,7 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _ImageFrameSection(),
         _SelectChipSection(),
         _StatTileSection(),
+        _StepProgressHeaderSection(),
         _AppointmentCardSection(),
         _ThemeSections(),
       ],
@@ -2007,6 +2008,24 @@ class _SwitchDemoState extends State<_SwitchDemo> {
       Text(_on ? 'On' : 'Off'),
     ],
   );
+}
+
+// ---------------------------------------------------------- StepProgressHeader
+
+class _StepProgressHeaderSection extends StatelessWidget {
+  const _StepProgressHeaderSection();
+
+  @override
+  Widget build(BuildContext context) => const _GallerySection('StepProgressHeader', [
+        _Label('First step'),
+        StepProgressHeader(step: 1, totalSteps: 4, stepLabel: 'Choose'),
+        _Label('Middle step'),
+        StepProgressHeader(step: 2, totalSteps: 4, stepLabel: 'Set scale'),
+        _Label('Last step'),
+        StepProgressHeader(step: 4, totalSteps: 4, stepLabel: 'Analyse'),
+        _Label('Long label (wraps)'),
+        StepProgressHeader(step: 3, totalSteps: 4, stepLabel: 'Mark the wound and every other region you want measured'),
+      ]);
 }
 
 // ---------------------------------------------------------------- SelectChip

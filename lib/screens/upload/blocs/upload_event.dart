@@ -94,3 +94,36 @@ class UploadCategoryAdded extends UploadEvent {
   @override
   List<Object?> get props => [category];
 }
+
+/// Analyse: "Try again" after an error. Re-saves the held AI result when the
+/// save failed (no second Space call); otherwise re-sends the same photo and
+/// boxes (decision AU).
+class UploadRetryRequested extends UploadEvent {
+  const UploadRetryRequested();
+}
+
+/// Scale warning: "Save anyway".
+class UploadScaleWarningAccepted extends UploadEvent {
+  const UploadScaleWarningAccepted();
+}
+
+/// Scale warning: "Redraw reference line" (the AI result is kept).
+class UploadScaleRedrawRequested extends UploadEvent {
+  const UploadScaleRedrawRequested();
+}
+
+/// Set scale after a redraw: the new scale. Re-runs the check, then saves
+/// the held result with it (no second Space call).
+class UploadScaleRedrawConfirmed extends UploadEvent {
+  final double pixelsPerCm;
+  const UploadScaleRedrawConfirmed(this.pixelsPerCm);
+
+  @override
+  List<Object?> get props => [pixelsPerCm];
+}
+
+/// "Retake photo": back to Step 1 with the wound site kept; everything about
+/// the photo is cleared.
+class UploadRetakeRequested extends UploadEvent {
+  const UploadRetakeRequested();
+}

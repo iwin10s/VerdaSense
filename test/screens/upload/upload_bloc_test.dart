@@ -138,6 +138,22 @@ void main() {
     expect((box.x, box.y, box.width, box.height), (10.0, 10.0, 10.0, 20.0));
   });
 
+  test('double submit: a second save while the first runs is ignored (decision AU)', () async {
+    final start = states.length;
+    bloc
+      ..add(const UploadSaved([Rect.fromLTRB(100, 100, 200, 300)]))
+      ..add(const UploadSaved([Rect.fromLTRB(100, 100, 200, 300)]));
+    for (var i = 0; i < 40 && !states.sublist(start).any((s) => s.status == UploadStatus.success); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(repo.segmentationCalls, hasLength(1), reason: 'the Space is called once');
+    expect(repo.saveCalls, hasLength(1));
+    final run = states.sublist(start).map((s) => s.status).toList();
+    expect(run.where((s) => s == UploadStatus.success), hasLength(1));
+    expect(run, isNot(contains(UploadStatus.error)));
+  });
+
   test('a mix: only the boxes on the photo reach the repository, clamped', () async {
     await save(const [
       Rect.fromLTRB(-90, -90, -10, -10), // outside → dropped
@@ -169,4 +185,5 @@ Future<ImageInfo> _resolve(ImageProvider provider) {
   }, onError: (e, st) => completer.completeError(e, st));
   stream.addListener(listener);
   return completer.future;
+
 }

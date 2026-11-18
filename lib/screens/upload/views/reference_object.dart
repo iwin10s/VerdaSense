@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:verdasense/theme/app_typography.dart';
+import 'package:verdasense/theme/app_colors.dart';
+import 'package:verdasense/components/components.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:verdasense/components/my_app_bar.dart';
 import 'package:verdasense/measurement/measurement.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
+import 'package:verdasense/screens/upload/views/analysing_screen.dart';
 import 'package:verdasense/screens/upload/views/bounding_box_screen.dart';
 import 'package:verdasense/screens/upload/widgets/length_input_dialog.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
@@ -15,6 +18,17 @@ class ReferenceObjectScreen extends StatefulWidget {
   static const Key drawModeKey = ValueKey('reference-draw-mode');
   static const Key canvasKey = ValueKey('reference-canvas');
   static const Key actionKey = ValueKey('reference-action');
+
+  static const String title = 'Set the scale';
+  static const String stepSubtitle = 'Step 2 of 4';
+  static const String switchToDrawLabel = 'Tap Draw, then mark the ruler';
+  static const String redrawLabel = 'Tap Draw, then mark the ruler again';
+  static const String drawLineLabel = 'Draw along the ruler or object';
+  static const String enterLengthLabel = 'Enter its length (cm)';
+  static const String confirmScaleLabel = 'Confirm scale';
+  static const String zoomLabel = 'Zoom';
+  static const String drawLabel = 'Draw';
+  static const String resetLabel = 'Start again';
 
   final VoidCallback onAnalysisRequested;
   
@@ -65,9 +79,12 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
 
   // --- Button Label Logic ---
   String get _bottomButtonLabel {
-    if (_pixelsPerCm != null) return "Confirm Scale";
-    if (_startPoint != null && _endPoint != null) return "Enter real-world length (cm)";
-    return _isLocked ? "Draw a line" : "Switch to Draw Mode";
+    if (_pixelsPerCm != null) return ReferenceObjectScreen.confirmScaleLabel;
+    if (_startPoint != null && _endPoint != null) return ReferenceObjectScreen.enterLengthLabel;
+    if (_isLocked) return ReferenceObjectScreen.drawLineLabel;
+    return context.read<UploadBloc>().state.status == UploadStatus.redrawingScale
+        ? ReferenceObjectScreen.redrawLabel
+        : ReferenceObjectScreen.switchToDrawLabel;
   }
 
   // --- Button Action Logic ---
@@ -88,8 +105,20 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
     final bool isFinalized = _pixelsPerCm != null;
 
     return Scaffold(
-      appBar: const MyAppBar(title: "Mark Reference Object", actions: [UploadCloseButton()]),
-      body: Column(
+      appBar: const MyAppBar(
+        title: ReferenceObjectScreen.title,
+        subtitle: ReferenceObjectScreen.stepSubtitle,
+        actions: [UploadCloseButton()],
+      ),
+      body: BlocListener<UploadBloc, UploadState>(
+        listenWhen: (prev, curr) =>
+            prev.status != curr.status && curr.status == UploadStatus.redrawingScale,
+        // "Redraw reference line": start again on this screen.
+        listener: (context, state) {
+          _resetAll();
+          _resetZoom();
+        },
+        child: Column(
         children: [
           Expanded(
             child: BlocBuilder<UploadBloc, UploadState>(
@@ -115,7 +144,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                     return Container(
                       width: constraints.maxWidth,
                       height: constraints.maxHeight,
-                      color: Theme.of(context).colorScheme.surface,
+                      color: AppColors.surface,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
@@ -176,7 +205,7 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                               top: 20,
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.4),
+                                  color: AppColors.scrim,
                                   borderRadius: BorderRadius.circular(30),
                                 ),
                                 padding: const EdgeInsets.all(4),
@@ -185,14 +214,14 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                                   children: [
                                     _buildModeButton(
                                       icon: Icons.zoom_in,
-                                      label: "Zoom",
+                                      label: ReferenceObjectScreen.zoomLabel,
                                       isActive: !_isLocked,
                                       onTap: () => setState(() => _isLocked = false),
                                     ),
                                     _buildModeButton(
                                       key: ReferenceObjectScreen.drawModeKey,
                                       icon: Icons.edit,
-                                      label: "Draw",
+                                      label: ReferenceObjectScreen.drawLabel,
                                       isActive: _isLocked,
                                       onTap: () => setState(() => _isLocked = true),
                                     ),
@@ -207,13 +236,13 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.4),
+                                  color: AppColors.scrim,
                                   borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: Colors.white24),
+                                  border: Border.all(color: AppColors.onPrimary.withValues(alpha: 0.24)),
                                 ),
                                 child: Text(
                                   "Scale: 1px = ${(1 / _pixelsPerCm! * 10).toStringAsFixed(2)} mm",
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                  style: AppTypography.bodyMd.copyWith(color: AppColors.onPrimary, fontWeight: FontWeight.w600),
                                 ),
                               ),
                             ),
@@ -223,14 +252,15 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
                               top: 16,
                               right: 16,
                               child: Material(
-                                color: Theme.of(context).colorScheme.surface,
+                                color: AppColors.surface,
                                 shape: const CircleBorder(),
                                 child: IconButton(
                                   icon: const Icon(Icons.refresh),
+                                  tooltip: ReferenceObjectScreen.resetLabel,
                                   onPressed: _resetAll,
                                   style: IconButton.styleFrom(
-                                    backgroundColor: Colors.grey.shade300,
-                                    foregroundColor: Colors.black,
+                                    backgroundColor: AppColors.surfaceSubtle,
+                                    foregroundColor: AppColors.textBody,
                                     elevation: 2,
                                   ),
                                 ),
@@ -250,21 +280,15 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
             child: SizedBox(
               width: double.infinity,
               height: 54,
-              child: ElevatedButton(
+              child: AppButton(
                 key: ReferenceObjectScreen.actionKey,
+                label: _bottomButtonLabel,
                 onPressed: _getButtonAction(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  disabledBackgroundColor: Colors.grey.shade300,
-                  disabledForegroundColor: Colors.white70,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: Text(_bottomButtonLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -276,14 +300,17 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isActive ? Theme.of(context).colorScheme.primary : Colors.transparent,
+          color: isActive ? AppColors.primary : AppColors.transparent,
           borderRadius: BorderRadius.circular(25),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: isActive ? Colors.white : Colors.white70),
+            Icon(icon, size: 18, color: isActive ? AppColors.onPrimary : AppColors.onPrimary.withValues(alpha: 0.7)),
             const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: isActive ? Colors.white : Colors.white70, fontWeight: FontWeight.bold)),
+            Text(label, style: AppTypography.bodyMd.copyWith(
+              color: isActive ? AppColors.onPrimary : AppColors.onPrimary.withValues(alpha: 0.7),
+              fontWeight: FontWeight.w600,
+            )),
           ],
         ),
       ),
@@ -321,7 +348,19 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
   }
 
   void _navigateToNext() {
-    context.read<UploadBloc>().add(UploadReferenceScaleSet(_pixelsPerCm!));
+    final bloc = context.read<UploadBloc>();
+    // After "Redraw reference line": the AI result is held, so go straight
+    // to Analyse, which checks the new scale and saves (decision AU).
+    if (bloc.state.status == UploadStatus.redrawingScale) {
+      AnalysingScreen.open(
+        context,
+        bloc,
+        redrawnScale: _pixelsPerCm!,
+        onAnalysisRequested: widget.onAnalysisRequested,
+      );
+      return;
+    }
+    bloc.add(UploadReferenceScaleSet(_pixelsPerCm!));
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -346,8 +385,9 @@ class _ReferencePainter extends CustomPainter {
     if (startPoint == null || endPoint == null) return;
     final start = Offset(startPoint!.dx * scale, startPoint!.dy * scale);
     final end = Offset(endPoint!.dx * scale, endPoint!.dy * scale);
-    final dot = Paint()..color = Colors.redAccent..style = PaintingStyle.fill;
-    final line = Paint()..color = Colors.yellowAccent..strokeWidth = 3..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
+    // Deliberately high-contrast, not brand colours (§7, decided).
+    final dot = Paint()..color = AppColors.measurePoint..style = PaintingStyle.fill;
+    final line = Paint()..color = AppColors.measureLine..strokeWidth = 3..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
     canvas.drawCircle(start, 5, dot);
     canvas.drawCircle(end, 5, dot);
     canvas.drawLine(start, end, line);

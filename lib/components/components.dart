@@ -3,7 +3,6 @@
 /// (component_inventory.md §5).
 library;
 
-export 'action_card.dart';
 export 'app_avatar.dart';
 export 'app_bottom_nav.dart';
 export 'app_button.dart';
@@ -17,7 +16,6 @@ export 'area_delta_chip.dart';
 export 'area_trend_badge.dart';
 export 'brand_mark.dart';
 export 'check_list_row.dart';
-export 'confirm_button.dart';
 export 'doctor_note_card.dart';
 export 'formatters.dart';
 export 'full_screen_image_viewer.dart';
@@ -31,6 +29,7 @@ export 'section_header.dart';
 export 'segmented_control.dart';
 export 'select_chip.dart';
 export 'stat_tile.dart';
+export 'step_progress_header.dart';
 export 'state_view.dart';
 export 'status_chip.dart';
 export 'tissue_composition_bar.dart';

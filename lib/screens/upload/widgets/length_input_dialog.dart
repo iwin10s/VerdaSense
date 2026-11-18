@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 
-import 'package:verdasense/theme/app_colors.dart';
-import 'package:verdasense/theme/app_spacing.dart';
-import 'package:verdasense/theme/app_typography.dart';
+import 'package:verdasense/components/components.dart';
 
-/// Reference's "Enter real-world length" dialog (Batch T-b, decision AK).
+/// Set scale's "Enter real-world length" dialog (Batch T-b, decision AK;
+/// restyled to AppDialog + AppTextField, decision AU).
 ///
 /// Pops with the entered length (> 0, "," accepted as the decimal mark), or
 /// null on Cancel. Invalid input shows "Enter a length greater than 0 cm"
-/// with an icon and keeps the dialog open. Same look and rule as before T-b;
-/// only the error message is new.
+/// with an icon and keeps the dialog open. The rule is unchanged.
 class LengthInputDialog extends StatefulWidget {
   const LengthInputDialog({super.key, this.initialCm});
 
   final double? initialCm;
 
+  static const String title = 'Enter real-world length';
+  static const String message = 'How long is the line you drew, in centimetres?';
+  static const String fieldLabel = 'Length (cm)';
+  static const String confirmLabel = 'Use this length';
+  static const String cancelLabel = 'Cancel';
   static const String errorText = 'Enter a length greater than 0 cm';
 
   /// Stable keys for the measurement regression guard; keep through restyles.
@@ -42,56 +45,46 @@ class _LengthInputDialogState extends State<LengthInputDialog> {
     super.dispose();
   }
 
+  void _confirm() {
+    final val = LengthInputDialog.parse(_controller.text);
+    if (val == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, val);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text("Enter real-world length"),
-      content: TextField(
+    return AppDialog(
+      title: LengthInputDialog.title,
+      message: LengthInputDialog.message,
+      content: AppTextField(
         key: LengthInputDialog.fieldKey,
         controller: _controller,
-        autofocus: true,
+        label: LengthInputDialog.fieldLabel,
+        // Icon + text (AppTextField), so the error isn't shown by colour alone.
+        errorText: _invalid ? LengthInputDialog.errorText : null,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: TextInputAction.done,
         onChanged: (text) {
           // Clears as soon as the input is valid.
           if (_invalid && LengthInputDialog.parse(text) != null) {
             setState(() => _invalid = false);
           }
         },
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          labelText: "Length (cm)",
-          // Icon + text, so the error isn't shown by colour alone.
-          error: _invalid
-              ? Row(
-                  children: [
-                    const Icon(Icons.error_outline, size: 18, color: AppColors.danger),
-                    const SizedBox(width: AppSpacing.xs),
-                    Flexible(
-                      child: Text(
-                        LengthInputDialog.errorText,
-                        style: AppTypography.labelMd.copyWith(color: AppColors.danger),
-                      ),
-                    ),
-                  ],
-                )
-              : null,
-        ),
+        onSubmitted: (_) => _confirm(),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
-        ElevatedButton(
-          key: LengthInputDialog.confirmKey,
-          onPressed: () {
-            final val = LengthInputDialog.parse(_controller.text);
-            if (val == null) {
-              setState(() => _invalid = true);
-              return;
-            }
-            Navigator.pop(context, val);
-          },
-          child: const Text("OK"),
-        ),
-      ],
+      primaryAction: AppButton(
+        key: LengthInputDialog.confirmKey,
+        label: LengthInputDialog.confirmLabel,
+        onPressed: _confirm,
+      ),
+      secondaryAction: AppButton(
+        label: LengthInputDialog.cancelLabel,
+        variant: AppButtonVariant.text,
+        onPressed: () => Navigator.pop(context),
+      ),
     );
   }
 }
