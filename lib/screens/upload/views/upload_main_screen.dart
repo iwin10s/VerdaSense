@@ -10,6 +10,7 @@ import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
+import 'package:verdasense/screens/upload/gallery_photo.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
 import 'package:verdasense/screens/upload/views/reference_object.dart';
 import 'package:verdasense/screens/upload/widgets/capture_tips_list.dart';
@@ -22,14 +23,23 @@ typedef PickGalleryPhoto = Future<String?> Function();
 
 Future<String?> _pickFromGallery() async => (await ImagePicker().pickImage(source: ImageSource.gallery))?.path;
 
+/// Makes a picked photo usable; throws [UnsupportedPhotoFormat]. Calls
+/// [onConverting] when a slow conversion starts (injectable for tests).
+typedef PrepareGalleryPhoto = Future<String> Function(String path, {void Function()? onConverting});
+
+/// On Android, non-JPEG/PNG photos are re-encoded or refused (decision AV).
+Future<String> _prepare(String path, {void Function()? onConverting}) =>
+    prepareGalleryPhoto(path, isAndroid: Platform.isAndroid, onConverting: onConverting);
+
 /// Step 1 of 4: Choose (Stitch "New Wound Check — Step 1 of 3", decision AU).
 /// Which wound (optional; none saves as "Unnamed wound"), then camera or
 /// gallery, then tips. Pushed by openUploadFlow, which provides the
 /// UploadBloc and the app bar.
 class UploadMainScreen extends StatelessWidget {
-  const UploadMainScreen({super.key, this.pickGalleryPhoto = _pickFromGallery});
+  const UploadMainScreen({super.key, this.pickGalleryPhoto = _pickFromGallery, this.prepareGalleryPhoto = _prepare});
 
   final PickGalleryPhoto pickGalleryPhoto;
+  final PrepareGalleryPhoto prepareGalleryPhoto;
 
   static const String stepLabel = 'Choose';
   static const String whichWoundTitle = 'Which wound?';
@@ -47,6 +57,8 @@ class UploadMainScreen extends StatelessWidget {
   static const String galleryTitle = 'Choose from gallery';
   static const String gallerySubtitle = 'Use a photo you already have';
   static const String galleryFailed = "Couldn't open your photos.";
+  static const String preparingPhoto = 'Preparing photo…';
+  static const String unsupportedFormat = "This photo format isn't supported. Choose a JPEG photo.";
   static const String tipsTitle = 'Tips for a good measurement';
   static const List<CaptureTip> tips = [
     CaptureTip(icon: Icons.wb_sunny_outlined, title: 'Good, even light', description: 'Avoid shadows and flash glare.'),
@@ -97,6 +109,38 @@ class UploadMainScreen extends StatelessWidget {
       return;
     }
     if (path == null || !context.mounted) return;
+
+    // Android HEIC/WebP → JPEG can take a moment: a blocking progress dialog,
+    // shown only while converting (decision AV).
+    final dialogNavigator = Navigator.of(context, rootNavigator: true); // showDialog's
+    var preparing = false;
+    try {
+      path = await prepareGalleryPhoto(path, onConverting: () {
+        preparing = true;
+        showAppDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const PopScope(
+            canPop: false,
+            child: AppDialog(
+              title: preparingPhoto,
+              content: Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Center(child: CircularProgressIndicator(semanticsLabel: preparingPhoto)),
+              ),
+            ),
+          ),
+        );
+      });
+    } catch (e) {
+      if (preparing) dialogNavigator.pop();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e is UnsupportedPhotoFormat ? unsupportedFormat : galleryFailed)));
+      return;
+    }
+    if (preparing) dialogNavigator.pop();
+    if (!context.mounted) return;
     bloc.add(UploadImageCaptured(File(path)));
     Navigator.of(context).push(MaterialPageRoute<void>(
       settings: const RouteSettings(name: kSetScaleRoute),

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/components/components.dart';
@@ -27,6 +28,8 @@ class BoundingBoxScreen extends StatefulWidget {
   static const String drawPrompt = 'Draw a box slightly larger than the wound';
   static String analyseLabel(int boxes) => 'Analyse $boxes wound region${boxes == 1 ? '' : 's'}';
   static String regionsLabel(int boxes) => '$boxes wound region${boxes == 1 ? '' : 's'}';
+  static const Key sizeChangedKey = ValueKey('mark-size-changed');
+  static const String sizeChangedNote = 'The screen changed size; draw the box again.';
 
 
   @override
@@ -39,6 +42,28 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
   Offset? _dragStart;
   Rect? _startBox;
   int? _draggedBoxIndex;
+
+  /// Boxes are in screen coordinates for this body size. If it changes
+  /// (rotation, split-screen, foldables), they'd be converted against the
+  /// wrong size, so they're cleared and the user draws again (decision AV).
+  Size? _bodySize;
+  bool _sizeChanged = false;
+
+  void _checkBodySize(Size size) {
+    final previous = _bodySize;
+    _bodySize = size;
+    if (previous == null || previous == size || (_boxes.isEmpty && _dragStart == null)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _boxes = [];
+        _dragStart = null;
+        _startBox = null;
+        _draggedBoxIndex = null;
+        _sizeChanged = true;
+      });
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +106,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
             builder: (context, constraints) {
               final uiWidth = constraints.maxWidth;
               final uiHeight = constraints.maxHeight;
+              _checkBodySize(Size(uiWidth, uiHeight));
 
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 context.read<UploadBloc>().add(UploadUiImageSizeUpdated(uiWidth, uiHeight));
@@ -96,6 +122,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                       key: BoundingBoxScreen.canvasKey,
                       onPanStart: (details) {
                         final start = details.localPosition;
+                        if (_sizeChanged) setState(() => _sizeChanged = false);
                         final deleteIndex = _getDeleteButtonAtPosition(start);
                         if (deleteIndex != null) {
                           setState(() => _boxes.removeAt(deleteIndex));
@@ -157,6 +184,20 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                         style: AppTypography.labelMd.copyWith(color: AppColors.onPrimary, fontSize: 14)),
                     ),
                   ),
+                  // An overlay, so the body size (§7) doesn't change.
+                  if (_sizeChanged)
+                    const Positioned(
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      bottom: AppSpacing.md,
+                      child: IgnorePointer(
+                        child: InfoBanner(
+                          key: BoundingBoxScreen.sizeChangedKey,
+                          tone: InfoBannerTone.warning,
+                          message: BoundingBoxScreen.sizeChangedNote,
+                        ),
+                      ),
+                    ),
                 ],
               );
             },

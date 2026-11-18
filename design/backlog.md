@@ -102,3 +102,8 @@
 - **Cleanup: drop the clinic picker leftovers** (Profile restyle, decision AT; nothing deployed changed yet). `users.clinic_name` / `clinic_phone` are read into `MyUser` only and never written (the old picker's values were never saved); `users.clinic_location` is only written back unchanged by `setUserData`. Drop the three columns and the `clinicLocation` / `clinicName` / `clinicPhone` fields in `MyUser`, `MyUserEntity`, `ProfileState` / `ProfileUpdated` and `setUserData` together (one migration + one app change).
 - **Cleanup: remove `GOOGLE_PLACES_API_KEY`.** Since the Profile restyle no code uses it (only the deleted `ClinicAutocompleteTextField` did). Remove it from `.env` and delete the key in Google Cloud. Replaces the release-checklist item "Restrict `GOOGLE_PLACES_API_KEY`".
 - **Revoke leftover `anon` grants on `public.users`.** `anon` still holds table- and column-level SELECT / INSERT / UPDATE / DELETE (seen 18 Nov 2026); RLS has no `anon` policy, so they're refused today, but they shouldn't be there (same as the `appointments` item above).
+
+## Android cleanup (decision AV, audit 18 Nov 2026)
+- **Lists end under the nav bar:** scrolling screens with fixed bottom padding (Upload Step 1, analysis lists) end under the Android navigation bar until scrolled. Add the bottom inset to the list padding. Cosmetic, ~30 min.
+- **Dependencies:** `flutter_secure_storage` is unused; `flutter_widget_from_html` pulls in webview, video and audio plugins (APK size). Remove or replace. ~30 min.
+- **Namespace:** `namespace` and `MainActivity.kt`'s package are still `com.example.verdasense` (applicationId is `com.bp.verdasense`). Rename both together, moving the Kotlin file (keep the `verdasense/photo` channel). ~15 min.

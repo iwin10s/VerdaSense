@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/capture_screen.dart';
+import 'package:verdasense/screens/upload/gallery_photo.dart';
+import 'package:verdasense/screens/upload/views/reference_object.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
 import 'package:verdasense/theme/app_theme.dart';
 
@@ -34,6 +38,7 @@ void main() {
     WidgetTester tester, {
     List<String> categories = const ['Leg'],
     PickGalleryPhoto? pick,
+    PrepareGalleryPhoto? prepare,
     double width = 393,
     double textScale = 1,
   }) async {
@@ -49,7 +54,10 @@ void main() {
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: Scaffold(body: UploadMainScreen(pickGalleryPhoto: pick ?? () async => null)),
+        home: Scaffold(body: UploadMainScreen(
+              pickGalleryPhoto: pick ?? () async => null,
+              prepareGalleryPhoto: prepare ?? (p, {onConverting}) async => p,
+            )),
       ),
     ));
     await steps(tester);
@@ -112,6 +120,61 @@ void main() {
     expect(find.text(S.galleryFailed), findsOneWidget);
     expect(find.textContaining('PlatformException'), findsNothing);
     expect(bloc.state.imageFile, isNull);
+  });
+
+  testWidgets('gallery: an unsupported format (Android 8 HEIC, failed conversion) is readable', (tester) async {
+    await pump(
+      tester,
+      pick: () async => '/picked.heic',
+      prepare: (p, {onConverting}) async {
+        onConverting?.call();
+        throw const UnsupportedPhotoFormat();
+      },
+    );
+    await tester.tap(find.text(S.galleryTitle));
+    await steps(tester);
+    expect(find.text(S.unsupportedFormat), findsOneWidget);
+    expect(find.text(S.preparingPhoto), findsNothing, reason: 'progress dialog closed');
+    expect(find.text(S.galleryFailed), findsNothing);
+    expect(bloc.state.imageFile, isNull);
+    expect(find.byType(UploadMainScreen), findsOneWidget, reason: 'stays on Step 1');
+  });
+
+  testWidgets('gallery: "Preparing photo…" only while converting; back can\'t close it; then Set scale', (tester) async {
+    final gate = Completer<String>();
+    var converting = false;
+    await pump(
+      tester,
+      pick: () async => 'test/fixtures/plain_400x300.jpg',
+      prepare: (p, {onConverting}) async {
+        converting = true;
+        onConverting?.call();
+        return gate.future;
+      },
+    );
+    await tester.tap(find.text(S.galleryTitle));
+    await steps(tester);
+    expect(converting, isTrue);
+    expect(find.text(S.preparingPhoto), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await steps(tester);
+    expect(find.text(S.preparingPhoto), findsOneWidget, reason: 'not dismissible');
+
+    gate.complete('test/fixtures/plain_400x300.jpg');
+    await steps(tester);
+    expect(find.text(S.preparingPhoto), findsNothing);
+    expect(bloc.state.imageFile?.path, 'test/fixtures/plain_400x300.jpg');
+    expect(find.byType(ReferenceObjectScreen), findsOneWidget);
+  });
+
+  testWidgets('gallery: a JPEG needs no conversion, so no progress dialog', (tester) async {
+    var shown = false;
+    await pump(tester, pick: () async => 'test/fixtures/plain_400x300.jpg');
+    tester.binding.addPostFrameCallback((_) => shown = shown || find.text(S.preparingPhoto).evaluate().isNotEmpty);
+    await tester.tap(find.text(S.galleryTitle));
+    await steps(tester);
+    expect(shown, isFalse);
+    expect(find.byType(ReferenceObjectScreen), findsOneWidget);
   });
 
   testWidgets('no overflow at 360pt, text scale 2.0', (tester) async {

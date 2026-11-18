@@ -57,3 +57,5 @@ supabase/config.toml
 linux/
 macos/
 windows/
+# Package build output (e.g. after running a package's tests)
+packages/*/build/

@@ -26,6 +26,28 @@ Run the whole app end to end on iPhone SE (smallest screen) and a large iPhone, 
 - [ ] **Upload b2 — scale warning.** On a site whose newest check has a scale and an AI mask count, retake at the same distance but draw the reference line about half as long (same length entered): "Check the scale" appears after analysis. Redraw reference line → Set scale → draw correctly → saves with no second wait; Save anyway saves as drawn. A first check of a new site never warns.
 - [x] **T-a manual run** (Batch T-a, `78e91e9`). Stored areas on Dashboard and Wound history match pre-extraction values; calibration (reference line, scale pill, zoom/draw) and box drawing behave as before. **Must be done before Batch 6.** ✅ Passed 15 Nov 2026 (cm²; px² covered by unit tests only, see backlog).
 
+## Android (decision AV)
+First install Android Studio with SDK 36, then `flutter build apk --debug` and `flutter build apk --release` (R8) must both succeed. The emulator camera is a virtual scene, so do the camera EXIF check on a real device.
+
+| Run | Image | Device | Why |
+|---|---|---|---|
+| A | **API 26 (Android 8.0)** | Small phone, 720×1280 at 320dpi (360dp), 3-button nav | Minimum supported (FYP requirement); HEIC refused readably |
+| B | API 30 (Android 11) | 480×800 at hdpi (**320dp**) | Package visibility (`<queries>`), smallest width |
+| C | API 34 (Android 14) | Pixel 6, gesture nav | Mid version, nonlinear font scaling |
+| D | API 36 (Android 16) | Pixel 9, **3-button nav**, then gesture nav | Latest, edge-to-edge, predictive back |
+| E | API 36 | Pixel Tablet / Pixel Fold | Large screens (not optimised; orientation lock ignored) |
+
+For each run:
+- [ ] **Launch:** sign in, Home loads (network).
+- [ ] **Gallery:** a JPEG → Set scale → Mark → result saved, area plausible. **HEIC and WebP:** on C/D the analysis succeeds and the photo is upright; on A, "This photo format isn't supported. Choose a JPEG photo."
+- [ ] **Camera** (portrait): the outline lines up with the drawn box.
+- [ ] **Rotation:** phones stay portrait. On E, rotate or resize on Mark with a box drawn → "The screen changed size; draw the box again." and the box is gone.
+- [ ] **System back:** every upload step; during analysis (blocked); dialogs; Book/Reschedule submit.
+- [ ] **Appointments:** Join call, Directions, Call clinic, and **Add to calendar** (with no invite; needs the `<queries>` entry on B–E).
+- [ ] **Profile:** edit and save, change photo, sign out and in.
+- [ ] **Password-reset link:** `adb shell am start -a android.intent.action.VIEW -d "io.supabase.verdasense://login-callback#…"` opens the app.
+- [ ] **Largest font size:** no clipping; on A and D the Set scale button sits above the 3-button nav bar.
+
 ## Performance
 - [ ] **Image signing performance.** Since storage went private, every image needs a signed link (one request each, plus an RLS check on `storage.objects`), and lists take seconds to appear. Diagnosis (16 Nov 2026, from reading `supabase_wounds_repo.dart`; not yet timed):
   - **Per-check sequential signing:** `getWounds()` signs 4 links per check (photo, outline, tissue map, mask) in parallel, but the checks one after another, so 24 checks = 24 round trips in a row before any list shows.

@@ -62,4 +62,64 @@ void main() {
     // Analyse blocks back while analysing.
     expect(tester.widget<PopScope>(find.byType(PopScope).last).canPop, isFalse);
   });
+
+  testWidgets('Mark: a body size change clears the boxes with a readable note (rotation, split-screen)', (tester) async {
+    tester.view.physicalSize = const Size(393, 852) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    final repo = FakeWoundRepository();
+    final bloc = UploadBloc(woundRepository: repo)..add(UploadImageCaptured(File('test/fixtures/plain_400x300.jpg')));
+    addTearDown(() {
+      bloc.close();
+      repo.close();
+    });
+    await tester.pumpWidget(BlocProvider.value(
+      value: bloc,
+      child: MaterialApp(theme: AppTheme.light(), home: BoundingBoxScreen(onAnalysisRequested: () {})),
+    ));
+    await tester.pump();
+    AppButton submit() => tester.widget<AppButton>(find.byKey(BoundingBoxScreen.submitKey));
+
+    Future<void> drawBox() async {
+      final area = tester.getRect(find.byKey(BoundingBoxScreen.canvasKey));
+      final from = area.center - const Offset(60, 50);
+      final to = area.center + const Offset(70, 40);
+      final g = await tester.startGesture(from);
+      for (var i = 1; i <= 20; i++) {
+        await g.moveTo(Offset.lerp(from, to, i / 20)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await tester.pump();
+    }
+
+    // A size change with no boxes: nothing to clear, no note.
+    tester.view.physicalSize = const Size(400, 852) * tester.view.devicePixelRatio;
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(BoundingBoxScreen.sizeChangedKey), findsNothing);
+
+    await drawBox();
+    expect(submit().label, BoundingBoxScreen.analyseLabel(1));
+    final canvasBefore = tester.getSize(find.byKey(BoundingBoxScreen.canvasKey));
+
+    // Rotate-like change: boxes cleared, note shown, Analyse disabled again.
+    tester.view.physicalSize = const Size(852, 393) * tester.view.devicePixelRatio;
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(BoundingBoxScreen.sizeChangedNote), findsOneWidget);
+    expect(submit().label, BoundingBoxScreen.drawPrompt);
+    expect(submit().onPressed, isNull);
+    expect(bloc.state.uiImageWidth, tester.getSize(find.byKey(BoundingBoxScreen.canvasKey)).width,
+        reason: 'the new size is what boxes are converted against');
+    expect(tester.getSize(find.byKey(BoundingBoxScreen.canvasKey)), isNot(canvasBefore));
+
+    // Drawing again hides the note and works at the new size.
+    tester.view.physicalSize = const Size(393, 852) * tester.view.devicePixelRatio;
+    await tester.pump();
+    await tester.pump();
+    await drawBox();
+    expect(find.byKey(BoundingBoxScreen.sizeChangedKey), findsNothing);
+    expect(submit().label, BoundingBoxScreen.analyseLabel(1));
+    expect(tester.takeException(), isNull);
+  });
 }

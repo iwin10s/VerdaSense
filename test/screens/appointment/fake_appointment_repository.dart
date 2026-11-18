@@ -49,6 +49,9 @@ class FakeAppointmentRepository implements AppointmentRepository {
   final Map<String, Completer<List<String>>> slotGates = {};
   final List<String> slotRequests = [];
 
+  /// Holds book and reschedule until completed (submitting state).
+  Completer<void>? submitGate;
+
   bool inviteSent = true;
   final List<({DateTime date, String time, AppointmentType type, String name, String phone})> booked = [];
   Object? rescheduleError;
@@ -70,6 +73,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
 
   @override
   Future<Appointment> rescheduleAppointment({required String id, required DateTime date, required String time}) async {
+    await submitGate?.future;
     final error = rescheduleError;
     if (error != null) throw error;
     rescheduled.add((id: id, date: date, time: time));
@@ -106,6 +110,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
     required String phone,
     AppointmentType type = AppointmentType.inClinic,
   }) async {
+    await submitGate?.future;
     final error = bookError;
     if (error != null) throw error;
     booked.add((date: date, time: time, type: type, name: patientName, phone: phone));

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:appointment_repository/appointment_repository.dart';
 import 'package:flutter/material.dart';
@@ -102,6 +104,31 @@ void main() {
     await tester.tap(_button(label));
     await steps(tester);
   }
+
+  group('back while submitting (decision AV)', () {
+    for (final reschedule in [false, true]) {
+      testWidgets(reschedule ? 'Reschedule' : 'Book', (tester) async {
+        final original = appt('a', DateTime(2026, 11, 20), '10:00:00', type: AppointmentType.video);
+        await pump(tester, rescheduling: reschedule ? original : null);
+        await choose(tester);
+        bool canPop() => tester.widget<PopScope>(find.byType(PopScope).first).canPop;
+        expect(canPop(), isTrue, reason: 'back works before confirming');
+
+        repo.submitGate = Completer<void>();
+        await confirm(tester, reschedule ? S.confirmNewTimeLabel : S.confirmLabel);
+        expect(canPop(), isFalse);
+        await tester.binding.handlePopRoute();
+        await steps(tester);
+        expect(find.byType(BookAppointmentScreen), findsOneWidget, reason: 'system back is refused');
+
+        repo.submitGate!.complete();
+        await steps(tester);
+        expect(find.text(reschedule ? S.rescheduledTitle : S.bookedTitle), findsOneWidget,
+            reason: 'the result dialog is still shown');
+        expect(reschedule ? repo.rescheduled : repo.booked, hasLength(1));
+      });
+    }
+  });
 
   group('Book (8d)', () {
     testWidgets('layout: type, date, time; In clinic first; invite line; confirm needs a time', (tester) async {

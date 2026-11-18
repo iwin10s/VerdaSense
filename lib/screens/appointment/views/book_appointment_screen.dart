@@ -200,6 +200,18 @@ class _BookView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final original = screen.rescheduling;
+    // Back (system back, Android back, iOS swipe) is blocked while booking or
+    // moving, so the result dialog isn't lost (decision AV).
+    return BlocSelector<BookingCubit, BookingState, bool>(
+      selector: (s) => s.submit == BookingSubmit.submitting,
+      builder: (context, submitting) => PopScope(
+        canPop: !submitting,
+        child: _scaffold(context, original),
+      ),
+    );
+  }
+
+  Widget _scaffold(BuildContext context, Appointment? original) {
     return Scaffold(
       appBar: AppTopBar.detail(
         title: _reschedule ? BookAppointmentScreen.rescheduleTitle : BookAppointmentScreen.bookTitle,

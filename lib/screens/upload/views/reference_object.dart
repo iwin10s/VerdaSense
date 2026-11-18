@@ -275,15 +275,20 @@ class _ReferenceObjectScreenState extends State<ReferenceObjectScreen> {
             ),
           ),
 
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: AppButton(
-                key: ReferenceObjectScreen.actionKey,
-                label: _bottomButtonLabel,
-                onPressed: _getButtonAction(),
+          // Clears the system navigation bar (Android edge-to-edge, iPhone
+          // home indicator); decision AV.
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              child: SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: AppButton(
+                  key: ReferenceObjectScreen.actionKey,
+                  label: _bottomButtonLabel,
+                  onPressed: _getButtonAction(),
+                ),
               ),
             ),
           ),
