@@ -3,6 +3,8 @@ import 'bbox_entity.dart';
 
 /// Entity for WoundImage, used for DB/storage
 class WoundImageEntity {
+  /// `wounds.id` as text (read only; never written by the app).
+  final String? id;
   String userId;
   String imageUrl;
   List<BoundingBoxEntity> boxes;
@@ -12,6 +14,7 @@ class WoundImageEntity {
   TissueComposition? tissueComposition;
 
   WoundImageEntity({
+    this.id,
     required this.userId,
     required this.imageUrl,
     required this.boxes,
@@ -60,6 +63,7 @@ class WoundImageEntity {
     }
 
     return WoundImageEntity(
+      id: doc['id']?.toString(),
       userId: doc['user_id'] as String,
       imageUrl: doc['image_url'] as String,
       boxes: bboxList,

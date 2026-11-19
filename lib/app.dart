@@ -16,10 +16,22 @@ class MyApp extends StatelessWidget {
   final SupabaseClient supabaseClient;
   final String inferenceBaseUrl;
 
+  /// Unified CV API client (VERDASENSE_CV_API_BASE_URL); null = legacy flow.
+  final CvAnalysisClient? cvClient;
+
+  /// Research retrieval client (VERDASENSE_RETRIEVAL_API_BASE_URL); null = no evidence preview.
+  final EvidenceClient? evidenceClient;
+
+  /// Dressing recommendation client (same base URL); null = no recommendation button.
+  final RecommendationClient? recommendationClient;
+
   const MyApp({
     super.key,
     required this.supabaseClient,
     required this.inferenceBaseUrl,
+    this.cvClient,
+    this.evidenceClient,
+    this.recommendationClient,
   });
 
   @override
@@ -38,6 +50,9 @@ class MyApp extends StatelessWidget {
         RepositoryProvider<UserRepository>.value(value: userRepository),
         RepositoryProvider<WoundRepository>.value(value: woundsRepository),
         RepositoryProvider<AppointmentRepository>.value(value: appointmentRepository),
+        if (cvClient != null) RepositoryProvider<CvAnalysisClient>.value(value: cvClient!),
+        if (evidenceClient != null) RepositoryProvider<EvidenceClient>.value(value: evidenceClient!),
+        if (recommendationClient != null) RepositoryProvider<RecommendationClient>.value(value: recommendationClient!),
       ],
       child: MultiBlocProvider(
         providers: [

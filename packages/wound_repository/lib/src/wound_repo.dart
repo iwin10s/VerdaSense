@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:wound_repository/src/models/inference_results.dart';
 
+import 'cv/time_assessment_record.dart';
 import 'models/models.dart';
 
 abstract class WoundRepository {
@@ -16,6 +17,26 @@ abstract class WoundRepository {
     double? pixelsPerCm,
     String? woundType,
   });
+
+  /// Same save as [saveWoundWithResults], returning the new `wounds.id` (as
+  /// text) so a T.I.M.E. assessment can be linked to exactly this check.
+  Future<String> saveWoundCheck({
+    required File originalImageFile,
+    required String imageName,
+    required List<BoundingBoxModel> boxes,
+    required InferenceResult inference,
+    double? pixelsPerCm,
+    String? woundType,
+  });
+
+  /// Stores the confirmed assessment of check [TimeAssessmentRecord.woundId].
+  /// Safe to retry: a check holds at most one assessment, and when one is
+  /// already stored (an earlier attempt succeeded) that one is returned.
+  Future<TimeAssessmentRecord> saveTimeAssessment(TimeAssessmentRecord record);
+
+  /// The stored assessment of check [woundId], or null when it has none
+  /// (e.g. checks saved before T.I.M.E. persistence).
+  Future<TimeAssessmentRecord?> getTimeAssessment(String woundId);
 
   /// Stream of all of the user's checks, newest first. **Photo URL only**
   /// (`imageUrl`); `overlayUrl`, `tissueUrl` and `maskUrl` are null here.

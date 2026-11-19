@@ -6,6 +6,8 @@ import 'package:verdasense/screens/shared/area_mapping.dart' show kAiMeasuredCap
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/upload_flow.dart' show kUploadFlowRoute;
 import 'package:verdasense/screens/upload/upload_routes.dart';
+import 'package:verdasense/screens/upload/views/time_review_screen.dart';
+import 'package:wound_repository/wound_repository.dart' show CvBoxOrigin;
 import 'package:verdasense/screens/upload/widgets/processing_step_list.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 import 'package:verdasense/theme/app_colors.dart';
@@ -23,11 +25,15 @@ import 'package:verdasense/theme/app_typography.dart';
 /// full-page with readable copy and their actions; success opens the
 /// wound's Latest tab via [onAnalysisRequested].
 class AnalysingScreen extends StatefulWidget {
-  const AnalysingScreen({super.key, this.boxes, this.redrawnScale, required this.onAnalysisRequested})
+  const AnalysingScreen(
+      {super.key, this.boxes, this.boxOrigin, this.redrawnScale, required this.onAnalysisRequested})
       : assert((boxes == null) != (redrawnScale == null));
 
   /// From Mark: the boxes in UI coordinates (as before).
   final List<Rect>? boxes;
+
+  /// Unified CV: whether [boxes] is the YOLO suggestion accepted unchanged.
+  final CvBoxOrigin? boxOrigin;
 
   /// From Set scale after "Redraw reference line".
   final double? redrawnScale;
@@ -39,6 +45,7 @@ class AnalysingScreen extends StatefulWidget {
     BuildContext context,
     UploadBloc bloc, {
     List<Rect>? boxes,
+    CvBoxOrigin? boxOrigin,
     double? redrawnScale,
     required VoidCallback onAnalysisRequested,
   }) {
@@ -48,6 +55,7 @@ class AnalysingScreen extends StatefulWidget {
         value: bloc,
         child: AnalysingScreen(
           boxes: boxes,
+          boxOrigin: boxOrigin,
           redrawnScale: redrawnScale,
           onAnalysisRequested: onAnalysisRequested,
         ),
@@ -74,6 +82,10 @@ class AnalysingScreen extends StatefulWidget {
   static const String redrawBoxLabel = 'Redraw the box';
   static const String homeLabel = 'Back to home';
 
+  static const String reviewReadyTitle = 'Analysis finished';
+  static const String reviewReadyMessage = 'Check the results and confirm each value before saving.';
+  static const String reviewLabel = 'Review assessment';
+
   /// Title and message for each failure (decision AU). Never raw errors.
   static const Map<UploadFailure, (String, String)> failureCopy = {
     UploadFailure.noConnection: ("We couldn't reach the analysis service", 'Check your connection and try again.'),
@@ -91,6 +103,12 @@ class AnalysingScreen extends StatefulWidget {
     ),
     UploadFailure.savingFailed: ("Your photo was analysed but couldn't be saved", 'Try again.'),
     UploadFailure.boxOutsidePhoto: ("The box isn't over the photo", 'Draw the box over the wound in the photo.'),
+    UploadFailure.signedOut: ('Please sign in again', 'Your session has ended. Sign in again, then retry.'),
+    UploadFailure.serviceUnavailable: ("The analysis service isn't ready", 'Try again in a minute.'),
+    UploadFailure.assessmentNotSaved: (
+      "Your check was saved, but its T.I.M.E. assessment wasn't",
+      'Try again to save the assessment. The check itself is already saved.',
+    ),
     UploadFailure.unexpected: ('Something went wrong', 'Try again.'),
   };
 
@@ -106,13 +124,21 @@ class _AnalysingScreenState extends State<AnalysingScreen> {
   bool _live = false;
 
   bool _warningOpen = false;
+  bool _reviewOpen = false;
+
+  Future<void> _openReview() async {
+    if (_reviewOpen) return;
+    _reviewOpen = true;
+    await TimeReviewScreen.open(context, _bloc);
+    _reviewOpen = false;
+  }
 
   @override
   void initState() {
     super.initState();
     final boxes = widget.boxes;
     if (boxes != null) {
-      _bloc.add(UploadSaved(boxes));
+      _bloc.add(UploadSaved(boxes, origin: widget.boxOrigin));
     } else {
       _bloc.add(UploadScaleRedrawConfirmed(widget.redrawnScale!));
     }
@@ -159,6 +185,8 @@ class _AnalysingScreenState extends State<AnalysingScreen> {
         widget.onAnalysisRequested();
       case UploadStatus.scaleWarning:
         _showWarning();
+      case UploadStatus.reviewing:
+        _openReview();
       case UploadStatus.redrawingScale:
         // Back to Set scale with the AI result held.
         Navigator.of(context).popUntil((r) => r.settings.name == kSetScaleRoute || r.isFirst);
@@ -187,7 +215,12 @@ class _AnalysingScreenState extends State<AnalysingScreen> {
                 children: [
                   const StepProgressHeader(step: 4, totalSteps: 4, stepLabel: AnalysingScreen.stepLabel),
                   const SizedBox(height: AppSpacing.lg),
-                  if (failure == null) ..._progress(state) else ..._error(context, failure),
+                  if (failure != null)
+                    ..._error(context, failure)
+                  else if (state.status == UploadStatus.reviewing)
+                    ..._reviewReady()
+                  else
+                    ..._progress(state),
                 ],
               ),
             ),
@@ -251,6 +284,23 @@ class _AnalysingScreenState extends State<AnalysingScreen> {
     ];
   }
 
+  /// Back from the review without saving: reopen it, or go back and redraw.
+  List<Widget> _reviewReady() => [
+        const InfoBanner(
+          tone: InfoBannerTone.success,
+          title: AnalysingScreen.reviewReadyTitle,
+          message: AnalysingScreen.reviewReadyMessage,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        AppButton(label: AnalysingScreen.reviewLabel, onPressed: _openReview),
+        const SizedBox(height: AppSpacing.sm),
+        AppButton(
+          label: AnalysingScreen.redrawBoxLabel,
+          variant: AppButtonVariant.text,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ];
+
   List<Widget> _error(BuildContext context, UploadFailure failure) {
     final (title, message) = AnalysingScreen.failureCopy[failure]!;
     final fromMark = widget.boxes != null;
@@ -269,6 +319,9 @@ class _AnalysingScreenState extends State<AnalysingScreen> {
         UploadFailure.noConnection ||
         UploadFailure.timedOut ||
         UploadFailure.savingFailed ||
+        UploadFailure.serviceUnavailable ||
+        UploadFailure.signedOut ||
+        UploadFailure.assessmentNotSaved ||
         UploadFailure.unexpected =>
           [(AnalysingScreen.tryAgainLabel, tryAgain)],
         UploadFailure.rejected => [(AnalysingScreen.tryAgainLabel, tryAgain), (AnalysingScreen.retakeLabel, retake)],

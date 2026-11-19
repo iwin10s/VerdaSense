@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
+import 'package:verdasense/screens/analysis/views/time_assessment_card.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
@@ -245,6 +246,8 @@ class _CheckViewState extends State<_CheckView> {
           ],
         ),
       ),
+      const SizedBox(height: AppSpacing.md),
+      TimeAssessmentCard(key: ValueKey('time-${check.id ?? check.originalImageName}'), woundId: check.id),
       const SizedBox(height: AppSpacing.smd),
       const InfoBanner(message: kAiMeasuredCaption, layout: InfoBannerLayout.caption),
     ];

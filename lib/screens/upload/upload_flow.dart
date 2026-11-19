@@ -34,11 +34,20 @@ Future<void> openUploadFlow(BuildContext context) {
     return ScaleSample(pixelsPerCm: newest.pixelsPerCm, maskPixels: newest.tissueComposition?.totalPixels);
   }
 
+  // Unified CV API when configured (VERDASENSE_CV_API_BASE_URL); otherwise
+  // the legacy Space flow.
+  CvAnalysisClient? cvClient;
+  try {
+    cvClient = context.read<CvAnalysisClient>();
+  } on ProviderNotFoundException {
+    cvClient = null;
+  }
+
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: kUploadFlowRoute),
       builder: (_) => BlocProvider(
-        create: (_) => UploadBloc(woundRepository: woundRepository, previousCheckOf: previousCheckOf)
+        create: (_) => UploadBloc(woundRepository: woundRepository, previousCheckOf: previousCheckOf, cvClient: cvClient)
           ..add(const UploadCategoriesFetchRequested()),
         child: const _UploadFlowPage(),
       ),
