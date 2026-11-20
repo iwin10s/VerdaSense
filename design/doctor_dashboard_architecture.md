@@ -1,9 +1,9 @@
 # VerdaSense Clinic: architecture and codebase principles
 
 Draft, 20 Nov 2026. The website for doctors (Stitch project "VerdaSense
-Clinical Wound Dashboard"). This file moves to the website repo as
-`ARCHITECTURE.md` when the repo is created; the backend plan is
-`design/doctor_dashboard_plan.md`.
+Clinical Wound Dashboard"). This file moves to the website repo
+(`~/verdasense-doctor`) as `ARCHITECTURE.md` when the repo is created; the
+backend plan is `design/doctor_dashboard_plan.md`.
 
 Product name in all UI: **VerdaSense Clinic**. Never "HealingVision".
 
@@ -60,11 +60,23 @@ Shared components (`components/`):
   `features/`;
 - may keep ephemeral UI state only (open/closed, hover, tooltip, show more);
 - contain no sample data and no default data values. Sample data lives only
-  in the dev gallery (§8) and tests;
+  in `data/sample/`, the dev gallery (§8) and tests;
 - render sensibly when optional data is missing (§2.6).
 
 Feature components (`features/<feature>/components/`) may use the feature's
 hooks, but still pass plain values down to shared components.
+
+**Sample data** (`data/sample/`): sample repositories implement the same
+`data/` repository interfaces and are chosen by `DATA_SOURCE=sample`
+(default `supabase`). A production build **fails** when `DATA_SOURCE=sample`
+(checked in `next.config.ts` at build time), and the sample modules are only
+imported behind that switch. Sample rows are database-shaped and go through
+the same Zod parsers and `lib/measurement`; they never store a cm² value.
+Values are neutral demo data: no real clinics, no real-looking emails or
+phone numbers. The dev-only **"Fire live event"** button (sends a sample new
+check or appointment change through the realtime path) uses the same guard.
+Dates come from an injected `now()` (a `Clock` passed down from the data
+layer); sample data is relative to it, and tests pin a fixed `now`.
 
 ### 2.3 Data access in one place
 
@@ -88,6 +100,26 @@ hooks, but still pass plain values down to shared components.
   mirroring `lib/components/formatters.dart`: "14 Oct 2026", "2:00 PM",
   "18.4 cm²", Malaysia time (`Asia/Kuala_Lumpur`).
 - No calculations inside JSX. A component receives the computed value.
+- **Trend copy** is only the four `AreaTrendBadge` labels: "Getting
+  smaller", "No clear change", "Getting larger", "Not enough checks yet".
+  When there are enough checks comes only from `area_trend_rules` (today: at
+  least 2 calibrated checks of the latest run, 14+ days apart). No other
+  trend wording ("Healing trend", "Based on the last 3 checks", "Not enough
+  data", "Decreasing / Stable / Increasing") and no rule numbers in the UI.
+- **Change since <date>** is a named rule in `lib/measurement`
+  (`changeSinceBaseline`): `(latest − baseline) / baseline`, where the
+  baseline is the **earliest calibrated check of the latest run** (same
+  measuring method as the latest check, trend rule 1b). That is the first
+  check unless the method changed. It is shown **only when the trend shows
+  one of the three real labels** (Getting smaller / No clear change /
+  Getting larger); with "Not enough checks yet", fewer than 2 such checks or
+  a baseline of 0 it is "—". Label "Change since 16 Oct"; value from
+  `formatChangeSince`: an arrow **and** a word, one decimal: "↓ 33.3%
+  smaller", "↑ 24.4% larger" ("→ 0.0% no change" when it rounds to zero).
+  Never colour or arrow alone. Website-only for now: the patient app has no
+  equivalent, so it gets its own unit tests (§13).
+- **Tissue change** is a difference in percentage points, shown as
+  "+35 pts" (`formatTissueChange`), never as "%".
 
 ### 2.5 Design tokens only
 
@@ -134,8 +166,13 @@ No global store (Redux, Zustand) unless a real need appears.
 
 - One hook per subscription in `features/*/hooks/` (e.g.
   `useLiveChecks(patientId)`), which subscribes on mount, unsubscribes on
-  unmount, and **invalidates TanStack Query keys** rather than patching
-  data by hand.
+  unmount, and **invalidates TanStack Query keys** (when the doctor chooses
+  View, below) rather than patching data by hand.
+- **`Toast` is the only live-update pattern**: one toast per change with a
+  "View" action ("New check from Wing Teng · View"). The page never reflows
+  under the doctor: no banners pushed in, no rows inserted or reordered.
+  What's on screen changes only when the doctor chooses View, changes view
+  or reloads. The doctor's own saves update immediately.
 - Query keys come from one factory per feature (`checkKeys.list(patientId)`),
   never string literals scattered around.
 
@@ -171,7 +208,7 @@ No global store (Redux, Zustand) unless a real need appears.
 ## 3. Folder structure
 
 ```
-verdasense-clinic/
+verdasense-doctor/
 ├─ app/
 │  ├─ (auth)/
 │  │  ├─ sign-in/page.tsx
@@ -180,7 +217,7 @@ verdasense-clinic/
 │  ├─ (dashboard)/
 │  │  ├─ layout.tsx                       # AppShell: sidebar + top bar
 │  │  ├─ patients/page.tsx
-│  │  ├─ patients/[patientId]/page.tsx    # ?tab=records|progress|notes&site=…
+│  │  ├─ patients/[patientId]/page.tsx    # ?tab=checks|progress|notes&site=…
 │  │  └─ appointments/page.tsx            # ?view=upcoming|past
 │  ├─ dev/gallery/page.tsx                # dev only (§8)
 │  ├─ layout.tsx
@@ -195,7 +232,7 @@ verdasense-clinic/
 │  ├─ auth/
 │  ├─ patients/
 │  ├─ patient-detail/
-│  │  ├─ components/                      # RecordsTab, ProgressTab, NotesTab…
+│  │  ├─ components/                      # ChecksTab, ProgressTab, NotesTab…
 │  │  ├─ hooks/                           # useChecks, useLiveChecks, useNotes
 │  │  ├─ queries.ts                       # query keys + query functions
 │  │  └─ copy.ts
@@ -232,18 +269,19 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `SearchField` | – | debounced value + `onChange`; clear button |
 | `StatusChip` | StatusChip | tone success / warning / danger / primary / neutral; icon required |
 | `InfoBanner` | InfoBanner | info / success / warning / danger; optional title and action |
-| `StateView` | StateView | loading / empty / error; inline or full page; optional action |
+| `StateView` | StateView | loading / empty / error / success; inline or full page; optional action |
 | `SectionHeader` | SectionHeader | title, overline; trailing text or action |
-| `Tabs` | SegmentedControl | underline tabs (patient detail), segmented (Upcoming / Past) |
+| `Tabs` | SegmentedControl | underline tabs (patient detail: Checks / Progress / Notes), segmented (Upcoming / Past) |
 | `ChipGroup` | SelectChip | single-select chips (wound sites) |
-| `DataTable` | – | typed columns, row click, loading / empty slots, sticky header |
+| `DataTable` | – | typed columns, row click, loading / empty slots, sticky header; group header rows ("Today, 20 Oct") |
 | `Pagination` | – | page, total, onChange; 40px targets |
 | `Avatar` | AppAvatar | photo or initials; sm / md / lg |
 | `Dialog` | AppDialog | confirm / info; focus trap |
 | `SidePanel` | AppSheet | right-hand drawer (patient profile, appointment detail) |
-| `Toast` | – | via one provider; success / info / error |
+| `Toast` | – | via one provider; success / info / error; optional action ("View"); the only live-update pattern (§2.9) |
 | `Skeleton` | – | row, card and chart shapes |
 | `StatTile` | StatTile | label + value (+ caption) |
+| `ListRow` | ListRow | label above, grey value; line hidden when the value is missing; side panels (patient profile, appointment detail) |
 
 ### 4.2 Wound displays (`components/wound/`)
 
@@ -254,11 +292,11 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `WoundThumbnail` | WoundThumbnail | sizes; loading / missing |
 | `MetricValue` | MetricValue | "18.4 cm²", approximate "≈", missing "—" |
 | `AreaDeltaChip` | AreaDeltaChip | "↓ 2.1 cm² since 7 Oct"; cm² / px² |
-| `AreaTrendBadge` | AreaTrendBadge | Getting smaller / No clear change / Getting larger / Not enough checks yet |
+| `AreaTrendBadge` | AreaTrendBadge | Getting smaller / No clear change / Getting larger / Not enough checks yet; the only trend copy (§2.4) |
 | `TissueCompositionBar` | TissueCompositionBar | full / compact; not-available state; no text inside segments |
 | `TissueLegend` | TissueLegend | with / without percentages |
 | `WoundSizeChart` | WoundSizeChart | Recharts line; empty and one-point states; highlighted newest point |
-| `CheckListRow` | CheckListRow | thumbnail, date, area, delta, review status |
+| `CheckListRow` | CheckListRow | thumbnail, date, time, area, review status; optional `delta` and `tissueSummary` ("Granulation 65%", neutral text) so one row serves Checks and Notes; default / compact |
 | `ReviewChip` | ReviewChip | Awaiting review / Note added (+ "Dr. name") |
 | `DoctorNoteCard` | DoctorNoteCard | text, author, edited by, date |
 | `AiRecommendationCard` | (recommendation screen) | dressing categories, reason, sources, disclaimer; no-recommendation state |
@@ -267,33 +305,50 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 
 `AppShell` (sidebar + top bar + content), `Sidebar` (brand, nav, signed-in
 doctor, Sign out with label), `TopBar` (page title), `Breadcrumbs`,
-`PageHeader` (title, count, actions).
+`PageHeader` (title, count, actions), `AuthLayout` (illustration + form
+card: sign-in, reset password, link sent, update password).
 
-### 4.4 Rule before creating a component
+### 4.4 Feature components
+
+Built from the shared components; they live in the feature's `components/`.
+
+| Component | Feature | Notes |
+|---|---|---|
+| `PatientHeaderCard` | patient-detail | avatar, name, DOB · phone, "Patient profile" button (opens `SidePanel` with `ListRow`s); on every detail screen |
+| `TissueHistoryList` | patient-detail (Progress) | one `TissueCompositionBar` per check with date and area, one `TissueLegend` |
+| `TissueMapTimeline` | patient-detail (Progress) | grid of `WoundThumbnail` tissue maps + date + area, with `TissueLegend`. No app equivalent (FR_DSH_03 shows bars there) |
+| `NoteComposer` | patient-detail (Notes) | `TextField` multiline + Save / Cancel + "Signed by Dr. <name>" |
+| `MeetLinkCard` | appointments | Meet link, Join video call, Copy |
+| `CalendarSyncError` | appointments | shown only when `list-clinic-events` fails; no "synced" indicator in v1 |
+
+### 4.5 Rule before creating a component
 
 Check `components/` first and extend with a variant rather than adding a
 near-duplicate. A component used by one feature only stays in that feature's
-`components/` folder until a second feature needs it.
+`components/` folder until a second feature needs it. **Exception:** domain
+components that mirror Flutter are shared even if one feature uses them
+(everything in `components/wound/`).
 
 ---
 
 ## 5. Data flow (one example)
 
-Records tab, opening a patient's check:
+Checks tab, opening a patient's check:
 
 1. `app/(dashboard)/patients/[patientId]/page.tsx` (server) checks the
    session, reads `tab` and `site` from the URL, renders
    `<PatientDetail patientId site tab />`.
-2. `features/patient-detail/components/RecordsTab.tsx` (client) calls
+2. `features/patient-detail/components/ChecksTab.tsx` (client) calls
    `useChecks(patientId, site)` and `useLiveChecks(patientId)`.
 3. `useChecks` → `queries.ts` → `data/checks.ts#listChecks()` → Supabase →
    Zod-parsed `Check[]`.
 4. `lib/measurement` computes each check's area, delta and the site's trend.
-5. `RecordsTab` passes plain values to `CheckListRow`, `WoundImageFrame`,
+5. `ChecksTab` passes plain values to `CheckListRow`, `WoundImageFrame`,
    `MetricValue`, `TissueCompositionBar`.
-6. A new `wounds` row arrives on the realtime channel →
-   `useLiveChecks` invalidates `checkKeys.list(patientId)` → the list
-   refetches and a `Toast` says "New check from <date>".
+6. A new `wounds` row arrives on the realtime channel → `useLiveChecks`
+   shows a `Toast` "New check from <date>" with **View**. The list doesn't
+   move. View invalidates `checkKeys.list(patientId)`, the list refetches
+   and the new check is selected.
 
 ---
 
@@ -313,7 +368,7 @@ Records tab, opening a patient's check:
 
 | Level | Tool | What |
 |---|---|---|
-| Unit | Vitest | `lib/measurement` (same cases as the Flutter tests), `lib/format`, repository row parsing |
+| Unit | Vitest | `lib/measurement` (same cases as the Flutter tests, plus the §13 scenarios, which must match exactly), `lib/format`, repository row parsing |
 | Component | Vitest + Testing Library | every shared component's variants and states (loading, empty, error, long text, missing data) |
 | End to end | Playwright | one spec per requirement group, test names start with the ID (`FR_PAT_02 search by name`) |
 | Access | script against a test project | the RLS checks in the backend plan §8.1 |
@@ -340,7 +395,106 @@ idea as the patient app's component gallery.)
 2. `lib/measurement` and `lib/format`, ported with tests.
 3. Shared components (§4) and the gallery.
 4. Screens on sample data behind the `data/` interfaces: auth, Patients,
-   patient detail (Records, Progress, Notes), Appointments.
+   patient detail (Checks, Progress, Notes), Appointments.
 5. Backend (plan §4, §6): SQL applied, test doctor account, `list-clinic-events`.
 6. Swap sample data for Supabase repositories; realtime hooks.
 7. Access checks, Playwright specs, requirement test sheet.
+
+---
+
+## 10. v1 scope
+
+- Patients: search by name only. No roster filter ("Filter: Active Clinic
+  Roster" is not built). No patient ID or MRN anywhere.
+- Patient detail tabs are **Checks / Progress / Notes**; every detail screen
+  has the "Patient profile" button (never a "View only" badge).
+- Appointments: Upcoming / Past only. No search, no filter, no booking, no
+  Reschedule / Cancel. "Reason for visit / Clinical notes" hidden.
+- Appointment status: Upcoming rows show "Booked" (`confirmed`). Past rows
+  show **no chip** for `confirmed` and "Cancelled" for `cancelled`. Never
+  "Completed": the database can't know whether a visit happened.
+- Google Calendar sync appears only as an error state (`CalendarSyncError`);
+  no "Synced · Updated 2 min ago" indicator. The per-row "Not found in
+  Google Calendar" chip stays (plan §6).
+
+## 11. Known Stitch deviations: build follows the rules, not Stitch
+
+Found in the 20 Nov 2026 review. Screens are named as on the Stitch canvas.
+On 20 Nov the 15 old-theme screens were re-themed to "VerdaSense Patient App
+Tokens" (new source screen IDs, same canvas positions). A re-download showed
+the visible text unchanged on all 15, but the re-theme is **partial**: body-sm
+and label-md went to 14px, while `primary` stays `#004ac6`, `label-sm` stays
+11px, and `tertiary` changed from teal `#006058` to orange `#943700` (Note
+Saved toast icon and border, Appointments sync icons). The three content
+edits below were reported done by Stitch but are **not** in the served HTML.
+Re-check each screen before building it, as CLAUDE.md requires.
+
+| Screen | In Stitch | Build does | Stitch status |
+|---|---|---|---|
+| Patients – Search No Matches | "search by Medical Record Number (MRN)" | name search only, no MRN | open (edit reported, not in HTML) |
+| Appointments – Empty State | "New Appointment" button | no booking | open (edit reported, not in HTML) |
+| Appointments (Upcoming) | panel shows "Clinical Context & Notes" | hidden in v1 | open (edit reported, not in HTML) |
+| Patients – Real-time Update Toast | trend "Decreasing / Stable / Increasing", header "Healing Trend" | `AreaTrendBadge` labels, header "Wound size trend" | open |
+| Patients – Loading State | header "Healing Trend" | "Wound size trend" | open |
+| Patient Detail – Progress Tab (Head Wound) | "Healing trend", "Not enough data", "Requires at least 2 records…", "Trend appears after 2 or more records" | "Wound size trend", "Not enough checks yet", no rule numbers | open |
+| Patient Detail – Progress Tab | "Based on the last 3 checks" | dropped | open |
+| Patient Detail – Progress Tab | "Total reduction 33.3%", "↓ 33.3% overall" | "Change since <date>" (`changeSinceBaseline` + `formatChangeSince`, §2.4) | open |
+| Patient Detail – Progress Tab | "Granulation increased by +35% since baseline" | "+35 pts" (`formatTissueChange`) | open |
+| Patient Detail – Progress Tab (Head Wound) | percentages inside bar segments | `TissueCompositionBar` (no text inside) + `TissueLegend` with % | open |
+| Progress Tab, Progress Tab (Head Wound) | slough legend dot without `#A16207` edge; slough % in `#d97706` | `TissueLegend`, tissue tokens only | open |
+| Progress Tab, Progress Tab (Head Wound) | tissue-map timeline without a legend | `TissueMapTimeline` includes `TissueLegend` | open |
+| Notes Tab, Note Saved | granulation dot `rose-500` | tissue token `#DC2626` + label | open |
+| Patient Detail – Wing Teng | "Granulation 65%" in success green | `tissueSummary` in neutral text | open |
+| Patients – Real-time Update Toast | live update as an inline pill in the header | `Toast` with View | open |
+| Patient Detail – Progress Tab | live update as an `InfoBanner` above the content | `Toast` with View | open |
+| Wing Teng, No Tissue Result, Progress ×2, Notes Tab | tab "Records" | "Checks" | open |
+| Progress Tab (Head Wound) | "View only" badge | "Patient profile" button | open |
+| Note Saved | no "Patient profile" button | "Patient profile" button | open |
+| Notes Tab | 23 Sep note repeats its area line and has no "Dr. Saw" | `DoctorNoteCard` from data | open |
+| Patients (all states) | "Filter: Active Clinic Roster" | not built (§10) | open |
+| Appointments, Appointments – Empty State | appointment search and Filter | not built (§10) | open |
+| Appointments, Appointments – Past | "Synced with Google Calendar · Updated 2 min ago", panel "Synced" card | error state only (§10) | open |
+| Patient Detail – Wing Teng | review chips 11px | tokens (captions ≥ 12px) | open |
+| Wing Teng header, Clinician Sign-in (error), Link Sent, Notes profile panel | "UMMC", `dr.saw@ummc.edu.my`, "Universiti Malaya Medical Centre" | data only; sample data uses neutral demo values | open |
+| Appointments – Past | "Completed" chip on confirmed past rows | no chip; "Cancelled" only (§10) | open |
+| Appointments vs Past / patient header | phone formats differ; "Video call" vs "Teleconsultation" | `lib/format` and one label set from data | open |
+
+## 12. Hidden Stitch screens: ignore
+
+Hidden on the canvas, not deleted. Never build from them:
+Patients – Real-time Update Toast (`0410fb5b`), Patient Wound Tracking
+Dashboard (`139229a4`), Book Appointment (`46130889`), Book Appointment
+(`8f363457`), Patient Detail – Wing Teng (`7c1e0c41`), Appointments
+(`97f5a972`), Clinician Password Reset (`ce259880`), Patients (`d40137be`),
+Appointments – Loading State (`ed48aedc`), image.png ×2, logo.png.
+Also ignore the 15 pre-re-theme source screens that the canvas no longer
+points to.
+
+## 13. Measurement scenarios (shared fixtures)
+
+These scenarios are the sample data's wounds **and** the unit-test fixtures
+for the `lib/measurement` port. Expected values were produced on 20 Nov 2026
+by running the patient app's own code (`groupWoundSites`, `measuredAreaTrend`,
+`formatArea`, `formatSignedArea` in `~/VerdaSense`) with `now` pinned to
+20 Nov 2026 09:00 MYT and a scale of 40 px/cm (1 cm² = 1,600 px²); boxes are
+1.3× the mask area. "Change since" uses the §2.4 definition built from the
+app's `areaPointOf` (no Flutter equivalent yet), shown only with a real
+trend label. The TS port must reproduce every cell exactly.
+
+| Scenario (days before now: area) | Latest area | Delta (since) | Trend | Change since <date> |
+|---|---|---|---|---|
+| S1 steady healing, mask: 35:25.2, 28:23.8, 21:22.1, 14:20.5, 7:18.4, 0:16.8 | 16.8 cm² | −1.6 cm² (since 13 Nov) | Getting smaller | since 16 Oct: ↓ 33.3% smaller |
+| S2 getting larger, mask: 21:9.0, 14:9.4, 7:10.1, 0:11.2 | 11.2 cm² | +1.1 cm² (since 13 Nov) | Getting larger | since 30 Oct: ↑ 24.4% larger |
+| S3a no clear change (main rule), mask: 21:14.7, 14:14.5, 7:14.4, 0:14.2 | 14.2 cm² | −0.2 cm² (since 13 Nov) | No clear change | since 30 Oct: ↓ 3.4% smaller |
+| S3b no clear change (fallback zigzag), mask: 30:14.7, 12:13.0, 0:14.9 | 14.9 cm² | +1.9 cm² (since 8 Nov) | No clear change | since 21 Oct: ↑ 1.4% larger |
+| S4 one check, mask: 0:4.2 | 4.2 cm² | — | Not enough checks yet | — |
+| S5 "Default Wound" (shown "Unnamed wound"), mask: 7:6.4, 0:6.0 | 6.0 cm² | −0.4 cm² (since 13 Nov) | Not enough checks yet | — |
+| S6 method change, box: 42:40.0, 35:38.0; mask: 21:30.0, 14:28.5, 7:27.0, 0:25.5 | 25.5 cm² | −1.5 cm² (since 13 Nov) | Getting smaller | since 30 Oct: ↓ 15.0% smaller |
+| S7 latest without a scale, mask: 21:6.2, 14:6.0; 0: 5.5 uncalibrated | approx. 11,440 px² | — | Not enough checks yet | — |
+| S8 latest without tissue, mask: 21:11.5, 14:11.0; box: 0:13.0 | approx. 13.0 cm² | — | Not enough checks yet | — |
+
+S6: the baseline is 30 Oct, the first outline check, not 9 Oct.
+S8: the latest check has no AI outline, so its area falls back to the
+bounding box ("approx."); box and outline values are never compared, so it
+has no delta, and its "latest run" is that one box check, so there are not
+enough checks for a trend.

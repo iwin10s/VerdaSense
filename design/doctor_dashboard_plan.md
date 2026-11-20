@@ -70,6 +70,52 @@ The secret key never goes into the website.
    toast; the website still adds both (§6 merging, §5.3 realtime), styled
    with the shared `StatusChip` and `Toast`.
 
+### Second round (confirmed 20 Nov 2026)
+
+8. **Tabs are "Checks / Progress / Notes"** everywhere (`?tab=checks`).
+9. **Trend copy** is the four `AreaTrendBadge` labels only; when there are
+   enough checks comes from `area_trend_rules`. No "Healing trend", no
+   "Based on the last 3 checks" (architecture §2.4).
+10. **"Change since <date>"** (was "total reduction") is a named rule in
+    the `lib/measurement` port; baseline = earliest calibrated check of the
+    latest run (the first check unless the measuring method changed). Tissue
+    change is shown in percentage points ("+35 pts"), never "%".
+11. **Live updates: `Toast` with a "View" action only**, never reflowing the
+    page under the doctor (architecture §2.9; §5.3 below). This replaces
+    the "live-update toast" wording in decision 7.
+12. **v1 scope:** no appointment search or filter, no patient roster filter;
+    Google Calendar sync shows only as an error state (architecture §10).
+13. **"Patient profile" button on every patient-detail screen** (not "View
+    only").
+14. **Wound components are shared** in `components/wound/` even when one
+    feature uses them (architecture §4.5).
+15. **Stitch:** the 15 old-theme screens were re-themed to "VerdaSense
+    Patient App Tokens" (partly: see architecture §11). The edits to
+    Patients – Search No Matches (MRN), Appointments – Empty State (New
+    Appointment) and Appointments (Clinical Context & Notes) were reported
+    done but are not in the served HTML. The owner switches the project's
+    default theme in the Stitch UI. Every deviation is listed in architecture
+    §11; the build follows the rules, not Stitch. Hidden screens: §12.
+
+### Third round (confirmed 20 Nov 2026)
+
+16. **Change since <date>**: baseline definition approved; the label names
+    the baseline date and the value has an arrow and a word ("Change since
+    16 Oct: ↓ 33.3% smaller").
+17. **Sample data** in `data/sample/`, implementing the repository
+    interfaces, switched by `DATA_SOURCE=sample`; a production build fails
+    with `DATA_SOURCE=sample` (architecture §2.2).
+18. **Dates** are relative to an injected `now()`; tests pin a fixed now.
+19. **Appointment chips:** Upcoming "Booked"; Past shows no chip for
+    `confirmed` and "Cancelled" for `cancelled`; never "Completed".
+20. **Dev-only "Fire live event" button**, behind the same guard as sample
+    data.
+21. **Scenarios are the `lib/measurement` test fixtures**; expected values
+    come from the Flutter code and the TS port must match exactly
+    (architecture §13).
+22. **"Change since" shows only with a real trend label** (Getting smaller /
+    No clear change / Getting larger); otherwise "—" (fixes S5 and S7).
+
 ## 4. Database changes (draft SQL)
 
 ### 4.1 Doctors table and `is_doctor()`
@@ -279,7 +325,7 @@ Check first: `select tablename from pg_publication_tables where pubname = 'supab
 | Sign in, Reset password | Auth | Auth | FR_DAU_01–05 |
 | Patients | `users` (excluding doctors) + latest `wounds` per patient + `doctor_notes` exists | – | FR_PAT_01, 02, 04 |
 | Patient profile panel | `users` row, `clinic_settings` | – | FR_PAT_03 |
-| Records tab | `wounds` for patient + site; signed URLs for photo / outline / tissue map | – | FR_WMO_01–04 |
+| Checks tab | `wounds` for patient + site; signed URLs for photo / outline / tissue map | – | FR_WMO_01–04 |
 | Progress tab | `wounds` (area = `total_pixels / pixelsPerCm²`, same rule as `lib/measurement`), tissue composition | – | FR_HEA_01–04 |
 | Notes tab | `recommendation_snapshots`, `time_assessments`, `doctor_notes` | `doctor_notes` insert / update | FR_REC_01–05 |
 | Appointments + detail panel | `appointments` + `users` (names, phone), plus `list-clinic-events` | – (view only, decision 7) | FR_DAP_01–03, 05 |
@@ -294,16 +340,29 @@ written by the app and must not be used.
 **Wound sites:** the app groups checks by `wound_type` ("Default Wound"
 shown as "Unnamed wound"); the website's wound chips do the same.
 
+**v1 scope (decision 12):** Patients has name search only (no filter);
+Appointments has no search or filter.
+
 ### 5.3 Realtime pattern
 
 ```ts
 supabase.channel('doctor-feed')
   .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wounds' },
-      (p) => showToast(`New check from ${nameOf(p.new.user_id)}`))
+      (p) => showToast({
+        message: `New check from ${nameOf(p.new.user_id)}`,
+        action: { label: 'View', onClick: () => openCheck(p.new) }, // invalidates, then selects
+      }))
   .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' },
-      () => refetchAppointments())
+      () => showToast({
+        message: 'Appointments changed',
+        action: { label: 'View', onClick: refetchAppointments },
+      }))
   .subscribe();
 ```
+
+Decision 11: the page never reflows under the doctor. Data on screen
+changes only on View, a view change or a reload; the doctor's own saves
+update immediately.
 
 ## 6. Google Calendar (FR_DAP_05): table plus calendar
 
@@ -334,7 +393,9 @@ patient, type and status the app knows). Add calendar events whose
 the event's title, time and Meet link. If a row's event is missing or
 cancelled in the calendar, show a warning chip "Not found in Google
 Calendar" rather than hiding it. Refresh the calendar part on load and
-every few minutes; the table part is realtime.
+every few minutes; the table part is realtime. Calendar sync status
+appears only when the calendar call fails (decision 12); there is no
+"synced" indicator.
 
 New edge functions are on the ask-first list (CLAUDE.md); decision 6
 approves this one. Deploy it like the others (`supabase functions deploy
@@ -362,7 +423,7 @@ This turns FR_DSH_06 from "Not met" to "Met" on the test sheet.
 1. Confirm the decisions in §3.
 2. Apply §4.1–4.6 in a test way first: create one doctor account, run the
    checks in §8.1. Record the applied SQL in `supabase/doctor_access.sql`.
-3. Website: auth + Patients + Records (FR_DAU, FR_PAT, FR_WMO).
+3. Website: auth + Patients + Checks (FR_DAU, FR_PAT, FR_WMO).
 4. Website: Progress with the ported measurement rules (FR_HEA).
 5. Website: Notes (FR_REC_01–03, 05), then the patient app's note display
    (§7, FR_REC_04 / FR_DSH_06).
