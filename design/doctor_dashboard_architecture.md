@@ -74,7 +74,10 @@ imported behind that switch. Sample rows are database-shaped and go through
 the same Zod parsers and `lib/measurement`; they never store a cm² value.
 Values are neutral demo data: no real clinics, no real-looking emails or
 phone numbers. The dev-only **"Fire live event"** button (sends a sample new
-check or appointment change through the realtime path) uses the same guard.
+check or appointment change through the realtime path) and the **sample
+signed-in doctor** (a fake session, so every dashboard screen runs end to end
+without Supabase Auth) use the same guard: a production build fails if
+either is enabled.
 Dates come from an injected `now()` (a `Clock` passed down from the data
 layer); sample data is relative to it, and tests pin a fixed `now`.
 
@@ -371,11 +374,64 @@ Checks tab, opening a patient's check:
 | Unit | Vitest | `lib/measurement` (same cases as the Flutter tests, plus the §13 scenarios, which must match exactly), `lib/format`, repository row parsing |
 | Component | Vitest + Testing Library | every shared component's variants and states (loading, empty, error, long text, missing data) |
 | End to end | Playwright | one spec per requirement group, test names start with the ID (`FR_PAT_02 search by name`) |
-| Access | script against a test project | the RLS checks in the backend plan §8.1 |
+| Access | script against **local Supabase** | the RLS checks in the backend plan §8.1 |
 
 A pull request is done when: lint and type-check pass, tests pass, new
 shared components are in the gallery, no arbitrary Tailwind values, and the
 requirement IDs it covers are listed.
+
+**Environments.** Unit, component and most Playwright specs run on sample
+data (`DATA_SOURCE=sample`, sample signed-in doctor). Auth and access tests
+run against a **local Supabase** (`supabase start`) with the SQL from plan §4
+applied and its built-in mail catcher for reset emails, **never the hosted
+project**. Prerequisites: Docker running and the Supabase CLI.
+
+**Banned-text scan** (one Playwright spec over every page and state): the
+text "MRN", "UMMC", "Healing trend", "Completed", "Default Wound" and
+"HealingVision" never appears.
+
+### 7.1 Requirement-to-test map
+
+Draft, 21 Nov 2026. Rows marked (inf.) use a meaning inferred from plan §5.2
+until the requirement texts from report §5.3.2 are checked against them.
+Scenarios: S1–S8 (§13); A1 today / tomorrow rows, A2 video call with Meet
+link, A3 cancelled past row, A4 event only in Google Calendar, A5 row whose
+calendar event is missing, A6 calendar call fails; N1 note by Dr. Aria edited
+by Dr. Ben, N2 note author without a display name, N3 recommendation none /
+safety-blocked / failed; E empty and error states.
+
+| ID | Requirement | Test | What it checks | Data |
+|---|---|---|---|---|
+| FR_DAU_01 | Doctor signs in | Playwright, local Supabase | valid sign-in reaches Patients; wrong password shows the error under the field | test doctor |
+| FR_DAU_02 (inf.) | Only doctors get in | Playwright + access, local Supabase | a patient account is signed out with "This account isn't a clinician account." | test patient |
+| FR_DAU_03 (inf.) | Sign out | Playwright, local Supabase | "Sign out" returns to sign-in; Back doesn't reopen the dashboard | test doctor |
+| FR_DAU_04 | Password reset | Playwright, local Supabase + mail catcher | "Check your email"; the emailed link opens update-password and the new password works | test doctor |
+| FR_DAU_05 (inf.) | Protected routes | Playwright, local Supabase | signed out, `/patients` redirects to sign-in | — |
+| FR_PAT_01 | Patient list | unit + Playwright | each row's area, trend and note chip match §13; empty, loading and error states | S1–S8, E |
+| FR_PAT_02 | Search by name | Playwright | filters by name; no-match text names no MRN; Clear search | sample patients |
+| FR_PAT_03 | Patient profile | Playwright + component | side panel; missing fields hide their line | patient with missing fields |
+| FR_PAT_04 (inf.) | Open a patient / note status | Playwright | a row opens Checks; "Note added" vs "None" | N1 |
+| FR_WMO_01, 02 | Checks list; photo / outline / tissue map | component + Playwright | view switch; Tissue map disabled without tissue data; zoom | S1, S8 |
+| FR_WMO_03 | Area and delta per check | unit (§13) + Playwright | "−1.6 cm² since 13 Nov"; px² without a scale; no delta across a method change | S1, S6, S7 |
+| FR_WMO_04 | Tissue composition | component | colour with label; no text inside segments; unavailable state | S1, S8 |
+| FR_WMO_05 | Live new check | Playwright | "Fire live event" → Toast with View; the list doesn't move until View | dev button |
+| FR_HEA_01, 02 | Trend and wound size chart | unit (§13, exact) + component | the four labels only; one-point chart | S1–S5 |
+| FR_HEA_03 | Change since <date> | unit (§13, exact) | "↓ 33.3% smaller"; baseline after a method change; "—" without a real trend | S1, S5, S6, S7 |
+| FR_HEA_04 | Tissue history and map timeline | component + Playwright | change in "pts"; legend present | S1 |
+| FR_HEA_05 | Live update on Progress | Playwright | Toast with View, no reflow | dev button |
+| FR_REC_01 | AI recommendation | component + Playwright | ready / none / safety-blocked / failed; disclaimer shown | N3 |
+| FR_REC_02 (inf.) | T.I.M.E. context for the check | Playwright | assessment values for the selected check | S1 |
+| FR_REC_03 | Write a note | Playwright + access, local Supabase | save → Toast, review chip flips; a patient can't insert a note | N1; plan §8.1 |
+| FR_REC_04 | Patient sees the note | Flutter tests + access | `watchDoctorNotes`, bloc mapping, `DoctorNoteCard` states (plan §7); a patient reads only own notes | patient app |
+| FR_REC_05 | Edit a note (any doctor) | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author can't change | N1, N2 |
+| FR_DAP_01 | Upcoming appointments | Playwright | date group rows; "Booked" chip | A1, A2 |
+| FR_DAP_02 | Past appointments | Playwright | no chip for confirmed; "Cancelled"; never "Completed" | A3 |
+| FR_DAP_03 | Appointment detail | Playwright | Meet link; no Reschedule / Cancel; no "Clinical Context" | A2 |
+| FR_DAP_04 | Live appointment change | Playwright | Toast with View | dev button |
+| FR_DAP_05 | Google Calendar | unit + Playwright + access, local Supabase | merge ("Added in Google Calendar", "Not found in Google Calendar"); error state only; a patient's call gets 403 | A4–A6 |
+
+Cross-cutting: the banned-text scan above, lint against arbitrary Tailwind
+values, and every access check in plan §8.1 (local Supabase).
 
 ---
 
@@ -426,7 +482,8 @@ the visible text unchanged on all 15, but the re-theme is **partial**: body-sm
 and label-md went to 14px, while `primary` stays `#004ac6`, `label-sm` stays
 11px, and `tertiary` changed from teal `#006058` to orange `#943700` (Note
 Saved toast icon and border, Appointments sync icons). The three content
-edits below were reported done by Stitch but are **not** in the served HTML.
+edits below were reported done by Stitch but are **not** in the served HTML;
+the owner makes them in the Stitch UI. No further MCP edits or re-themes.
 Re-check each screen before building it, as CLAUDE.md requires.
 
 | Screen | In Stitch | Build does | Stitch status |
@@ -457,6 +514,8 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | Patient Detail – Wing Teng | review chips 11px | tokens (captions ≥ 12px) | open |
 | Wing Teng header, Clinician Sign-in (error), Link Sent, Notes profile panel | "UMMC", `dr.saw@ummc.edu.my`, "Universiti Malaya Medical Centre" | data only; sample data uses neutral demo values | open |
 | Appointments – Past | "Completed" chip on confirmed past rows | no chip; "Cancelled" only (§10) | open |
+| all 15 re-themed screens | `tertiary` changed to orange `#943700` by the re-theme (Note Saved toast icon and border, Appointments sync icons) | tokens only; no orange | open |
+| all 15 re-themed screens | `primary` still `#004ac6`; `label-sm` still 11px | `#2563EB`; captions ≥ 12px | open |
 | Appointments vs Past / patient header | phone formats differ; "Video call" vs "Teleconsultation" | `lib/format` and one label set from data | open |
 
 ## 12. Hidden Stitch screens: ignore
@@ -498,3 +557,5 @@ S8: the latest check has no AI outline, so its area falls back to the
 bounding box ("approx."); box and outline values are never compared, so it
 has no delta, and its "latest run" is that one box check, so there are not
 enough checks for a trend.
+**Known limitation:** a single box-only check resets that wound's trend
+(and hides "Change since"), matching the Flutter app's rule 1b.

@@ -116,6 +116,23 @@ The secret key never goes into the website.
 22. **"Change since" shows only with a real trend label** (Getting smaller /
     No clear change / Getting larger); otherwise "—" (fixes S5 and S7).
 
+### Fourth round (confirmed 21 Nov 2026)
+
+23. **Stitch:** no more edits or re-themes through the MCP. The owner makes
+    the three content edits (Search No Matches, Appointments – Empty State,
+    Appointments panel) in the Stitch UI. The re-theme's orange tertiary
+    and the remaining `#004ac6` / 11px are listed as deviations
+    (architecture §11).
+24. **Sample signed-in doctor** in sample mode, behind the same guard: a
+    production build fails if it's enabled.
+25. **Auth and access tests run against a local Supabase** (`supabase
+    start`) and its mail catcher, never the hosted project. Prerequisite:
+    Docker.
+26. **Banned-text scan:** "MRN", "UMMC", "Healing trend", "Completed",
+    "Default Wound", "HealingVision".
+27. **Requirement-to-test map:** architecture §7.1 (draft; (inf.) rows wait
+    for the report §5.3.2 texts).
+
 ## 4. Database changes (draft SQL)
 
 ### 4.1 Doctors table and `is_doctor()`
