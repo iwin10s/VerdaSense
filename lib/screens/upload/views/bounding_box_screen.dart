@@ -10,6 +10,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:verdasense/screens/upload/views/analysing_screen.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
+import 'package:verdasense/measurement/box_conversion.dart' show imageBoxToUi;
+import 'package:wound_repository/wound_repository.dart' show CvBoxOrigin;
 
 /// Screen allowing user to draw/adjust a bounding box on the selected image.
 class BoundingBoxScreen extends StatefulWidget {
@@ -30,6 +32,21 @@ class BoundingBoxScreen extends StatefulWidget {
   static String regionsLabel(int boxes) => '$boxes wound region${boxes == 1 ? '' : 's'}';
   static const Key sizeChangedKey = ValueKey('mark-size-changed');
   static const String sizeChangedNote = 'The screen changed size; draw the box again.';
+
+  // Unified CV (YOLO first; one wound per check).
+  static const Key detectBannerKey = ValueKey('mark-detect-banner');
+  static const Key redrawKey = ValueKey('mark-redraw');
+  static const Key retryDetectKey = ValueKey('mark-retry-detect');
+  static const String detectingMessage = 'Looking for the wound…';
+  static const String suggestedMessage =
+      'We marked where the wound seems to be. Use this box, or drag it, or redraw it if it is wrong.';
+  static const String notFoundMessage = "We couldn't find a wound automatically. Draw a box around it.";
+  static const String detectFailedMessage = "Automatic detection isn't available right now. You can draw the box yourself.";
+  static const String redrawLabel = 'Redraw';
+  static const String retryLabel = 'Try again';
+  static const String useBoxLabel = 'Use this box';
+  static const String analyseOneLabel = 'Analyse this box';
+  static const String oneWoundNote = 'One wound per check';
 
 
   @override
@@ -65,6 +82,71 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
     });
   }
 
+  // Unified CV: the YOLO suggestion is placed once; any change makes the box
+  // the user's own.
+  late final bool _cv = context.read<UploadBloc>().usesUnifiedCv;
+  bool _suggestionApplied = false;
+  bool _suggestionUntouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_cv) context.read<UploadBloc>().add(const UploadDetectRequested());
+  }
+
+  void _applySuggestion(UploadState state, Size uiSize) {
+    if (!_cv || _suggestionApplied || state.detectStatus != CvDetectStatus.suggested) return;
+    final box = state.suggestedBox, size = state.decodedImageSize;
+    if (box == null || size == null) return;
+    _suggestionApplied = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _boxes.isNotEmpty) return; // the user already drew one
+      setState(() {
+        _boxes = [imageBoxToUi(uiSize: uiSize, imageSize: size, box: box)];
+        _suggestionUntouched = true;
+      });
+    });
+  }
+
+  void _redraw() => setState(() {
+        _boxes = [];
+        _suggestionUntouched = false;
+      });
+
+  String _cvButtonLabel(UploadState state) {
+    if (_boxes.isEmpty) {
+      return state.detectStatus == CvDetectStatus.detecting
+          ? BoundingBoxScreen.detectingMessage
+          : BoundingBoxScreen.drawPrompt;
+    }
+    return _suggestionUntouched ? BoundingBoxScreen.useBoxLabel : BoundingBoxScreen.analyseOneLabel;
+  }
+
+  Widget _detectBanner(UploadState state) {
+    final (tone, message, action) = switch (state.detectStatus) {
+      CvDetectStatus.idle || CvDetectStatus.detecting => (InfoBannerTone.info, BoundingBoxScreen.detectingMessage, null),
+      CvDetectStatus.suggested => (
+          InfoBannerTone.success,
+          BoundingBoxScreen.suggestedMessage,
+          TextButton(key: BoundingBoxScreen.redrawKey, onPressed: _redraw, child: const Text(BoundingBoxScreen.redrawLabel)),
+        ),
+      CvDetectStatus.notFound => (InfoBannerTone.warning, BoundingBoxScreen.notFoundMessage, null),
+      CvDetectStatus.failed => (
+          InfoBannerTone.warning,
+          BoundingBoxScreen.detectFailedMessage,
+          TextButton(
+            key: BoundingBoxScreen.retryDetectKey,
+            onPressed: () => context.read<UploadBloc>().add(const UploadDetectRequested(retry: true)),
+            child: const Text(BoundingBoxScreen.retryLabel),
+          ),
+        ),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: InfoBanner(key: BoundingBoxScreen.detectBannerKey, tone: tone, message: message, trailing: action),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -86,7 +168,9 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                 height: 48,
                 child: AppButton(
                   key: BoundingBoxScreen.submitKey,
-                  label: _boxes.isEmpty ? BoundingBoxScreen.drawPrompt : BoundingBoxScreen.analyseLabel(_boxes.length),
+                  label: _cv
+                      ? _cvButtonLabel(state)
+                      : (_boxes.isEmpty ? BoundingBoxScreen.drawPrompt : BoundingBoxScreen.analyseLabel(_boxes.length)),
                   isLoading: saving,
                   // Repeat taps while saving do nothing (UploadBloc ignores
                   // a second save too).
@@ -102,7 +186,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
           final file = state.imageFile;
           if (file == null) return const Center(child: Text('No image selected'));
 
-          return LayoutBuilder(
+          final canvas = LayoutBuilder(
             builder: (context, constraints) {
               final uiWidth = constraints.maxWidth;
               final uiHeight = constraints.maxHeight;
@@ -111,6 +195,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 context.read<UploadBloc>().add(UploadUiImageSizeUpdated(uiWidth, uiHeight));
               });
+              _applySuggestion(state, Size(uiWidth, uiHeight));
               
               return Stack(
                 children: [
@@ -125,9 +210,13 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                         if (_sizeChanged) setState(() => _sizeChanged = false);
                         final deleteIndex = _getDeleteButtonAtPosition(start);
                         if (deleteIndex != null) {
-                          setState(() => _boxes.removeAt(deleteIndex));
+                          setState(() {
+                            _boxes.removeAt(deleteIndex);
+                            _suggestionUntouched = false;
+                          });
                           return;
                         }
+                        _suggestionUntouched = false; // moved, resized or replaced: the user's box now
                         _draggedBoxIndex = _getBoxAtPosition(start);
                         if (_draggedBoxIndex != null) {
                           _dragStart = start;
@@ -135,6 +224,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                         } else {
                           _dragStart = start;
                           _startBox = Rect.fromLTWH(start.dx, start.dy, 0, 0);
+                          if (_cv) _boxes = []; // one wound per check: a new box replaces the old
                           _boxes.add(_startBox!);
                         }
                         setState(() {});
@@ -180,7 +270,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
-                      child: Text(BoundingBoxScreen.regionsLabel(_boxes.length),
+                      child: Text(_cv ? BoundingBoxScreen.oneWoundNote : BoundingBoxScreen.regionsLabel(_boxes.length),
                         style: AppTypography.labelMd.copyWith(color: AppColors.onPrimary, fontSize: 14)),
                     ),
                   ),
@@ -202,6 +292,8 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
               );
             },
           );
+          if (!_cv) return canvas;
+          return Column(children: [_detectBanner(state), Expanded(child: canvas)]);
         },
       ),
     );
@@ -215,6 +307,7 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
       context,
       context.read<UploadBloc>(),
       boxes: List.of(_boxes),
+      boxOrigin: _cv ? (_suggestionUntouched ? CvBoxOrigin.yoloConfirmed : CvBoxOrigin.userDrawn) : null,
       onAnalysisRequested: widget.onAnalysisRequested,
     );
   }

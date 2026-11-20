@@ -1,5 +1,20 @@
 import 'dart:ui' show Rect, Size;
 
+/// The exact inverse of [uiBoxesToImage]: an image-pixel box (e.g. the CV
+/// backend's YOLO suggestion, already in decoded-image pixels) to the UI
+/// coordinates of the same `BoxFit.contain` layout, so it draws over the photo.
+Rect imageBoxToUi({required Size uiSize, required Size imageSize, required Rect box}) {
+  final scale = (uiSize.width / imageSize.width).clamp(0.0, uiSize.height / imageSize.height);
+  final dx = (uiSize.width - imageSize.width * scale) / 2;
+  final dy = (uiSize.height - imageSize.height * scale) / 2;
+  return Rect.fromLTRB(
+    box.left * scale + dx,
+    box.top * scale + dy,
+    box.right * scale + dx,
+    box.bottom * scale + dy,
+  );
+}
+
 /// Converts bounding boxes drawn in UI coordinates over an image shown with
 /// `BoxFit.contain` (centred, letterboxed) back to original-image pixels.
 ///

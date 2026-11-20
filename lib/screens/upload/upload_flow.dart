@@ -4,6 +4,7 @@ import 'package:wound_repository/wound_repository.dart';
 
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
+import 'package:verdasense/screens/shared/optional_provider.dart';
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/scale_check.dart';
 import 'package:verdasense/screens/upload/views/upload_main_screen.dart';
@@ -21,12 +22,7 @@ Future<void> openUploadFlow(BuildContext context) {
   final woundRepository = context.read<WoundRepository>();
   // The most recent existing check of a site, for the scale check (decision
   // AU). App-wide DashboardBloc holds every check; without it, no check.
-  DashboardBloc? dashboard;
-  try {
-    dashboard = context.read<DashboardBloc>();
-  } on ProviderNotFoundException {
-    dashboard = null;
-  }
+  final dashboard = readOptional<DashboardBloc>(context);
   ScaleSample? previousCheckOf(String site) {
     final checks = dashboard?.state.checksForSite(site) ?? const [];
     if (checks.isEmpty) return null;
@@ -34,11 +30,15 @@ Future<void> openUploadFlow(BuildContext context) {
     return ScaleSample(pixelsPerCm: newest.pixelsPerCm, maskPixels: newest.tissueComposition?.totalPixels);
   }
 
+  // Unified CV API when configured (VERDASENSE_CV_API_BASE_URL); otherwise
+  // the legacy Space flow.
+  final cvClient = readOptional<CvAnalysisClient>(context);
+
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: kUploadFlowRoute),
       builder: (_) => BlocProvider(
-        create: (_) => UploadBloc(woundRepository: woundRepository, previousCheckOf: previousCheckOf)
+        create: (_) => UploadBloc(woundRepository: woundRepository, previousCheckOf: previousCheckOf, cvClient: cvClient)
           ..add(const UploadCategoriesFetchRequested()),
         child: const _UploadFlowPage(),
       ),

@@ -114,6 +114,7 @@ class SupabaseWoundsRepo implements WoundRepository {
   static WoundImageModel _withLayers(WoundImageModel check, Set<WoundLayer> layers, Map<String, String?> urls) {
     String? url(WoundLayer l) => urls[layerPath(check.userId, check.originalImageName, l)];
     return WoundImageModel(
+      id: check.id,
       userId: check.userId,
       imageUrl: layers.contains(WoundLayer.photo) ? (url(WoundLayer.photo) ?? '') : check.imageUrl,
       overlayUrl: layers.contains(WoundLayer.outline) ? url(WoundLayer.outline) : check.overlayUrl,
@@ -151,6 +152,7 @@ class SupabaseWoundsRepo implements WoundRepository {
       try {
         final entity = WoundImageEntity.fromDocument(Map<String, dynamic>.from(rec));
         checks.add(WoundImageModel(
+          id: entity.id,
           userId: entity.userId,
           imageUrl: '',
           originalImageName: entity.imageUrl,
@@ -180,6 +182,77 @@ class SupabaseWoundsRepo implements WoundRepository {
     required InferenceResult inference,
     double? pixelsPerCm,
     String? woundType,
+  }) async {
+    await _saveCheck(
+      originalImageFile: originalImageFile,
+      imageName: imageName,
+      boxes: boxes,
+      inference: inference,
+      pixelsPerCm: pixelsPerCm,
+      woundType: woundType,
+      returnId: false,
+    );
+  }
+
+  @override
+  Future<String> saveWoundCheck({
+    required File originalImageFile,
+    required String imageName,
+    required List<BoundingBoxModel> boxes,
+    required InferenceResult inference,
+    double? pixelsPerCm,
+    String? woundType,
+  }) async {
+    final id = await _saveCheck(
+      originalImageFile: originalImageFile,
+      imageName: imageName,
+      boxes: boxes,
+      inference: inference,
+      pixelsPerCm: pixelsPerCm,
+      woundType: woundType,
+      returnId: true,
+    );
+    return id!;
+  }
+
+  static const _assessments = 'time_assessments';
+
+  @override
+  Future<TimeAssessmentRecord> saveTimeAssessment(TimeAssessmentRecord record) async {
+    final userId = _supabase.auth.currentUser!.id;
+    try {
+      final row = await _supabase.from(_assessments).insert(record.toInsertRow(userId: userId)).select().single();
+      return TimeAssessmentRecord.fromRow(row);
+    } on PostgrestException catch (e) {
+      // 23505: this check already has an assessment (an earlier attempt was
+      // stored but its reply was lost). Return the stored one, never a second.
+      if (e.code == '23505') {
+        final stored = await getTimeAssessment(record.woundId);
+        if (stored != null) return stored;
+      }
+      log('SupabaseWoundsRepo: saving the assessment failed (${e.code})');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<TimeAssessmentRecord?> getTimeAssessment(String woundId) async {
+    final row = await _supabase
+        .from(_assessments)
+        .select()
+        .eq('wound_id', TimeAssessmentRecord.woundIdValue(woundId))
+        .maybeSingle();
+    return row == null ? null : TimeAssessmentRecord.fromRow(row);
+  }
+
+  Future<String?> _saveCheck({
+    required File originalImageFile,
+    required String imageName,
+    required List<BoundingBoxModel> boxes,
+    required InferenceResult inference,
+    double? pixelsPerCm,
+    String? woundType,
+    required bool returnId,
   }) async {
     try {
       final userId = _supabase.auth.currentUser!.id;
@@ -232,9 +305,17 @@ class SupabaseWoundsRepo implements WoundRepository {
         woundType: woundType ?? 'Default Wound', // Use 'Default Wound' if not provided
         tissueComposition: inference.tissueComposition,
       );
-      await _supabase.from('wounds').insert(woundEntity.toDocument());
-      
+      String? id;
+      if (returnId) {
+        final row = await _supabase.from('wounds').insert(woundEntity.toDocument()).select('id').single();
+        id = row['id']?.toString();
+        if (id == null) throw StateError('The saved check has no id.');
+      } else {
+        await _supabase.from('wounds').insert(woundEntity.toDocument());
+      }
+
       log('Successfully saved wound and inference results to backend');
+      return id;
     } catch (e, st) {
       log('Error saving complete wound data: $e\n$st');
       rethrow;

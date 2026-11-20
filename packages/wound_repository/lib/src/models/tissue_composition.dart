@@ -7,8 +7,11 @@ class TissueComposition {
   final double granulationPercent;
   final double sloughPercent;
   final double necroticPercent;
-  final int bestK;
-  final int unclassifiedPixels;
+  /// K-means cluster count and unclassified pixel count, as reported by the
+  /// legacy Space. Null when the source does not report them (the unified
+  /// verdasense.cv.v1 response has neither); never invented.
+  final int? bestK;
+  final int? unclassifiedPixels;
   final int totalPixels;
 
   const TissueComposition({
@@ -38,8 +41,8 @@ class TissueComposition {
       granulationPercent: percentOf('granulation'),
       sloughPercent: percentOf('slough'),
       necroticPercent: percentOf('necrotic'),
-      bestK: (json['best_k'] as num).toInt(),
-      unclassifiedPixels: (json['unclassified_pixels'] as num).toInt(),
+      bestK: (json['best_k'] as num?)?.toInt(),
+      unclassifiedPixels: (json['unclassified_pixels'] as num?)?.toInt(),
       totalPixels: (json['total_pixels'] as num).toInt(),
     );
   }

@@ -149,4 +149,28 @@ void main() {
       expect(clampBoxesToImage(const [Rect.fromLTRB(5, 5, 5, 5)], image), isEmpty);
     });
   });
+
+  group('imageBoxToUi', () {
+    test('letterbox left/right: image pixels to UI', () {
+      // 400×400 area, 200×400 image → scale 1, dx = 100.
+      final r = imageBoxToUi(
+          uiSize: const Size(400, 400), imageSize: const Size(200, 400), box: const Rect.fromLTRB(10, 10, 110, 110));
+      expect(r, const Rect.fromLTRB(110, 10, 210, 110));
+    });
+
+    test('round trip with uiBoxesToImage, both letterbox directions and a downscale', () {
+      for (final (ui, image) in [
+        (const Size(400, 400), const Size(200, 400)),
+        (const Size(393, 700), const Size(3000, 4000)),
+        (const Size(393, 500), const Size(4000, 3000)),
+      ]) {
+        const box = Rect.fromLTRB(120, 340, 1450, 2100);
+        final back = convert(ui, image, imageBoxToUi(uiSize: ui, imageSize: image, box: box));
+        expect(back.left, closeTo(box.left, 1e-6));
+        expect(back.top, closeTo(box.top, 1e-6));
+        expect(back.right, closeTo(box.right, 1e-6));
+        expect(back.bottom, closeTo(box.bottom, 1e-6));
+      }
+    });
+  });
 }

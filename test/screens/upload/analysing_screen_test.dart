@@ -159,6 +159,11 @@ void main() {
         AnalysingScreen.homeLabel,
       ],
       UploadFailure.unexpected: [AnalysingScreen.tryAgainLabel, AnalysingScreen.homeLabel],
+      // Unified CV API (P2-B2).
+      UploadFailure.signedOut: [AnalysingScreen.tryAgainLabel, AnalysingScreen.homeLabel],
+      UploadFailure.serviceUnavailable: [AnalysingScreen.tryAgainLabel, AnalysingScreen.homeLabel],
+      // T.I.M.E. persistence (P2-C): the check is saved; retry stores only the assessment.
+      UploadFailure.assessmentNotSaved: [AnalysingScreen.tryAgainLabel, AnalysingScreen.homeLabel],
     };
 
     for (final f in UploadFailure.values) {

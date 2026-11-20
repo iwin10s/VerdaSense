@@ -49,10 +49,34 @@ class UploadBoundingBoxesConfirmed extends UploadEvent {
 // User hits "Save" triggering saving/uploading to Supabase
 class UploadSaved extends UploadEvent {
   final List<Rect> boxes;
-  const UploadSaved(this.boxes);
+
+  /// Unified CV only: whether the box is the YOLO suggestion accepted as is.
+  final CvBoxOrigin? origin;
+  const UploadSaved(this.boxes, {this.origin});
 
   @override
-  List<Object?> get props => [boxes];
+  List<Object?> get props => [boxes, origin];
+}
+
+/// Unified CV: ask the backend's YOLO for a suggested box for the current
+/// photo. Ignored while one is running or already done for this photo,
+/// unless [retry].
+class UploadDetectRequested extends UploadEvent {
+  final bool retry;
+  const UploadDetectRequested({this.retry = false});
+
+  @override
+  List<Object?> get props => [retry];
+}
+
+/// Unified CV: the user confirmed or corrected every T.I.M.E. field; save the
+/// check.
+class UploadAssessmentConfirmed extends UploadEvent {
+  final TimeAssessmentDraft assessment;
+  const UploadAssessmentConfirmed(this.assessment);
+
+  @override
+  List<Object?> get props => [assessment];
 }
 
 // User restarts flow

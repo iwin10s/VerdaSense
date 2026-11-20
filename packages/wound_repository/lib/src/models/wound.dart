@@ -4,6 +4,8 @@ import 'tissue_composition.dart';
 
 /// App-level model for WoundImage
 class WoundImageModel {
+  /// Primary key of the `wounds` row (as text); null for unsaved checks.
+  final String? id;
   String userId;
   String imageUrl; // Signed URL for the original image
   String? overlayUrl; // Signed URL for the overlay image
@@ -17,6 +19,7 @@ class WoundImageModel {
   TissueComposition? tissueComposition;
 
   WoundImageModel({
+    this.id,
     required this.userId,
     required this.imageUrl,
     this.overlayUrl,
@@ -48,6 +51,7 @@ class WoundImageModel {
     String? signedImageUrl,
   }) {
     return WoundImageModel(
+      id: entity.id,
       userId: entity.userId,
       imageUrl: signedImageUrl ?? entity.imageUrl,
       originalImageName: entity.imageUrl, // Preserve original filename

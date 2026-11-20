@@ -95,6 +95,7 @@ class FakeWoundRepository implements WoundRepository {
     return [
       for (final c in checks)
         WoundImageModel(
+          id: c.id,
           userId: c.userId,
           imageUrl: c.imageUrl,
           overlayUrl: !layers.contains(WoundLayer.outline)

@@ -65,6 +65,10 @@ Conventions in this document:
 | Dialogs: Terms & Conditions (sign up), Add New Wound Type (upload), Change Password (profile), Cancel appointment confirm, Enter real-world length (reference) | Restyled with `AppDialog` and `AppTextField` |
 | `lib/screens/profile/widgets/clinic_autocomplete_text_field.dart` | Clinic search field. Not in Stitch, which shows a "My clinic" row only. |
 | `lib/screens/comparison/views/compare_progress_screen.dart` | **Deleted** in `23fe7b1` (it was unused). |
+| `lib/screens/upload/views/time_review_screen.dart` | T.I.M.E. review before saving (unified CV only, PR #1). Built from components and tokens; no Stitch design. |
+| `lib/screens/analysis/widgets/time_assessment_card.dart` | Saved T.I.M.E. assessment on a check (PR #1). Shown only with the CV API configured and only for checks that have an assessment. |
+| `lib/screens/analysis/views/evidence_screen.dart`, `recommendation_screen.dart` | Supporting evidence and dressing recommendation (research preview, PR #1). Shown only when the retrieval API is configured. |
+| Mark: YOLO banner in `bounding_box_screen.dart` | Unified CV only (PR #1): a detection banner above the canvas, one box per check. Approved; the canvas gets shorter, boxes still convert with the measured canvas size. |
 
 ---
 
