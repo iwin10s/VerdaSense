@@ -1,0 +1,410 @@
+# Doctor dashboard: backend and integration plan
+
+Draft, 20 Nov 2026; decisions in §3 confirmed the same day. Nothing here has been applied. Every SQL block is a
+proposal to review; apply it by hand in the Supabase SQL editor (as with
+`supabase/rls_policies.sql`) only after approval, then record it in
+`supabase/`.
+
+Covers the doctor requirements FR_DAU, FR_PAT, FR_WMO, FR_HEA, FR_REC and
+FR_DAP (report §5.3.2), and the patient-side FR_DSH_06 (doctor's note).
+Design source: Stitch project "VerdaSense Clinical Wound Dashboard".
+
+---
+
+## 1. How the two apps connect
+
+The website and the patient app never call each other. Both are clients of
+the same Supabase project:
+
+| Supabase part | Patient app | Doctor website |
+|---|---|---|
+| Auth | patient accounts (self sign-up) | doctor accounts (created by an admin, no sign-up page) |
+| Postgres + RLS | reads/writes own rows | reads all patients' rows; writes notes only |
+| Storage (`wound-images`, `profile-picture`) | own folder | read every patient's folder (signed URLs) |
+| Realtime | streams `wounds`, `appointments` | subscribes to `wounds`, `appointments`, `doctor_notes` |
+| Edge functions | `get-slots`, `book-slot`, `cancel-slot`, `reschedule-slot` | none needed for v1 (see §6) |
+| Hugging Face backend | CV, evidence, recommendation (user token) | not called; reads saved snapshots |
+
+The website uses the same Supabase URL and **publishable** key as the app.
+The secret key never goes into the website.
+
+## 2. Current state (what blocks the website today)
+
+- Every policy is "own rows only" (`rls_policies.sql` A4–A7, B3;
+  `p2c_time_assessments.sql`; `p4c_cache_snapshots.sql`). A signed-in doctor
+  would see **nothing**.
+- There is no notion of a doctor: no role, no table.
+- There is no notes table. The app shows "Awaiting review" everywhere and
+  `DoctorNoteCard` is unused.
+- One clinic: `clinic_settings` is a single row and there is one clinic
+  calendar. So "patients of the doctor's clinic" = all patients. This plan
+  keeps that; §9 lists what changes for several clinics.
+- `handle_new_user()` creates a `public.users` row for **every** auth
+  account, so doctor accounts would also get a patient profile row.
+
+## 3. Decisions (confirmed 20 Nov 2026)
+
+1. **One clinic, every doctor sees every patient.** Matches the single
+   `clinic_settings` row.
+2. **Doctor accounts are created by the project owner** in Supabase
+   (Authentication → Add user → invite), then added to `public.doctors` by
+   SQL. No doctor sign-up page.
+3. **One note per check; any doctor may edit it.** The note keeps who wrote
+   it (`doctor_id`) and who last edited it (`updated_by`). Never deleted from
+   the website.
+4. **Doctors can't change patient data**: no writes to `wounds`,
+   `time_assessments`, `users` or `appointments`.
+5. **No doctor "Book Appointment" screen** in v1. It isn't in the
+   requirements, and `book-slot` only books for the signed-in user. Remove
+   it from the Stitch project.
+6. **Google Calendar (FR_DAP_05): both.** The `appointments` table (kept in
+   step with the clinic calendar by the existing edge functions) **plus** a
+   new read-only edge function, `list-clinic-events`, so events added
+   directly in Google Calendar also appear (§6).
+7. **Appointment detail panel (Stitch "Appointments", kept as designed).**
+   No Reschedule or Cancel for doctors (the owner removes the buttons in
+   Stitch); doctors only view appointments. "Reason for visit / Clinical
+   notes" is shown only when data exists. Nothing stores it today, so it
+   stays hidden in v1; no backend or patient-app change is planned for it.
+   The design has no "Not found in Google Calendar" chip or live-update
+   toast; the website still adds both (§6 merging, §5.3 realtime), styled
+   with the shared `StatusChip` and `Toast`.
+
+## 4. Database changes (draft SQL)
+
+### 4.1 Doctors table and `is_doctor()`
+
+```sql
+begin;
+
+create table public.doctors (
+  user_id      uuid primary key references auth.users (id) on delete cascade,
+  display_name text not null,          -- shown to patients as "Dr. <display_name>"
+  specialty    text,                   -- e.g. "Wound Care"
+  active       boolean not null default true,
+  created_at   timestamptz not null default now()
+);
+
+alter table public.doctors enable row level security;
+
+-- True when the caller is an active doctor. SECURITY DEFINER so policies on
+-- other tables can call it without granting access to doctors itself.
+create or replace function public.is_doctor()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.doctors d
+    where d.user_id = (select auth.uid()) and d.active
+  );
+$$;
+revoke execute on function public.is_doctor() from public, anon;
+grant  execute on function public.is_doctor() to authenticated;
+
+-- Any signed-in user may read doctors' names (the patient app shows
+-- "Dr. <name>" on notes). No writes through the API: admins use SQL.
+create policy "doctors: read" on public.doctors
+  for select to authenticated using (true);
+revoke all on public.doctors from anon, authenticated;
+grant select (user_id, display_name, specialty, active) on public.doctors to authenticated;
+
+commit;
+
+-- Adding a doctor (after inviting the account in the dashboard):
+-- insert into public.doctors (user_id, display_name, specialty)
+-- values ('<auth user id>', 'Saw', 'Wound Care');
+-- delete from public.users where user_id = '<auth user id>';  -- see 4.2
+```
+
+### 4.2 Keep doctors out of the patient roster
+
+`handle_new_user()` gives every account a `public.users` row. Two options:
+
+- **A (recommended):** leave the trigger alone, delete the doctor's
+  `public.users` row when adding them to `doctors`, and have the roster
+  query exclude doctors anyway:
+  `users where user_id not in (select user_id from doctors)`.
+- B: change the trigger to skip accounts created with
+  `raw_user_meta_data ->> 'role' = 'doctor'` (invite with that metadata).
+
+### 4.3 Doctor read access (RLS)
+
+Policies are additive: the existing "own" policies stay, these add doctor
+reads.
+
+```sql
+begin;
+
+create policy "users: doctors read" on public.users
+  for select to authenticated using (public.is_doctor());
+
+create policy "wounds: doctors read" on public.wounds
+  for select to authenticated using (public.is_doctor());
+
+create policy "time_assessments: doctors read" on public.time_assessments
+  for select to authenticated using (public.is_doctor());
+
+create policy "recommendation_snapshots: doctors read" on public.recommendation_snapshots
+  for select to authenticated using (public.is_doctor());
+
+create policy "retrieval_snapshots: doctors read" on public.retrieval_snapshots
+  for select to authenticated using (public.is_doctor());
+
+create policy "appointments: doctors read" on public.appointments
+  for select to authenticated using (public.is_doctor());
+
+-- Storage: signed URLs for photos, outlines, tissue maps and profile pictures.
+create policy "app files: doctors read" on storage.objects
+  for select to authenticated
+  using (bucket_id in ('wound-images', 'profile-picture') and public.is_doctor());
+
+commit;
+```
+
+`wound_comparisons` stays patient-only (no doctor requirement uses it).
+If the SQL editor refuses the storage policy ("must be owner"), add it in
+Dashboard → Storage → Policies, as in `rls_policies.sql` part B.
+
+### 4.4 Doctor notes
+
+One note per check. `patient_id` is stored so the patient's read policy
+doesn't need a join.
+
+```sql
+begin;
+
+-- wound_id must match public.wounds.id's type (check first, as
+-- p2c_time_assessments.sql does; bigint shown here).
+create table public.doctor_notes (
+  id          uuid primary key default gen_random_uuid(),
+  wound_id    bigint not null unique references public.wounds (id) on delete cascade,
+  patient_id  uuid   not null references auth.users (id) on delete cascade,
+  doctor_id   uuid   not null references public.doctors (user_id),  -- author
+  body        text   not null check (char_length(trim(body)) between 1 and 2000),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid   references public.doctors (user_id)            -- last editor; null until edited
+);
+
+create index doctor_notes_patient_idx on public.doctor_notes (patient_id, created_at desc);
+
+alter table public.doctor_notes enable row level security;
+
+-- Patients read notes on their own checks (FR_REC_04, FR_DSH_06).
+create policy "doctor_notes: patient reads own" on public.doctor_notes
+  for select to authenticated using (patient_id = (select auth.uid()));
+
+-- Doctors read all notes, write a note for any patient's check, and edit
+-- any note (decision 3; FR_REC_03, FR_REC_05).
+create policy "doctor_notes: doctors read" on public.doctor_notes
+  for select to authenticated using (public.is_doctor());
+
+create policy "doctor_notes: doctors insert" on public.doctor_notes
+  for insert to authenticated
+  with check (
+    public.is_doctor()
+    and doctor_id = (select auth.uid())
+    and exists (select 1 from public.wounds w
+                where w.id = doctor_notes.wound_id and w.user_id = doctor_notes.patient_id)
+  );
+
+create policy "doctor_notes: doctors edit" on public.doctor_notes
+  for update to authenticated
+  using (public.is_doctor())
+  with check (public.is_doctor());
+
+-- Only the body can change through the API; the trigger stamps who and when.
+revoke all on public.doctor_notes from anon, authenticated;
+grant select, insert on public.doctor_notes to authenticated;
+grant update (body) on public.doctor_notes to authenticated;
+
+create or replace function public.doctor_notes_stamp_edit()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at = now();
+  new.updated_by = (select auth.uid());
+  return new;
+end; $$;
+
+create trigger doctor_notes_stamp_edit before update on public.doctor_notes
+  for each row execute function public.doctor_notes_stamp_edit();
+
+commit;
+```
+
+The website shows "Dr. <author>" and, once edited, "Edited by Dr. <editor>,
+<date>". Edits overwrite the text (no version history in v1).
+
+### 4.5 Realtime
+
+Realtime respects RLS, so the policies above decide who receives which
+change.
+
+```sql
+alter publication supabase_realtime add table public.wounds;        -- if not already
+alter publication supabase_realtime add table public.appointments;  -- if not already
+alter publication supabase_realtime add table public.doctor_notes;
+```
+
+Check first: `select tablename from pg_publication_tables where pubname = 'supabase_realtime';`
+(the app's `.stream()` calls suggest `wounds` and `appointments` are in).
+
+### 4.6 Auth settings
+
+- Authentication → URL configuration: add the website's URL (and
+  `http://localhost:3000` for development) to the redirect allow list, so
+  doctors' password-reset links open the website (FR_DAU_04).
+- Optionally give doctors a separate email template.
+
+## 5. The website
+
+### 5.1 Stack (suggested)
+
+- Next.js (App Router) or Vite + React, TypeScript, Tailwind using the
+  patient app's tokens (Stitch prompt 1), `@supabase/supabase-js`.
+- Recharts or Chart.js for the area chart.
+- Hosting: Vercel or Netlify. Environment: `NEXT_PUBLIC_SUPABASE_URL`,
+  `NEXT_PUBLIC_SUPABASE_KEY` (publishable). No secret key.
+- After sign-in, call `is_doctor()` (`supabase.rpc('is_doctor')`); if false,
+  sign out with "This account isn't a clinician account." Patients can't
+  read other patients' data anyway, but they shouldn't see the dashboard.
+
+### 5.2 Screens → data → requirements
+
+| Screen | Reads | Writes | Requirements |
+|---|---|---|---|
+| Sign in, Reset password | Auth | Auth | FR_DAU_01–05 |
+| Patients | `users` (excluding doctors) + latest `wounds` per patient + `doctor_notes` exists | – | FR_PAT_01, 02, 04 |
+| Patient profile panel | `users` row, `clinic_settings` | – | FR_PAT_03 |
+| Records tab | `wounds` for patient + site; signed URLs for photo / outline / tissue map | – | FR_WMO_01–04 |
+| Progress tab | `wounds` (area = `total_pixels / pixelsPerCm²`, same rule as `lib/measurement`), tissue composition | – | FR_HEA_01–04 |
+| Notes tab | `recommendation_snapshots`, `time_assessments`, `doctor_notes` | `doctor_notes` insert / update | FR_REC_01–05 |
+| Appointments + detail panel | `appointments` + `users` (names, phone), plus `list-clinic-events` | – (view only, decision 7) | FR_DAP_01–03, 05 |
+| Live updates | Realtime on `wounds`, `appointments`, `doctor_notes` | – | FR_WMO_05, FR_HEA_05, FR_DAP_04 |
+
+**Measurement must match the app.** Port `lib/measurement/wound_area.dart`
+and `area_trend_rules.dart` to TypeScript with the same unit-test cases, so
+both apps show the same cm² and the same "Getting smaller / No clear
+change / Getting larger" trend. The `wounds.wound_area_cm2` column is not
+written by the app and must not be used.
+
+**Wound sites:** the app groups checks by `wound_type` ("Default Wound"
+shown as "Unnamed wound"); the website's wound chips do the same.
+
+### 5.3 Realtime pattern
+
+```ts
+supabase.channel('doctor-feed')
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wounds' },
+      (p) => showToast(`New check from ${nameOf(p.new.user_id)}`))
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' },
+      () => refetchAppointments())
+  .subscribe();
+```
+
+## 6. Google Calendar (FR_DAP_05): table plus calendar
+
+**A. The `appointments` table.** `book-slot`, `reschedule-slot` and
+`cancel-slot` already create, move and cancel the clinic calendar event for
+every app booking and store its `google_event_id`. The website reads the
+table and listens for changes (FR_DAP_01–04).
+
+**B. New edge function `list-clinic-events` (read-only).**
+
+- Input: `{ from: "2026-11-01", to: "2026-12-31" }` (dates, Malaysia time),
+  at most 90 days.
+- Auth: resolve the caller's JWT to a user (as `book-slot` does), then
+  check they're an active doctor (`doctors` row, `active`). Otherwise 403.
+- Google: same credentials as the other functions (`GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `CLINIC_CALENDAR_ID`);
+  `events.list` with `singleEvents=true`, `orderBy=startTime`,
+  `timeZone=Asia/Kuala_Lumpur`. Read-only: no inserts, patches or deletes.
+- Output: `[{ eventId, start, end, title, status, meetLink, attendeeEmails,
+  appointmentId | null }]`. `appointmentId` is filled when an
+  `appointments` row has that `google_event_id`.
+- No writes to the database; no patient data beyond what the calendar
+  event already holds.
+
+**Merging on the website:** start from the table rows (they have the
+patient, type and status the app knows). Add calendar events whose
+`eventId` matches no row as "Added in Google Calendar" entries, with only
+the event's title, time and Meet link. If a row's event is missing or
+cancelled in the calendar, show a warning chip "Not found in Google
+Calendar" rather than hiding it. Refresh the calendar part on load and
+every few minutes; the table part is realtime.
+
+New edge functions are on the ask-first list (CLAUDE.md); decision 6
+approves this one. Deploy it like the others (`supabase functions deploy
+list-clinic-events`), with "Verify JWT" on.
+
+## 7. Patient app changes (after the backend)
+
+These touch `packages/wound_repository` (ask-first in CLAUDE.md):
+
+1. `DoctorNote` model + `Stream<List<DoctorNote>> watchDoctorNotes()` (own
+   notes, newest first) in `WoundRepository` and `SupabaseWoundsRepo`.
+2. Doctor names via `doctors.display_name`; display with
+   `formatDoctorName` ("Dr. " + name; hide the line when missing).
+3. Blocs map notes to `ReviewStatus`: a check with a note → reviewed; without
+   → "Awaiting review" (as now).
+4. Show `DoctorNoteCard` on the Latest tab (that check's note) and Progress
+   (latest note for the wound). Inventory decision 12 already specifies this.
+5. Tests: repository mapping, bloc mapping, widget states (note / no note /
+   no doctor name).
+
+This turns FR_DSH_06 from "Not met" to "Met" on the test sheet.
+
+## 8. Order of work
+
+1. Confirm the decisions in §3.
+2. Apply §4.1–4.6 in a test way first: create one doctor account, run the
+   checks in §8.1. Record the applied SQL in `supabase/doctor_access.sql`.
+3. Website: auth + Patients + Records (FR_DAU, FR_PAT, FR_WMO).
+4. Website: Progress with the ported measurement rules (FR_HEA).
+5. Website: Notes (FR_REC_01–03, 05), then the patient app's note display
+   (§7, FR_REC_04 / FR_DSH_06).
+6. `list-clinic-events` edge function (§6 B), then website Appointments +
+   realtime (FR_DAP).
+7. Add a "Doctor dashboard" tab to the requirements test sheet and test.
+
+### 8.1 RLS checks before building on it
+
+Run as each account (Supabase SQL editor with `set request.jwt.claims`, or
+from a small script with real sign-ins), following `supabase/rls_test_plan.md`:
+
+| As | Check | Expect |
+|---|---|---|
+| Patient A | select wounds / notes of patient B | 0 rows |
+| Patient A | insert into doctor_notes | refused |
+| Patient A | select own doctor_notes | own rows only |
+| Doctor | select users / wounds / appointments | all patients |
+| Doctor | update wounds or appointments | refused |
+| Doctor | insert note for a check, with patient_id of another patient | refused |
+| Doctor 2 | update Doctor 1's note | allowed; `updated_by` = Doctor 2, `doctor_id` unchanged |
+| Doctor | update a note's `doctor_id` or `patient_id` | refused (column grant) |
+| Patient A | call `list-clinic-events` | 403 |
+| Doctor | signed URL for a patient's photo | works |
+| Signed out (anon) | any of the above | nothing |
+| Realtime | patient A subscribes to wounds | sees only own inserts |
+
+## 9. Later: several clinics
+
+Add `clinics (id, name, address, calendar_id)`, `users.clinic_id`,
+`doctors.clinic_id`, and change `is_doctor()` checks to
+`is_doctor_of(patient_clinic_id)`. Edge functions would pick the calendar
+per clinic instead of `CLINIC_CALENDAR_ID`. Not needed for the FYP.
+
+## 10. Security notes
+
+- `is_doctor()` is `security definer` with an empty `search_path`, so it
+  can't be hijacked by objects in other schemas.
+- Doctors get **read** on patient data and **write** only on
+  `doctor_notes(body)`; nothing lets a doctor alter measurements, photos or
+  bookings. `list-clinic-events` only reads the calendar.
+- Deactivate a doctor with `update doctors set active = false`; access stops
+  at their next request.
+- Patient data on the website is identifiable health data: serve it over
+  HTTPS only, keep sessions short (Supabase JWT expiry), and don't log it.
