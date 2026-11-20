@@ -360,6 +360,14 @@ void main() {
       expect(bloc.state.failure, UploadFailure.noConnection);
     });
 
+    test('any other analyse error -> unexpected with Try again, never stuck on progress', () async {
+      await detect();
+      backend.throwOnAnalyze = StateError('synthetic failure outside the CV error types');
+      await analyse([const Rect.fromLTRB(30, 40, 210, 320)]);
+      expect((bloc.state.status, bloc.state.failure), (UploadStatus.error, UploadFailure.unexpected));
+      expect(repo.saves, isEmpty);
+    });
+
     test('backend image of a different shape is not saved', () async {
       backend.analyze = analyzeBody(w: 40, h: 30);
       await detect();

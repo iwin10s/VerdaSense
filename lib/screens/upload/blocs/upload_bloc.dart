@@ -486,6 +486,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       log('UploadBloc: analyze result unusable: ${e.reason.name}');
       return _fail(
           emit, e.reason == CvUnusableReason.outlineRejected ? UploadFailure.noWound : UploadFailure.rejected, e.toString());
+    } catch (e, st) {
+      // Anything else (e.g. the photo can't be read): a readable failure with
+      // "Try again", never a screen stuck on the progress view.
+      log('UploadBloc Error (analysing, unified): $e\n$st');
+      return _fail(emit, UploadFailure.unexpected, e.toString());
     }
     await _checkThenSave(emit);
   }
