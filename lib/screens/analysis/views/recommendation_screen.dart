@@ -1,10 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/analysis/blocs/recommendation_cubit.dart';
 import 'package:verdasense/screens/analysis/views/evidence_screen.dart' show EvidenceScreen;
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
@@ -18,7 +17,7 @@ import 'package:verdasense/theme/app_typography.dart';
 /// date. One request per opening; "Try again" after an error is a new request
 /// (the backend never starts a second paid generation for it); "Regenerate"
 /// is the only action that asks for a new generation, after a confirmation.
-class RecommendationScreen extends StatefulWidget {
+class RecommendationScreen extends StatelessWidget {
   const RecommendationScreen({super.key, required this.woundId});
 
   final String woundId;
@@ -69,64 +68,19 @@ class RecommendationScreen extends StatefulWidget {
   }
 
   @override
-  State<RecommendationScreen> createState() => _RecommendationScreenState();
-}
-
-class _RecommendationScreenState extends State<RecommendationScreen> {
-  StreamSubscription<RecommendationEvent>? _sub;
-  final List<String> _stages = [];
-  RecommendationResult? _result;
-  Object? _error;
-  bool _running = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel(); // closes the connection; the backend still finishes and saves
-    super.dispose();
-  }
-
-  void _start({bool regenerate = false}) {
-    _sub?.cancel();
-    setState(() {
-      _stages.clear();
-      _error = null;
-      _running = true;
-      if (!regenerate) _result = null;
-    });
-    _sub = context.read<RecommendationClient>().recommendStream(widget.woundId, regenerate: regenerate).listen(
-      (e) {
-        if (!mounted) return;
-        setState(() {
-          if (e.result != null) {
-            _result = e.result;
-            _running = false;
-          } else {
-            final t = RecommendationScreen.stageText(e);
-            if (t != null) _stages.add(t);
-          }
-        });
-      },
-      onError: (Object e) {
-        if (!mounted) return;
-        setState(() {
-          _error = e;
-          _running = false;
-        });
-      },
-      onDone: () {
-        if (mounted && _running) setState(() => _running = false);
-      },
-      cancelOnError: true,
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (ctx) => RecommendationCubit(client: ctx.read<RecommendationClient>(), woundId: woundId)..start(),
+      child: const _RecommendationView(),
     );
   }
+}
 
-  Future<void> _confirmRegenerate() async {
+class _RecommendationView extends StatelessWidget {
+  const _RecommendationView();
+
+  Future<void> _confirmRegenerate(BuildContext context) async {
+    final cubit = context.read<RecommendationCubit>();
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
@@ -137,40 +91,51 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
             label: 'Cancel', variant: AppButtonVariant.secondary, onPressed: () => Navigator.of(ctx).pop(false)),
       ),
     );
-    if (ok == true && mounted) _start(regenerate: true);
+    if (ok == true && !cubit.isClosed) cubit.start(regenerate: true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final children = <Widget>[
-      const InfoBanner(message: RecommendationScreen.disclaimer),
-      const SizedBox(height: AppSpacing.md),
-    ];
-    if (_running) {
-      children.add(_progress());
-      children.add(const SizedBox(height: AppSpacing.md));
-    }
-    if (_error != null) {
-      final e = _error;
-      final copy = EvidenceScreen.failureCopy(e is EvidenceException ? e.kind : EvidenceErrorKind.badResponse);
-      children.add(AppCard(
-          child: StateView(
-              kind: StateViewKind.error, title: copy.title, message: copy.message, actionLabel: 'Try again', onAction: _start)));
-      children.add(const SizedBox(height: AppSpacing.md));
-    }
-    if (_result != null) children.addAll(_resultView(_result!));
     return Scaffold(
       appBar: const AppTopBar.detail(title: RecommendationScreen.title),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.pageMargin, AppSpacing.md, AppSpacing.pageMargin, AppSpacing.xl),
-        children: children,
+      body: BlocBuilder<RecommendationCubit, RecommendationState>(
+        builder: (context, state) {
+          final children = <Widget>[
+            const InfoBanner(message: RecommendationScreen.disclaimer),
+            const SizedBox(height: AppSpacing.md),
+          ];
+          if (state.running) {
+            children.add(_progress(state));
+            children.add(const SizedBox(height: AppSpacing.md));
+          }
+          final errorKind = state.errorKind;
+          if (errorKind != null) {
+            final copy = EvidenceScreen.failureCopy(errorKind);
+            final cubit = context.read<RecommendationCubit>();
+            children.add(AppCard(
+                child: StateView(
+                    kind: StateViewKind.error,
+                    title: copy.title,
+                    message: copy.message,
+                    actionLabel: 'Try again',
+                    onAction: () => cubit.start())));
+            children.add(const SizedBox(height: AppSpacing.md));
+          }
+          if (state.result != null) children.addAll(_resultView(context, state));
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.pageMargin, AppSpacing.md, AppSpacing.pageMargin, AppSpacing.xl),
+            children: children,
+          );
+        },
       ),
     );
   }
 
-  Widget _progress() {
+  Widget _progress(RecommendationState state) {
     final body = AppTypography.bodyMd.copyWith(color: AppColors.textHeading);
-    if (_stages.isEmpty) {
+    // Unknown stages are not shown.
+    final stages = state.stages.map(RecommendationScreen.stageText).whereType<String>().toList();
+    if (stages.isEmpty) {
       return const AppCard(
           key: RecommendationScreen.progressKey,
           child: StateView(
@@ -183,26 +148,27 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(RecommendationScreen.loadingTitle, style: AppTypography.labelMd.copyWith(color: AppColors.textHeading)),
         const SizedBox(height: AppSpacing.sm),
-        for (var i = 0; i < _stages.length; i++)
+        for (var i = 0; i < stages.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: Row(children: [
               SizedBox(
                 width: 20,
                 height: 20,
-                child: i == _stages.length - 1
+                child: i == stages.length - 1
                     ? const CircularProgressIndicator(strokeWidth: 2)
                     : const Icon(Icons.check_circle, size: 20, color: AppColors.success),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text(_stages[i], style: body)),
+              Expanded(child: Text(stages[i], style: body)),
             ]),
           ),
       ]),
     );
   }
 
-  List<Widget> _resultView(RecommendationResult r) {
+  List<Widget> _resultView(BuildContext context, RecommendationState state) {
+    final r = state.result!;
     final secondary = AppTypography.bodySm.copyWith(color: AppColors.textSecondary);
     final heading = AppTypography.labelMd.copyWith(color: AppColors.textHeading);
     final body = AppTypography.bodyMd.copyWith(color: AppColors.textHeading);
@@ -295,7 +261,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
         key: RecommendationScreen.regenerateKey,
         label: RecommendationScreen.regenerateLabel,
         variant: AppButtonVariant.secondary,
-        onPressed: cache.regenerateAvailable && !_running ? _confirmRegenerate : null,
+        onPressed: cache.regenerateAvailable && !state.running ? () => _confirmRegenerate(context) : null,
       ));
       if (!cache.regenerateAvailable && cache.regenerateReason != null) {
         out.add(Padding(

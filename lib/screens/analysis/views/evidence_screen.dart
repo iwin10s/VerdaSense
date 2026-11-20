@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wound_repository/wound_repository.dart';
 
 import 'package:verdasense/components/components.dart';
+import 'package:verdasense/screens/analysis/blocs/evidence_cubit.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:verdasense/theme/app_typography.dart';
@@ -13,7 +14,7 @@ import 'package:verdasense/theme/app_typography.dart';
 /// assessment (a value you changed is used, not the AI's). This screen shows
 /// which sources were found; it never shows a recommendation and changes
 /// nothing. One request when the screen opens; Try again only after an error.
-class EvidenceScreen extends StatefulWidget {
+class EvidenceScreen extends StatelessWidget {
   const EvidenceScreen({super.key, required this.woundId});
 
   final String woundId;
@@ -52,54 +53,46 @@ class EvidenceScreen extends StatefulWidget {
       };
 
   @override
-  State<EvidenceScreen> createState() => _EvidenceScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (ctx) => EvidenceCubit(client: ctx.read<EvidenceClient>(), woundId: woundId)..load(),
+      child: const _EvidenceView(),
+    );
+  }
 }
 
-class _EvidenceScreenState extends State<EvidenceScreen> {
-  late Future<EvidenceResult> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = _load();
-  }
-
-  Future<EvidenceResult> _load() => context.read<EvidenceClient>().retrieve(widget.woundId);
-
-  void _retry() => setState(() {
-        _future = _load();
-      });
+class _EvidenceView extends StatelessWidget {
+  const _EvidenceView();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const AppTopBar.detail(title: EvidenceScreen.title),
-      body: FutureBuilder<EvidenceResult>(
-        future: _future,
-        builder: (context, snap) {
+      body: BlocBuilder<EvidenceCubit, EvidenceState>(
+        builder: (context, state) {
           final children = <Widget>[
             const InfoBanner(message: EvidenceScreen.banner),
             const SizedBox(height: AppSpacing.md),
           ];
-          if (snap.connectionState != ConnectionState.done) {
-            children.add(const AppCard(
-              child: StateView(
-                  kind: StateViewKind.loading, title: EvidenceScreen.loadingTitle, message: EvidenceScreen.loadingMessage),
-            ));
-          } else if (snap.hasError) {
-            final e = snap.error;
-            final copy = EvidenceScreen.failureCopy(e is EvidenceException ? e.kind : EvidenceErrorKind.badResponse);
-            children.add(AppCard(
-              child: StateView(
-                kind: StateViewKind.error,
-                title: copy.title,
-                message: copy.message,
-                actionLabel: 'Try again',
-                onAction: _retry,
-              ),
-            ));
-          } else {
-            children.addAll(_result(snap.data!));
+          switch (state.status) {
+            case EvidenceStatus.loading:
+              children.add(const AppCard(
+                child: StateView(
+                    kind: StateViewKind.loading, title: EvidenceScreen.loadingTitle, message: EvidenceScreen.loadingMessage),
+              ));
+            case EvidenceStatus.error:
+              final copy = EvidenceScreen.failureCopy(state.errorKind ?? EvidenceErrorKind.badResponse);
+              children.add(AppCard(
+                child: StateView(
+                  kind: StateViewKind.error,
+                  title: copy.title,
+                  message: copy.message,
+                  actionLabel: 'Try again',
+                  onAction: context.read<EvidenceCubit>().load,
+                ),
+              ));
+            case EvidenceStatus.loaded:
+              children.addAll(_result(state.result!));
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(AppSpacing.pageMargin, AppSpacing.md, AppSpacing.pageMargin, AppSpacing.xl),
