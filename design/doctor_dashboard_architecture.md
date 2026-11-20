@@ -169,13 +169,14 @@ No global store (Redux, Zustand) unless a real need appears.
 
 - One hook per subscription in `features/*/hooks/` (e.g.
   `useLiveChecks(patientId)`), which subscribes on mount, unsubscribes on
-  unmount, and **invalidates TanStack Query keys** (when the doctor chooses
-  View, below) rather than patching data by hand.
-- **`Toast` is the only live-update pattern**: one toast per change with a
-  "View" action ("New check from Wing Teng · View"). The page never reflows
-  under the doctor: no banners pushed in, no rows inserted or reordered.
-  What's on screen changes only when the doctor chooses View, changes view
-  or reloads. The doctor's own saves update immediately.
+  unmount, and **invalidates TanStack Query keys** rather than patching
+  data by hand.
+- **Live updates apply in place, announced by a `Toast`** ("New check ·
+  View"; View jumps to it). Data refetches on the event, so new rows and
+  chart points appear within 5 s without a reload. It **never changes the
+  doctor's context**: the selected check stays selected, an open side panel
+  stays open, and a note being written keeps its text and focus. No banners
+  are pushed into the page.
 - Query keys come from one factory per feature (`checkKeys.list(patientId)`),
   never string literals scattered around.
 
@@ -205,6 +206,19 @@ No global store (Redux, Zustand) unless a real need appears.
 - Variants are typed unions or `cva` variants (`tone: "success" | "warning"
   | "danger" | "neutral"`), never free strings or booleans like
   `isGreen`.
+
+### 2.12 Design fidelity
+
+- Stitch is the visual source for layout, spacing, hierarchy, component look
+  and copy. Match it closely; deviate only for the §11 items and the token
+  rules (§2.5).
+- For every screen built: screenshot the Stitch screen and the built page at
+  the same width (1280px, the Stitch desktop frame) and save them side by
+  side as `docs/fidelity/<screen>.png` in the website repo. The stop summary
+  lists the image path and every visible difference with its reason (a §11
+  item or a token rule). Any difference without a reason is a bug.
+- Then check the page at 1024px: nothing overflows or overlaps. This is a
+  layout check, not a fidelity check.
 
 ---
 
@@ -281,7 +295,7 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `Avatar` | AppAvatar | photo or initials; sm / md / lg |
 | `Dialog` | AppDialog | confirm / info; focus trap |
 | `SidePanel` | AppSheet | right-hand drawer (patient profile, appointment detail) |
-| `Toast` | – | via one provider; success / info / error; optional action ("View"); the only live-update pattern (§2.9) |
+| `Toast` | – | via one provider; success / info / error; optional action ("View"); announces live updates (§2.9) |
 | `Skeleton` | – | row, card and chart shapes |
 | `StatTile` | StatTile | label + value (+ caption) |
 | `ListRow` | ListRow | label above, grey value; line hidden when the value is missing; side panels (patient profile, appointment detail) |
@@ -349,9 +363,9 @@ Checks tab, opening a patient's check:
 5. `ChecksTab` passes plain values to `CheckListRow`, `WoundImageFrame`,
    `MetricValue`, `TissueCompositionBar`.
 6. A new `wounds` row arrives on the realtime channel → `useLiveChecks`
-   shows a `Toast` "New check from <date>" with **View**. The list doesn't
-   move. View invalidates `checkKeys.list(patientId)`, the list refetches
-   and the new check is selected.
+   invalidates `checkKeys.list(patientId)`; the list refetches and the new
+   check appears in place, while the selected check stays selected. A
+   `Toast` says "New check · View"; View selects the new check.
 
 ---
 
@@ -392,43 +406,63 @@ text "MRN", "UMMC", "Healing trend", "Completed", "Default Wound" and
 
 ### 7.1 Requirement-to-test map
 
-Draft, 21 Nov 2026. Rows marked (inf.) use a meaning inferred from plan §5.2
-until the requirement texts from report §5.3.2 are checked against them.
-Scenarios: S1–S8 (§13); A1 today / tomorrow rows, A2 video call with Meet
-link, A3 cancelled past row, A4 event only in Google Calendar, A5 row whose
-calendar event is missing, A6 calendar call fails; N1 note by Dr. Aria edited
-by Dr. Ben, N2 note author without a display name, N3 recommendation none /
-safety-blocked / failed; E empty and error states.
+21 Nov 2026, against the requirement texts in report §5.3.2 (29 doctor
+requirements) and §5.4 (NFRs). Scenarios: S1–S8 (§13); A1 today / tomorrow
+rows ("Confirmed"), A2 video call with Meet link, A3 past rows, one
+"Confirmed" and one "Cancelled", A4 event only in Google Calendar (name =
+event title, status "Added in Google Calendar"), A5 row whose calendar event is missing, A6 calendar call
+fails; N1 note by Dr. Aria edited by Dr. Ben, N2 note author without a
+display name, N3 recommendation none / safety-blocked / failed; E empty and
+error states.
 
-| ID | Requirement | Test | What it checks | Data |
+| ID | Requirement (report §5.3.2, short) | Test | What it checks | Data |
 |---|---|---|---|---|
-| FR_DAU_01 | Doctor signs in | Playwright, local Supabase | valid sign-in reaches Patients; wrong password shows the error under the field | test doctor |
-| FR_DAU_02 (inf.) | Only doctors get in | Playwright + access, local Supabase | a patient account is signed out with "This account isn't a clinician account." | test patient |
-| FR_DAU_03 (inf.) | Sign out | Playwright, local Supabase | "Sign out" returns to sign-in; Back doesn't reopen the dashboard | test doctor |
-| FR_DAU_04 | Password reset | Playwright, local Supabase + mail catcher | "Check your email"; the emailed link opens update-password and the new password works | test doctor |
-| FR_DAU_05 (inf.) | Protected routes | Playwright, local Supabase | signed out, `/patients` redirects to sign-in | — |
-| FR_PAT_01 | Patient list | unit + Playwright | each row's area, trend and note chip match §13; empty, loading and error states | S1–S8, E |
-| FR_PAT_02 | Search by name | Playwright | filters by name; no-match text names no MRN; Clear search | sample patients |
-| FR_PAT_03 | Patient profile | Playwright + component | side panel; missing fields hide their line | patient with missing fields |
-| FR_PAT_04 (inf.) | Open a patient / note status | Playwright | a row opens Checks; "Note added" vs "None" | N1 |
-| FR_WMO_01, 02 | Checks list; photo / outline / tissue map | component + Playwright | view switch; Tissue map disabled without tissue data; zoom | S1, S8 |
-| FR_WMO_03 | Area and delta per check | unit (§13) + Playwright | "−1.6 cm² since 13 Nov"; px² without a scale; no delta across a method change | S1, S6, S7 |
-| FR_WMO_04 | Tissue composition | component | colour with label; no text inside segments; unavailable state | S1, S8 |
-| FR_WMO_05 | Live new check | Playwright | "Fire live event" → Toast with View; the list doesn't move until View | dev button |
-| FR_HEA_01, 02 | Trend and wound size chart | unit (§13, exact) + component | the four labels only; one-point chart | S1–S5 |
-| FR_HEA_03 | Change since <date> | unit (§13, exact) | "↓ 33.3% smaller"; baseline after a method change; "—" without a real trend | S1, S5, S6, S7 |
-| FR_HEA_04 | Tissue history and map timeline | component + Playwright | change in "pts"; legend present | S1 |
-| FR_HEA_05 | Live update on Progress | Playwright | Toast with View, no reflow | dev button |
-| FR_REC_01 | AI recommendation | component + Playwright | ready / none / safety-blocked / failed; disclaimer shown | N3 |
-| FR_REC_02 (inf.) | T.I.M.E. context for the check | Playwright | assessment values for the selected check | S1 |
-| FR_REC_03 | Write a note | Playwright + access, local Supabase | save → Toast, review chip flips; a patient can't insert a note | N1; plan §8.1 |
-| FR_REC_04 | Patient sees the note | Flutter tests + access | `watchDoctorNotes`, bloc mapping, `DoctorNoteCard` states (plan §7); a patient reads only own notes | patient app |
-| FR_REC_05 | Edit a note (any doctor) | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author can't change | N1, N2 |
-| FR_DAP_01 | Upcoming appointments | Playwright | date group rows; "Booked" chip | A1, A2 |
-| FR_DAP_02 | Past appointments | Playwright | no chip for confirmed; "Cancelled"; never "Completed" | A3 |
-| FR_DAP_03 | Appointment detail | Playwright | Meet link; no Reschedule / Cancel; no "Clinical Context" | A2 |
-| FR_DAP_04 | Live appointment change | Playwright | Toast with View | dev button |
-| FR_DAP_05 | Google Calendar | unit + Playwright + access, local Supabase | merge ("Added in Google Calendar", "Not found in Google Calendar"); error state only; a patient's call gets 403 | A4–A6 |
+| FR_DAU_01 | Log in with registered email and password | Playwright, local Supabase | a doctor's email + password signs in | test doctor |
+| FR_DAU_02 | Go to patient management after login | Playwright, local Supabase | lands on `/patients` | test doctor |
+| FR_DAU_03 | Error message on incorrect credentials | Playwright, local Supabase | wrong password and unknown email both show "Incorrect email or password" under the field; no session | test doctor |
+| FR_DAU_04 | Reset password by submitting registered email | Playwright, local Supabase + mail catcher | "Check your email"; the reset email arrives | test doctor |
+| FR_DAU_05 | Log out, ending the session | Playwright, local Supabase | "Sign out" returns to sign-in; Back and `/patients` don't reopen the dashboard | test doctor |
+| FR_PAT_01 | Roster of all patients in the clinic | unit + Playwright | every sample patient listed (doctors excluded); area, trend and note chip match §13 | S1–S8 |
+| FR_PAT_02 | Search patients by name | Playwright | filters by name; no-match text names no MRN; Clear search | sample patients |
+| FR_PAT_03 | Patient profile with personal and clinic details | Playwright + component | side panel shows personal details and clinic name / address; missing fields hide their line | patient with missing fields |
+| FR_PAT_04 | Empty state when the clinic has no patients | Playwright | "No patients yet" message | E (empty) |
+| FR_WMO_01 | Complete wound record history of a patient | Playwright | every check of the patient listed, newest first, per wound site | S1, S6 |
+| FR_WMO_02 | Thumbnails, upload dates and wound sizes per record | component + unit (§13) | `CheckListRow` thumbnail, date and area ("approx." for box, px² without scale) | S1, S7, S8 |
+| FR_WMO_03 | Record details incl. overlay image and wound area | component + Playwright | Outline view and area + delta ("−1.6 cm² since 13 Nov"); no delta across a method change | S1, S6 |
+| FR_WMO_04 | Tissue classification image when available | component + Playwright | Tissue map view; disabled with a message when there is none | S1, S8 |
+| FR_WMO_05 | Records update in real time on a new upload | Playwright | "Fire live event" → the new check appears in the list within 5 s, no reload; Toast "New check · View"; the selected check stays selected | dev button |
+| FR_HEA_01 | Wound area progress chart over time | component + unit (§13) | `WoundSizeChart` points equal the shown areas; one-point state | S1, S4 |
+| FR_HEA_02 | Tissue analysis timeline of tissue images, chronological | component + Playwright | `TissueMapTimeline` oldest → newest with legend; checks without a tissue image marked | S1, S8 |
+| FR_HEA_03 | Healing status summary based on area trend | unit (§13, exact) + component | `AreaTrendBadge` label and "Change since <date>" ("—" without a real trend). For the report: healing status summary = trend label + Change since <date> | S1–S7 |
+| FR_HEA_04 | Filter progress data by wound type | Playwright | wound site chips switch chart, timeline and summary; "Unnamed wound" for "Default Wound" | S1 + S5 (one patient, two sites) |
+| FR_HEA_05 | Progress updates in real time on a new upload | Playwright | the new chart point and timeline item appear within 5 s, no reload; open side panel stays open | dev button |
+| FR_REC_01 | AI dressing recommendation for the latest record | component + Playwright | categories and reason for the latest check; none / safety-blocked / failed states | N3 |
+| FR_REC_02 | AI disclaimer on the recommendation | component | disclaimer present in every state that shows a recommendation | N3 |
+| FR_REC_03 | Write a clinical note | Playwright + access, local Supabase | save → Toast, review chip flips; a live update while typing keeps the text; a patient can't insert a note | N1; plan §8.1 |
+| FR_REC_04 | Note saved and visible on the patient's dashboard and analysis screen | access + Flutter tests | patient reads own notes only; `DoctorNoteCard` on the wound detail's Progress tab (`DashboardScreen`) and Latest tab (`AnalysisResultsScreen`), plan §7 | patient app |
+| FR_REC_05 | Edit a previously written note | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author unchanged | N1, N2 |
+| FR_DAP_01 | All clinic patients' appointments | Playwright | every sample appointment listed | A1–A3 |
+| FR_DAP_02 | Name, date, time and status per entry | Playwright | every row shows all four; chips "Confirmed" / "Cancelled" on both tabs; calendar-only row: event title + "Added in Google Calendar"; never "Booked" or "Completed" | A1–A4 |
+| FR_DAP_03 | Upcoming vs past distinguished | Playwright | Upcoming / Past tabs split by injected `now` | A1, A3 |
+| FR_DAP_04 | Patient changes reflected in real time | Playwright | a sample change appears in place within 5 s, no reload; open detail panel stays open; Toast | dev button |
+| FR_DAP_05 | Synced Google Calendar data for the clinic | unit + Playwright + access, local Supabase | merge ("Added in Google Calendar", "Not found in Google Calendar"); error state; a patient's call gets 403 | A4–A6 |
+| NFR-02 | Safari and Chrome | Playwright | the whole suite runs on Chromium and WebKit | — |
+| NFR-03 | Descriptive error within 3 s | Playwright | each error state (E, A6, wrong password) shows its message within 3 s | E, A6 |
+
+**Tests with no requirement** (kept as safeguards; listed so the report can
+cite them as security / quality checks, not FRs): non-doctor accounts are
+signed out (plan §5.1); signed-out access to `/patients` redirects;
+update-password page after the reset link; roster note-status chip; tissue
+composition bars and "+35 pts"; T.I.M.E. values on Notes; loading states;
+the banned-text scan; every access check in plan §8.1.
+
+**Not tested here:** NFR-01 (SUS > 72 and survey: manual user study);
+NFR-04 (Flutter BLoC structure: patient app only; the website's equivalent
+is the layering in §2.1).
+
+**Requirement conflicts** (closed 21 Nov, plan §3 item 28): FR_DAP_02 →
+the stored status always shows; real time → updates in place with a Toast;
+FR_REC_04 → the two wound-detail tabs; FR_HEA_03 → wording only (row above).
 
 Cross-cutting: the banned-text scan above, lint against arbitrary Tailwind
 values, and every access check in plan §8.1 (local Supabase).
@@ -466,9 +500,11 @@ idea as the patient app's component gallery.)
   has the "Patient profile" button (never a "View only" badge).
 - Appointments: Upcoming / Past only. No search, no filter, no booking, no
   Reschedule / Cancel. "Reason for visit / Clinical notes" hidden.
-- Appointment status: Upcoming rows show "Booked" (`confirmed`). Past rows
-  show **no chip** for `confirmed` and "Cancelled" for `cancelled`. Never
-  "Completed": the database can't know whether a visit happened.
+- Appointment status: every row, Upcoming and Past, shows the stored
+  status as a chip: "Confirmed" (`confirmed`) or "Cancelled" (`cancelled`).
+  Calendar-only entries show the event title as the name and "Added in
+  Google Calendar" as the status. Never "Booked" or "Completed": the
+  database can't know whether a visit happened.
 - Google Calendar sync appears only as an error state (`CalendarSyncError`);
   no "Synced · Updated 2 min ago" indicator. The per-row "Not found in
   Google Calendar" chip stays (plan §6).
@@ -502,8 +538,8 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | Progress Tab, Progress Tab (Head Wound) | tissue-map timeline without a legend | `TissueMapTimeline` includes `TissueLegend` | open |
 | Notes Tab, Note Saved | granulation dot `rose-500` | tissue token `#DC2626` + label | open |
 | Patient Detail – Wing Teng | "Granulation 65%" in success green | `tissueSummary` in neutral text | open |
-| Patients – Real-time Update Toast | live update as an inline pill in the header | `Toast` with View | open |
-| Patient Detail – Progress Tab | live update as an `InfoBanner` above the content | `Toast` with View | open |
+| Patients – Real-time Update Toast | live update as an inline pill in the header | in-place update + `Toast` with View (§2.9) | open |
+| Patient Detail – Progress Tab | live update as an `InfoBanner` above the content | in-place update + `Toast` with View (§2.9) | open |
 | Wing Teng, No Tissue Result, Progress ×2, Notes Tab | tab "Records" | "Checks" | open |
 | Progress Tab (Head Wound) | "View only" badge | "Patient profile" button | open |
 | Note Saved | no "Patient profile" button | "Patient profile" button | open |
@@ -513,7 +549,8 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | Appointments, Appointments – Past | "Synced with Google Calendar · Updated 2 min ago", panel "Synced" card | error state only (§10) | open |
 | Patient Detail – Wing Teng | review chips 11px | tokens (captions ≥ 12px) | open |
 | Wing Teng header, Clinician Sign-in (error), Link Sent, Notes profile panel | "UMMC", `dr.saw@ummc.edu.my`, "Universiti Malaya Medical Centre" | data only; sample data uses neutral demo values | open |
-| Appointments – Past | "Completed" chip on confirmed past rows | no chip; "Cancelled" only (§10) | open |
+| Appointments – Past | "Completed" chip on confirmed past rows | "Confirmed" (§10) | open |
+| Appointments (Upcoming), Appointments – Past | "Booked" chip | "Confirmed" (§10) | open |
 | all 15 re-themed screens | `tertiary` changed to orange `#943700` by the re-theme (Note Saved toast icon and border, Appointments sync icons) | tokens only; no orange | open |
 | all 15 re-themed screens | `primary` still `#004ac6`; `label-sm` still 11px | `#2563EB`; captions ≥ 12px | open |
 | Appointments vs Past / patient header | phone formats differ; "Video call" vs "Teleconsultation" | `lib/format` and one label set from data | open |

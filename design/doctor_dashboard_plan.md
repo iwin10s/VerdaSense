@@ -80,7 +80,7 @@ The secret key never goes into the website.
     the `lib/measurement` port; baseline = earliest calibrated check of the
     latest run (the first check unless the measuring method changed). Tissue
     change is shown in percentage points ("+35 pts"), never "%".
-11. **Live updates: `Toast` with a "View" action only**, never reflowing the
+11. *(Revised by item 28.2.)* **Live updates: `Toast` with a "View" action only**, never reflowing the
     page under the doctor (architecture §2.9; §5.3 below). This replaces
     the "live-update toast" wording in decision 7.
 12. **v1 scope:** no appointment search or filter, no patient roster filter;
@@ -106,7 +106,7 @@ The secret key never goes into the website.
     interfaces, switched by `DATA_SOURCE=sample`; a production build fails
     with `DATA_SOURCE=sample` (architecture §2.2).
 18. **Dates** are relative to an injected `now()`; tests pin a fixed now.
-19. **Appointment chips:** Upcoming "Booked"; Past shows no chip for
+19. *(Replaced by item 28.1.)* **Appointment chips:** Upcoming "Booked"; Past shows no chip for
     `confirmed` and "Cancelled" for `cancelled`; never "Completed".
 20. **Dev-only "Fire live event" button**, behind the same guard as sample
     data.
@@ -130,8 +130,23 @@ The secret key never goes into the website.
     Docker.
 26. **Banned-text scan:** "MRN", "UMMC", "Healing trend", "Completed",
     "Default Wound", "HealingVision".
-27. **Requirement-to-test map:** architecture §7.1 (draft; (inf.) rows wait
-    for the report §5.3.2 texts).
+27. **Requirement-to-test map:** architecture §7.1, remapped 21 Nov against
+    the report §5.3.2 texts (29 FRs) plus NFR-02 and NFR-03.
+28. **Requirement conflicts, closed:**
+    1. FR_DAP_02: every appointment chip shows the stored status,
+       "Confirmed" or "Cancelled", on Upcoming and Past (replaces decision
+       19). Calendar-only entries: name = event title, status = "Added in
+       Google Calendar".
+    2. Real time (revises decision 11): data updates in place and a `Toast`
+       announces it ("New check · View" jumps to it). The doctor's context
+       never changes: selected check, open side panel, a note being
+       written. Playwright: the new row or point appears within 5 s, no
+       reload.
+    3. FR_REC_04: the patient's "dashboard" and "analysis screen" are the
+       wound detail's Progress and Latest tabs (§7); report wording to
+       update (§7).
+    4. FR_HEA_03: no UI change; healing status summary = trend label +
+       Change since <date> (architecture §7.1).
 
 ## 4. Database changes (draft SQL)
 
@@ -365,21 +380,21 @@ Appointments has no search or filter.
 ```ts
 supabase.channel('doctor-feed')
   .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wounds' },
-      (p) => showToast({
-        message: `New check from ${nameOf(p.new.user_id)}`,
-        action: { label: 'View', onClick: () => openCheck(p.new) }, // invalidates, then selects
-      }))
+      (p) => {
+        invalidateChecks(p.new.user_id);            // list and chart update in place
+        showToast({ message: 'New check', action: { label: 'View', onClick: () => openCheck(p.new) } });
+      })
   .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' },
-      () => showToast({
-        message: 'Appointments changed',
-        action: { label: 'View', onClick: refetchAppointments },
-      }))
+      () => {
+        invalidateAppointments();                   // rows update in place
+        showToast({ message: 'Appointments changed' });
+      })
   .subscribe();
 ```
 
-Decision 11: the page never reflows under the doctor. Data on screen
-changes only on View, a view change or a reload; the doctor's own saves
-update immediately.
+Item 28.2: data updates in place within 5 s and the `Toast` announces it.
+The doctor's context never changes: the selected check, an open side panel
+and a note being written stay as they are.
 
 ## 6. Google Calendar (FR_DAP_05): table plus calendar
 
@@ -430,6 +445,20 @@ These touch `packages/wound_repository` (ask-first in CLAUDE.md):
    → "Awaiting review" (as now).
 4. Show `DoctorNoteCard` on the Latest tab (that check's note) and Progress
    (latest note for the wound). Inventory decision 12 already specifies this.
+   These are FR_REC_04's "analysis screen" and "dashboard" after the
+   redesign, both tabs of the wound detail screen (`WoundDetailScreen`, tabs
+   Latest / Progress / Compare):
+   - "analysis screen" = **Latest** tab, `AnalysisResultsScreen`
+     (`lib/screens/analysis/views/analysis_results_screen.dart`), also opened
+     for one check from Progress;
+   - "dashboard" = **Progress** tab, `DashboardScreen`
+     (`lib/screens/dashboard/views/dashboard_screen.dart`). The old
+     Dashboard tab was replaced by per-wound detail (FR_DSH_01, "Changed by
+     redesign").
+
+   **Report wording to update** (changed by redesign): FR_HOM_05, FR_HOM_06,
+   FR_DSH_01, FR_PRO_04 (handover §1), and now FR_REC_04: "the patient's
+   dashboard and analysis screen" → "the wound's Progress and Latest tabs".
 5. Tests: repository mapping, bloc mapping, widget states (note / no note /
    no doctor name).
 
