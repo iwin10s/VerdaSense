@@ -8,7 +8,6 @@ import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart' show kAiMeasuredCaption;
 import 'package:verdasense/screens/upload/blocs/upload_bloc.dart';
 import 'package:verdasense/screens/upload/views/analysing_screen.dart';
-import 'package:verdasense/screens/upload/widgets/processing_step_list.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
 // ignore: implementation_imports

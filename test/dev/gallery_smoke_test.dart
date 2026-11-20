@@ -32,7 +32,11 @@ void main() {
       );
       var guard = 0;
       while (scrollable.position.pixels < scrollable.position.maxScrollExtent && guard++ < 400) {
-        await tester.drag(list, const Offset(0, -400));
+        // Jump instead of dragging: a drag over a scrollable child (e.g. a
+        // multi-line text field) would scroll that child, not the gallery.
+        scrollable.position.jumpTo(
+          (scrollable.position.pixels + 400).clamp(0.0, scrollable.position.maxScrollExtent),
+        );
         await tester.pump();
         expect(tester.takeException(), isNull, reason: 'at offset ${scrollable.position.pixels}');
       }

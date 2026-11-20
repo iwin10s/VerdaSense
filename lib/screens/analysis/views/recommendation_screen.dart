@@ -132,7 +132,6 @@ class _RecommendationView extends StatelessWidget {
   }
 
   Widget _progress(RecommendationState state) {
-    final body = AppTypography.bodyMd.copyWith(color: AppColors.textHeading);
     // Unknown stages are not shown.
     final stages = state.stages.map(RecommendationScreen.stageText).whereType<String>().toList();
     if (stages.isEmpty) {
@@ -148,21 +147,14 @@ class _RecommendationView extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(RecommendationScreen.loadingTitle, style: AppTypography.labelMd.copyWith(color: AppColors.textHeading)),
         const SizedBox(height: AppSpacing.sm),
-        for (var i = 0; i < stages.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-            child: Row(children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: i == stages.length - 1
-                    ? const CircularProgressIndicator(strokeWidth: 2)
-                    : const Icon(Icons.check_circle, size: 20, color: AppColors.success),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text(stages[i], style: body)),
-            ]),
-          ),
+        // Earlier stages are done; the latest is the one running.
+        ProcessingStepList(steps: [
+          for (var i = 0; i < stages.length; i++)
+            ProcessingStep(
+              label: stages[i],
+              state: i == stages.length - 1 ? ProcessingStepState.active : ProcessingStepState.done,
+            ),
+        ]),
       ]),
     );
   }

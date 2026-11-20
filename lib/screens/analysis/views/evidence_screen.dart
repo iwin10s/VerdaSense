@@ -173,7 +173,7 @@ class _EvidenceView extends StatelessWidget {
             '${r.embeddingModel ?? ''} · ${r.rerankerModel ?? ''}',
             'Request ${r.requestId}',
           ])
-            Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(line, style: style))),
+            Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: AppSpacing.xs), child: Text(line, style: style))),
         ],
       ),
     );

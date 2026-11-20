@@ -65,6 +65,7 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
         _SelectChipSection(),
         _StatTileSection(),
         _StepProgressHeaderSection(),
+        _ProcessingStepListSection(),
         _AppointmentCardSection(),
         _ThemeSections(),
       ],
@@ -425,10 +426,15 @@ class _TextFieldSectionState extends State<_TextFieldSection> {
   final _disabled = TextEditingController(text: 'Not editable');
   final _dob = TextEditingController(text: '18 Aug 1985');
   final _long = TextEditingController();
+  final _notesEmpty = TextEditingController();
+  final _notes = TextEditingController(
+      text: 'Itchy since Monday. A little more fluid on the dressing this morning, no smell. Pain about 3 out of 10.');
 
   @override
   void dispose() {
     for (final c in [
+      _notesEmpty,
+      _notes,
       _empty,
       _filled,
       _password,
@@ -509,6 +515,24 @@ class _TextFieldSectionState extends State<_TextFieldSection> {
         label: 'Long error',
         errorText:
             'This email address is already registered. Sign in instead, or use a different email address.',
+      ),
+      const _Label('Multi-line with a character limit (empty, then long text)'),
+      AppTextField(
+        controller: _notesEmpty,
+        label: 'Notes (optional)',
+        hint: 'Anything you noticed, e.g. pain, smell or more fluid',
+        minLines: 2,
+        maxLines: 5,
+        maxLength: 500,
+        keyboardType: TextInputType.multiline,
+      ),
+      AppTextField(
+        controller: _notes,
+        label: 'Notes (optional)',
+        minLines: 2,
+        maxLines: 5,
+        maxLength: 500,
+        keyboardType: TextInputType.multiline,
       ),
     ]);
   }
@@ -2025,6 +2049,32 @@ class _StepProgressHeaderSection extends StatelessWidget {
         StepProgressHeader(step: 4, totalSteps: 4, stepLabel: 'Analyse'),
         _Label('Long label (wraps)'),
         StepProgressHeader(step: 3, totalSteps: 4, stepLabel: 'Mark the wound and every other region you want measured'),
+      ]);
+}
+
+// --------------------------------------------------------- ProcessingStepList
+
+class _ProcessingStepListSection extends StatelessWidget {
+  const _ProcessingStepListSection();
+
+  @override
+  Widget build(BuildContext context) => const _GallerySection('ProcessingStepList', [
+        _Label('Done, active, pending'),
+        ProcessingStepList(steps: [
+          ProcessingStep(label: 'Uploading photo', state: ProcessingStepState.done),
+          ProcessingStep(label: 'Outlining the wound', state: ProcessingStepState.active),
+          ProcessingStep(label: 'Classifying tissue', state: ProcessingStepState.pending),
+        ]),
+        _Label('Single active step'),
+        ProcessingStepList(steps: [ProcessingStep(label: 'Assessment loaded', state: ProcessingStepState.active)]),
+        _Label('Empty (renders nothing)'),
+        ProcessingStepList(steps: []),
+        _Label('Long label (wraps)'),
+        ProcessingStepList(steps: [
+          ProcessingStep(
+              label: 'Waiting for a recommendation that is already being generated for this assessment…',
+              state: ProcessingStepState.active),
+        ]),
       ]);
 }
 

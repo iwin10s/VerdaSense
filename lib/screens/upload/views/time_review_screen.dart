@@ -187,16 +187,16 @@ class _TimeReviewScreenState extends State<TimeReviewScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 for (final f in _labelFields) _labelRow(f, r),
                 const SizedBox(height: AppSpacing.md),
-                Text(TimeReviewScreen.notesLabel, style: AppTypography.labelMd.copyWith(color: AppColors.textHeading)),
-                const SizedBox(height: AppSpacing.xs),
-                TextField(
+                AppTextField(
                   key: TimeReviewScreen.notesKey,
                   controller: _notes,
+                  label: TimeReviewScreen.notesLabel,
+                  hint: TimeReviewScreen.notesHint,
                   minLines: 2,
                   maxLines: 5,
                   maxLength: kNotesMaxLength,
+                  keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(hintText: TimeReviewScreen.notesHint, border: OutlineInputBorder()),
                   onChanged: (t) => setState(() => _draft = _draft.edit('notes', t)),
                 ),
               ],
@@ -229,10 +229,13 @@ class _TimeReviewScreenState extends State<TimeReviewScreen> {
   }
 
   Widget _confirmButton(String field) => _draft[field].needsConfirmation
-      ? TextButton(
+      ? AppButton(
           key: TimeReviewScreen.confirmKey(field),
+          label: TimeReviewScreen.confirmLabel,
+          variant: AppButtonVariant.text,
+          size: AppButtonSize.compact,
+          expand: false,
           onPressed: () => _confirm(field),
-          child: const Text(TimeReviewScreen.confirmLabel),
         )
       : const SizedBox.shrink();
 
@@ -257,7 +260,6 @@ class _TimeReviewScreenState extends State<TimeReviewScreen> {
               label: TimeReviewScreen.fieldLabels[field]!,
               hint: 'Not available',
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              suffix: const Text('%'),
               errorText: err == null ? null : (err.endsWith('INVALID_NUMBER_TYPE') ? 'Enter a number' : 'Use 0 to 100'),
               onChanged: (t) => _setPct(field, t),
           ),

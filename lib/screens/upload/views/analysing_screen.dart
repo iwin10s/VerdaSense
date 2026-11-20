@@ -8,7 +8,6 @@ import 'package:verdasense/screens/upload/upload_flow.dart' show kUploadFlowRout
 import 'package:verdasense/screens/upload/upload_routes.dart';
 import 'package:verdasense/screens/upload/views/time_review_screen.dart';
 import 'package:wound_repository/wound_repository.dart' show CvBoxOrigin;
-import 'package:verdasense/screens/upload/widgets/processing_step_list.dart';
 import 'package:verdasense/screens/upload/widgets/upload_close_button.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_spacing.dart';

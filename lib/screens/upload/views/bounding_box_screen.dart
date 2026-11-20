@@ -128,21 +128,31 @@ class _BoundingBoxScreenState extends State<BoundingBoxScreen> {
       CvDetectStatus.suggested => (
           InfoBannerTone.success,
           BoundingBoxScreen.suggestedMessage,
-          TextButton(key: BoundingBoxScreen.redrawKey, onPressed: _redraw, child: const Text(BoundingBoxScreen.redrawLabel)),
+          AppButton(
+            key: BoundingBoxScreen.redrawKey,
+            label: BoundingBoxScreen.redrawLabel,
+            variant: AppButtonVariant.text,
+            size: AppButtonSize.compact,
+            expand: false,
+            onPressed: _redraw,
+          ),
         ),
       CvDetectStatus.notFound => (InfoBannerTone.warning, BoundingBoxScreen.notFoundMessage, null),
       CvDetectStatus.failed => (
           InfoBannerTone.warning,
           BoundingBoxScreen.detectFailedMessage,
-          TextButton(
+          AppButton(
             key: BoundingBoxScreen.retryDetectKey,
+            label: BoundingBoxScreen.retryLabel,
+            variant: AppButtonVariant.text,
+            size: AppButtonSize.compact,
+            expand: false,
             onPressed: () => context.read<UploadBloc>().add(const UploadDetectRequested(retry: true)),
-            child: const Text(BoundingBoxScreen.retryLabel),
           ),
         ),
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter, vertical: AppSpacing.sm),
       child: InfoBanner(key: BoundingBoxScreen.detectBannerKey, tone: tone, message: message, trailing: action),
     );
   }

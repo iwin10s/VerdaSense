@@ -63,19 +63,20 @@ Future<_Repo> _pump(WidgetTester tester, String id, Future<TimeAssessmentRecord?
   return repo;
 }
 
-String _text(WidgetTester t, Key k) => t.widget<Text>(find.byKey(k)).data!;
+/// [text] is shown inside the row with key [k] (value, source or notes).
+Finder _in(Key k, String text) => find.descendant(of: find.byKey(k), matching: find.text(text));
 
 void main() {
   testWidgets('shows the stored values, notes and where each came from', (tester) async {
     final repo = await _pump(tester, '42', () async => _record());
     expect(repo.asked, ['42']);
-    expect(_text(tester, TimeAssessmentCard.valueKey('necrotic_pct')), '0%');
-    expect(_text(tester, TimeAssessmentCard.valueKey('slough_pct')), '12.5%');
-    expect(_text(tester, TimeAssessmentCard.valueKey('edge')), 'Rolled/undermined');
-    expect(_text(tester, TimeAssessmentCard.valueKey('notes')), 'Itchy since Monday');
-    expect(_text(tester, TimeAssessmentCard.sourceKey('necrotic_pct')), 'AI, confirmed by you');
-    expect(_text(tester, TimeAssessmentCard.sourceKey('moisture')), 'Changed by you (AI suggested Moderate)');
-    expect(_text(tester, TimeAssessmentCard.sourceKey('slough_pct')), 'Changed by you (AI suggested 30%)');
+    expect(_in(TimeAssessmentCard.valueKey('necrotic_pct'), '0%'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('slough_pct'), '12.5%'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('edge'), 'Rolled/undermined'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('notes'), 'Itchy since Monday'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('necrotic_pct'), 'AI, confirmed by you'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('moisture'), 'Changed by you (AI suggested Moderate)'), findsOneWidget);
+    expect(_in(TimeAssessmentCard.valueKey('slough_pct'), 'Changed by you (AI suggested 30%)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -108,6 +109,6 @@ void main() {
       await tester.pump();
     }
     expect(repo.asked, ['42', '42']);
-    expect(_text(tester, TimeAssessmentCard.valueKey('moisture')), 'High');
+    expect(_in(TimeAssessmentCard.valueKey('moisture'), 'High'), findsOneWidget);
   });
 }

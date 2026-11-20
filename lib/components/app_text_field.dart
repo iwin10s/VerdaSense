@@ -40,7 +40,10 @@ class AppTextField extends StatefulWidget {
     this.prefix,
     this.suffix,
     this.labelTrailing,
-  });
+    this.minLines,
+    this.maxLines = 1,
+    this.maxLength,
+  }) : assert(kind != AppTextFieldKind.password || maxLines == 1, 'Passwords are single-line');
 
   final TextEditingController controller;
   final String label;
@@ -70,6 +73,14 @@ class AppTextField extends StatefulWidget {
 
   /// Widget on the right of the label row, e.g. a "Forgot password?" link.
   final Widget? labelTrailing;
+
+  /// Multi-line input (e.g. notes): set [minLines] and [maxLines] > 1.
+  /// Defaults to a single line.
+  final int? minLines;
+  final int? maxLines;
+
+  /// Character limit, shown as a counter under the field.
+  final int? maxLength;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -110,6 +121,9 @@ class _AppTextFieldState extends State<AppTextField> {
           (_isPassword ? TextInputType.visiblePassword : TextInputType.text),
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
       autofillHints: widget.autofillHints,
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onSubmitted,

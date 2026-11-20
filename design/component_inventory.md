@@ -274,6 +274,7 @@ Common rules for every component below:
 - Inputs: `TextEditingController controller`, `String label`, `String? hint`, `String? helperText`, `String? errorText`, `String? Function(String?)? validator`, `TextInputType? keyboardType`, `TextInputAction? textInputAction`, `TextCapitalization textCapitalization`, `Iterable<String>? autofillHints`, `bool enabled`, `bool readOnly`, `FocusNode? focusNode`.
 - Callbacks: `ValueChanged<String>? onChanged`, `ValueChanged<String>? onSubmitted`, `VoidCallback? onTap`.
 - Slots: `Widget? prefix`, `Widget? suffix` (ignored for password), **`Widget? labelTrailing`** (e.g. "Forgot password?" on the label row; Stitch difference #2).
+- Multi-line (added 20 Nov 2026 for T.I.M.E. notes): `int? minLines`, `int? maxLines` (default 1), `int? maxLength` (counter under the field). Passwords stay single-line (assert).
 - **Label above the field** (Stitch difference #1), sentence case, `labelMd` 14/600. Stitch uses 3 different label styles; this unifies them. Label and field are merged for screen readers.
 - **Ephemeral state:** owns the obscure/visible toggle only. The toggle is 48×48 and its icon carries the semantics label "Show password" / "Hide password". No tooltip: tooltips are exposed to screen readers as tooltips, not as the button's name.
 - The label row is a `Wrap`: at large text sizes `labelTrailing` moves under the label instead of overflowing. Found by the gallery smoke test at 360px / text scale 2.0.
@@ -604,7 +605,7 @@ All chips include an icon **and** a label. Colour is never the only signal.
 | `RecordSlotCard` | `comparison/widgets/` | AppCard (dashed when empty), WoundImageFrame, StatusChip("Record A") | `_WoundSelectionCard` ×2 (home, compare_progress) |
 | `CalendarMonthGrid` | `appointment/widgets/` | **Built in 8d as a plain Flutter month grid (decision AR), not `table_calendar`**: table_calendar 3.0.9 wraps each day in `Semantics(excludeSemantics)` with a date label only, so "unavailable" / selected can't be announced. Days outside today…+90 get `textDisabled` + "unavailable" and no tap; today has a ring + "today". Rows ≥48pt, whole cell tappable; width is 1/7 of the card (~44pt on SE, exception in AR). Day numbers scale ≤1.5×. | `showDatePicker` in Book |
 | `TimeSlotGrid` | `appointment/widgets/` | SelectChip grid (3 columns; 2 or 1 at large text) of **free times only** + StateView (no date / loading / empty / error). Built in 8d. | `_buildSlotsGrid` |
-| `ProcessingStepList` | `upload/widgets/` | Rows with done (check_circle) / active (spinner) / pending (hourglass) icon + text. **Indeterminate (decided):** no percentage and no progress bar. | — (new) |
+| `ProcessingStepList` | **`lib/components/`** (moved 20 Nov 2026: used by Analyse and the recommendation stages, PR #1) | Rows with done (check_circle) / active (spinner) / pending (hourglass) icon + text. **Indeterminate (decided):** no percentage and no progress bar. In the gallery. | — (new) |
 | `CaptureTipsList` | `upload/widgets/` | IconTile sm + title + description rows | `_TipsCard` |
 | `PasswordRuleChecklist` | `auth/widgets/` | Rows: met = `check_circle` + success text; unmet = `radio_button_unchecked` + secondary text | sign-up inline rule list |
 | `ChangePasswordDialog` | `profile/widgets/` | AppDialog + AppTextField (stateful because it owns controllers) | `_ChangePasswordDialog` |
