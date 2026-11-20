@@ -1,14 +1,5 @@
 import 'dart:ui' show Rect, Size;
 
-/// Converts bounding boxes drawn in UI coordinates over an image shown with
-/// `BoxFit.contain` (centred, letterboxed) back to original-image pixels.
-///
-/// [uiSize] is the size of the area the image is laid out in (the whole
-/// BoundingBoxScreen body); [imageSize] is the decoded image size.
-///
-/// Extracted verbatim from UploadBloc.convertUiBoxesToOriginal (Batch T-a):
-/// boxes are NOT clamped, so a box drawn in the letterbox band converts to
-/// negative or past-the-edge coordinates (component_inventory.md §7a risk 1).
 /// The exact inverse of [uiBoxesToImage]: an image-pixel box (e.g. the CV
 /// backend's YOLO suggestion, already in decoded-image pixels) to the UI
 /// coordinates of the same `BoxFit.contain` layout, so it draws over the photo.
@@ -24,6 +15,15 @@ Rect imageBoxToUi({required Size uiSize, required Size imageSize, required Rect 
   );
 }
 
+/// Converts bounding boxes drawn in UI coordinates over an image shown with
+/// `BoxFit.contain` (centred, letterboxed) back to original-image pixels.
+///
+/// [uiSize] is the size of the area the image is laid out in (the whole
+/// BoundingBoxScreen body); [imageSize] is the decoded image size.
+///
+/// Extracted verbatim from UploadBloc.convertUiBoxesToOriginal (Batch T-a):
+/// boxes are NOT clamped, so a box drawn in the letterbox band converts to
+/// negative or past-the-edge coordinates (component_inventory.md §7a risk 1).
 List<Rect> uiBoxesToImage({
   required Size uiSize,
   required Size imageSize,

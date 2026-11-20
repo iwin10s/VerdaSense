@@ -1,7 +1,6 @@
 // Unified CV flow in UploadBloc (verdasense.cv.v1): YOLO first, the user's
 // confirmed box, /analyze, then the T.I.M.E. review before saving.
 // The real CvAnalysisClient runs over a mock HTTP transport.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';

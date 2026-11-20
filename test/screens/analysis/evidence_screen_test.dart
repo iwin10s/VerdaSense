@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:verdasense/screens/analysis/views/evidence_screen.dart';
-import 'package:verdasense/screens/analysis/views/time_assessment_card.dart';
+import 'package:verdasense/screens/analysis/widgets/time_assessment_card.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
 
