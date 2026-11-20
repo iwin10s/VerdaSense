@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:verdasense/components/components.dart';
 import 'package:verdasense/screens/analysis/blocs/analysis_bloc.dart';
 import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
+import 'package:verdasense/screens/analysis/views/time_assessment_card.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/theme/app_theme.dart';
 import 'package:wound_repository/wound_repository.dart';
@@ -77,6 +78,12 @@ void main() {
     await tester.pump();
   }
 
+  // The list builds lazily: scroll to its end so its last items exist.
+  Future<void> toEnd(WidgetTester tester) async {
+    await tester.drag(find.byType(ListView).first, const Offset(0, -4000));
+    await tester.pump();
+  }
+
   List<String> shownUrls(WidgetTester tester) =>
       tester.widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage)).map((i) => i.imageUrl).toList();
 
@@ -93,6 +100,37 @@ void main() {
     await tester.pump();
     expect(shownUrls(tester), ['https://x/a-tissue']);
     expect(tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage)).cacheKey, 'u1/a#tissue');
+  });
+
+  testWidgets('T.I.M.E. card only when the CV API is configured and the check has an id', (tester) async {
+    final c = WoundImageModel(
+      id: '42',
+      userId: 'u1',
+      imageUrl: 'https://x/a-photo',
+      originalImageName: 'a',
+      boxes: const [],
+      createdAt: DateTime(2026, 11, 2),
+      woundType: 'Leg',
+    );
+    wounds.emit([c]);
+    await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
+    await toEnd(tester);
+    expect(find.byType(TimeAssessmentCard), findsNothing);
+
+    final cv = CvAnalysisClient(baseUrl: Uri.parse('http://cv.test'), accessToken: () async => null);
+    addTearDown(cv.close);
+    await pump(
+      tester,
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<WoundRepository>.value(value: wounds),
+          RepositoryProvider<CvAnalysisClient>.value(value: cv),
+        ],
+        child: AnalysisResultsScreen(check: c, clock: () => now),
+      ),
+    );
+    await toEnd(tester);
+    expect(find.byType(TimeAssessmentCard), findsOneWidget);
   });
 
   testWidgets('missing images: Photo by default; Outline and Tissue map unavailable', (tester) async {

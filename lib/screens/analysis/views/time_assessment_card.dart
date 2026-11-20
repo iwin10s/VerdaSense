@@ -12,17 +12,17 @@ import 'package:verdasense/theme/app_typography.dart';
 /// The saved T.I.M.E. assessment of one check, read from Supabase
 /// (public.time_assessments), never from the upload flow's memory.
 ///
-/// Checks saved without one (older checks, or a save whose assessment failed)
-/// show "Assessment not available"; nothing is filled in for them.
+/// Shows nothing while loading and for checks saved without one (older
+/// checks, or a save whose assessment failed), so history isn't filled with
+/// empty cards; nothing is invented for them. A load error shows the card
+/// with "Try again".
 class TimeAssessmentCard extends StatefulWidget {
   const TimeAssessmentCard({super.key, required this.woundId});
 
-  /// `wounds.id` of the check; null for a check without an id.
-  final String? woundId;
+  /// `wounds.id` of the check.
+  final String woundId;
 
   static const String heading = 'T.I.M.E. assessment';
-  static const String notAvailable = 'Assessment not available';
-  static const String notAvailableMessage = 'This check was saved without a T.I.M.E. assessment.';
   static const String loadFailed = "Couldn't load the assessment";
   static const String retryLabel = 'Try again';
   static const String caption = 'Values you confirmed or entered when saving. AI suggestions are not a diagnosis.';
@@ -76,11 +76,8 @@ class _TimeAssessmentCardState extends State<TimeAssessmentCard> {
     if (old.woundId != widget.woundId) _future = _load();
   }
 
-  Future<TimeAssessmentRecord?> _load() async {
-    final id = widget.woundId;
-    if (id == null) return null;
-    return context.read<WoundRepository>().getTimeAssessment(id);
-  }
+  // async: an error thrown at once still reaches the FutureBuilder (Try again).
+  Future<TimeAssessmentRecord?> _load() async => context.read<WoundRepository>().getTimeAssessment(widget.woundId);
 
   @override
   Widget build(BuildContext context) {
@@ -88,9 +85,8 @@ class _TimeAssessmentCardState extends State<TimeAssessmentCard> {
       future: _future,
       builder: (context, snap) {
         final Widget body;
-        if (snap.connectionState != ConnectionState.done) {
-          body = const StateView(kind: StateViewKind.loading, title: 'Loading the assessment…');
-        } else if (snap.hasError) {
+        if (snap.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        if (snap.hasError) {
           body = StateView(
             kind: StateViewKind.error,
             title: TimeAssessmentCard.loadFailed,
@@ -101,22 +97,21 @@ class _TimeAssessmentCardState extends State<TimeAssessmentCard> {
             }),
           );
         } else if (snap.data == null) {
-          body = const StateView(
-            kind: StateViewKind.empty,
-            title: TimeAssessmentCard.notAvailable,
-            message: TimeAssessmentCard.notAvailableMessage,
-          );
+          return const SizedBox.shrink();
         } else {
           body = _values(snap.data!);
         }
-        return AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SectionHeader(title: TimeAssessmentCard.heading),
-              const SizedBox(height: AppSpacing.sm),
-              body,
-            ],
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionHeader(title: TimeAssessmentCard.heading),
+                const SizedBox(height: AppSpacing.sm),
+                body,
+              ],
+            ),
           ),
         );
       },
@@ -172,22 +167,22 @@ class _TimeAssessmentCardState extends State<TimeAssessmentCard> {
         const SizedBox(height: AppSpacing.smd),
         Text(TimeAssessmentCard.caption, style: secondary),
         // Research preview (P3-A): only when the retrieval API is configured.
-        if (_hasEvidenceClient(context) && widget.woundId != null) ...[
+        if (_hasEvidenceClient(context) ) ...[
           const SizedBox(height: AppSpacing.md),
           AppButton(
             key: TimeAssessmentCard.evidenceKey,
             label: TimeAssessmentCard.evidenceLabel,
             variant: AppButtonVariant.tonal,
-            onPressed: () => EvidenceScreen.open(context, widget.woundId!),
+            onPressed: () => EvidenceScreen.open(context, widget.woundId),
           ),
         ],
-        if (_has<RecommendationClient>(context) && widget.woundId != null) ...[
+        if (_has<RecommendationClient>(context) ) ...[
           const SizedBox(height: AppSpacing.sm),
           AppButton(
             key: TimeAssessmentCard.recommendationKey,
             label: TimeAssessmentCard.recommendationLabel,
             variant: AppButtonVariant.tonal,
-            onPressed: () => RecommendationScreen.open(context, widget.woundId!),
+            onPressed: () => RecommendationScreen.open(context, widget.woundId),
           ),
         ],
       ],

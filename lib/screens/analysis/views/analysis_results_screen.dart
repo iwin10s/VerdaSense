@@ -7,6 +7,7 @@ import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart';
+import 'package:verdasense/screens/shared/optional_provider.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -246,8 +247,10 @@ class _CheckViewState extends State<_CheckView> {
           ],
         ),
       ),
-      const SizedBox(height: AppSpacing.md),
-      TimeAssessmentCard(key: ValueKey('time-${check.id ?? check.originalImageName}'), woundId: check.id),
+      // Only with the unified CV API configured; the card hides itself for
+      // checks saved without an assessment.
+      if (check.id != null && readOptional<CvAnalysisClient>(context) != null)
+        TimeAssessmentCard(key: ValueKey('time-${check.id}'), woundId: check.id!),
       const SizedBox(height: AppSpacing.smd),
       const InfoBanner(message: kAiMeasuredCaption, layout: InfoBannerLayout.caption),
     ];

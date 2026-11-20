@@ -1,5 +1,7 @@
 // The saved T.I.M.E. assessment in history: read from the repository by the
-// check's id; older checks show "Assessment not available".
+// check's id; older checks without one show nothing.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +47,7 @@ class _Repo implements WoundRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<_Repo> _pump(WidgetTester tester, String? id, Future<TimeAssessmentRecord?> Function() result) async {
+Future<_Repo> _pump(WidgetTester tester, String id, Future<TimeAssessmentRecord?> Function() result) async {
   tester.view.physicalSize = const Size(393, 1600) * tester.view.devicePixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
   final repo = _Repo(result);
@@ -77,16 +79,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a check without an assessment says so and invents nothing', (tester) async {
+  testWidgets('a check without an assessment shows no card and invents nothing', (tester) async {
     await _pump(tester, '41', () async => null);
-    expect(find.text(TimeAssessmentCard.notAvailable), findsOneWidget);
+    expect(find.text(TimeAssessmentCard.heading), findsNothing);
     expect(find.byKey(TimeAssessmentCard.valueKey('necrotic_pct')), findsNothing);
   });
 
-  testWidgets('a check without an id is not looked up', (tester) async {
-    final repo = await _pump(tester, null, () async => _record());
-    expect(repo.asked, isEmpty);
-    expect(find.text(TimeAssessmentCard.notAvailable), findsOneWidget);
+  testWidgets('nothing is shown while loading', (tester) async {
+    final pending = Completer<TimeAssessmentRecord?>();
+    await _pump(tester, '42', () => pending.future);
+    expect(find.text(TimeAssessmentCard.heading), findsNothing);
+    pending.complete(_record());
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(TimeAssessmentCard.heading), findsOneWidget);
   });
 
   testWidgets('a load error offers Try again, which reads again', (tester) async {
