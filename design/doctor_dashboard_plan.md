@@ -147,6 +147,9 @@ The secret key never goes into the website.
        update (§7).
     4. FR_HEA_03: no UI change; healing status summary = trend label +
        Change since <date> (architecture §7.1).
+29. **Patient-app blue everywhere:** the website uses `#2563EB` through the
+    tokens (`styles/tokens.ts`); never Stitch's `#004ac6`, which stays an
+    architecture §11 deviation.
 
 ## 4. Database changes (draft SQL)
 
