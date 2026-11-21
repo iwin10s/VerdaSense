@@ -289,7 +289,7 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `StateView` | StateView | loading / empty / error / success; inline or full page; optional action |
 | `SectionHeader` | SectionHeader | title, overline; trailing text or action |
 | `Tabs` | SegmentedControl | underline tabs (patient detail: Checks / Progress / Notes), segmented (Upcoming / Past) |
-| `ChipGroup` | SelectChip | single-select chips (wound sites) |
+| `ChipGroup` | SelectChip | single-select chips (wound sites); selected = filled + semibold, no dot (plan §3 decision 30) |
 | `DataTable` | – | typed columns, row click, loading / empty slots, sticky header; group header rows ("Today, 20 Oct") |
 | `Pagination` | – | page, total, onChange; 40px targets |
 | `Avatar` | AppAvatar | photo or initials; sm / md / lg |
@@ -322,8 +322,9 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 
 `AppShell` (sidebar + top bar + content), `Sidebar` (brand, nav, signed-in
 doctor, Sign out with label), `TopBar` (page title), `Breadcrumbs`,
-`PageHeader` (title, count, actions), `AuthLayout` (illustration + form
-card: sign-in, reset password, link sent, update password).
+`PageHeader` (title, count, actions), `AuthLayout` (form card over the
+owner's illustration from 1024px, plain card on the tint below; sign-in,
+error, reset password, link sent, update password; plan §3 decision 31).
 
 ### 4.4 Feature components
 
@@ -554,6 +555,8 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | all 15 re-themed screens | `tertiary` changed to orange `#943700` by the re-theme (Note Saved toast icon and border, Appointments sync icons) | tokens only; no orange | open |
 | all 15 re-themed screens | `primary` still `#004ac6`; `label-sm` still 11px | `#2563EB`; captions ≥ 12px | open |
 | Appointments vs Past / patient header | phone formats differ; "Video call" vs "Teleconsultation" | `lib/format` and one label set from data | open |
+| Patient Detail (all tabs) | selected wound-site chip shows a dot (Wing Teng: tonal fill + dot) | `ChipGroup`: filled primary + semibold, no dot (plan §3 decision 30) | owner decision |
+| Clinician Sign-in (+ error), Clinician Password Reset, Password Reset – Link Sent | illustration panel in the card's left column from md | built `AuthLayout`: owner's illustration fills the whole 896px card from 1024px, form on its white side; below 1024px a one-column card on the tint (plan §3 decision 31) | owner decision |
 
 ## 12. Hidden Stitch screens: ignore
 

@@ -151,6 +151,21 @@ The secret key never goes into the website.
     tokens (`styles/tokens.ts`); never Stitch's `#004ac6`, which stays an
     architecture §11 deviation.
 
+### Fifth round (confirmed 21 Nov 2026)
+
+30. **Wound-site chips without a dot:** the selected `ChipGroup` chip has a
+    filled primary background and semibold text; unselected chips are
+    outlined with regular text. No dot. Selection is never colour alone
+    (fill + weight + `aria-checked`). Differs from Stitch (architecture §11).
+31. **Built auth layout replaces Stitch's** for all four auth states
+    (sign-in, sign-in error, reset password, link sent): the owner's
+    illustration (`public/brand/auth-illustration.png`, served as
+    `auth-illustration.webp`) fills the 896px card from 1024px up, artwork
+    on the left and the form on its white right side; preloaded (above the
+    fold), decorative (`alt=""`, `aria-hidden`). Below 1024px the
+    illustration is hidden and a one-column card sits on the tint
+    (`canvas`). Differs from Stitch (architecture §11).
+
 ## 4. Database changes (draft SQL)
 
 ### 4.1 Doctors table and `is_doctor()`
