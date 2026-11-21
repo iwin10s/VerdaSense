@@ -182,6 +182,10 @@ The secret key never goes into the website.
       patient." (Stitch).
     - `DoctorNoteCard`: "Check: <date>", "Edited by Dr. <name> · <date>";
       no "Single check note" line (Stitch filler).
+33. **Live-update Toast names the patient and wound site:** "New check from
+    <name> · <site>" with View (opens that patient), instead of the plain
+    "New check · View" example in architecture §2.9. Unnamed sites show as
+    "Unnamed wound"; a patient without a name shows as "Unnamed patient".
 
 ## 4. Database changes (draft SQL)
 
