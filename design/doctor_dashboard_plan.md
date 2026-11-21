@@ -165,6 +165,23 @@ The secret key never goes into the website.
     fold), decorative (`alt=""`, `aria-hidden`). Below 1024px the
     illustration is hidden and a one-column card sits on the tint
     (`canvas`). Differs from Stitch (architecture §11).
+32. **Doctor-facing wording** where the patient app speaks to the patient
+    or Stitch has filler (no trend wording added):
+    - `WoundSizeChart`: dashed key "Dashed: approx., from the box the
+      patient drew" (app: "…you drew"); one check "One check so far. The
+      line appears after the next check." (app: "Add another check to see
+      a trend"); empty "No checks yet" / "The chart starts with the
+      patient's first check." (app: "Take a photo to start tracking");
+      method change "Measured differently from here" on one line.
+    - `AiRecommendationCard`: none "No recommendation yet for the latest
+      check." (Stitch: "record"); blocked "Suggestion withheld" (the app's
+      title) + "The safety check held back a dressing suggestion for this
+      check."; failed "The recommendation service is unavailable" (the
+      app's title) + "The recommendation couldn't be loaded." with "Try
+      again"; disclaimer "AI-generated. Review before advising the
+      patient." (Stitch).
+    - `DoctorNoteCard`: "Check: <date>", "Edited by Dr. <name> · <date>";
+      no "Single check note" line (Stitch filler).
 
 ## 4. Database changes (draft SQL)
 

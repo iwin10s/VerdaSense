@@ -126,10 +126,15 @@ layer); sample data is relative to it, and tests pin a fixed `now`.
 
 ### 2.5 Design tokens only
 
-- Colours, type sizes, radii and spacing come from `styles/tokens.ts`,
-  which feeds `tailwind.config.ts`. Values match the patient app's
-  `lib/theme/` (canvas `#F7FAFF`, primary `#2563EB`, headings `#163B65`,
-  tissue red/yellow/near-black, 12px card radius…).
+- Colours, type sizes, radii and spacing come from `styles/tokens.ts`.
+  Tailwind v4 reads them from the `@theme` block in `app/globals.css`
+  (no `tailwind.config.ts`); a test keeps the two equal, and `cn()`
+  registers the same token names with tailwind-merge. Values match the
+  patient app's `lib/theme/` (canvas `#F7FAFF`, primary `#2563EB`,
+  headings `#163B65`, tissue red/yellow/near-black, 12px card radius…).
+- Tokens added for the website: colour `chart-fill` (`#2563EB14`, the
+  app's chartFill), spacing `chart` (240px chart height), aspect `frame`
+  (16 / 10, the check image).
 - **No arbitrary values**: no `text-[#64748B]`, `text-[13px]`,
   `rounded-[10px]`, inline `style={{ color }}`. Lint blocks them.
 - Body and table text at least 14px; captions at least 12px.
@@ -292,7 +297,7 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `ChipGroup` | SelectChip | single-select chips (wound sites); selected = filled + semibold, no dot (plan §3 decision 30) |
 | `DataTable` | – | typed columns, row click, loading / empty slots, sticky header; group header rows ("Today, 20 Oct") |
 | `Pagination` | – | page, total, onChange; 40px targets |
-| `Avatar` | AppAvatar | photo or initials; sm / md / lg |
+| `Avatar` | AppAvatar | photo or initials; sm / md / lg; optional `icon` instead of the person icon (calendar-only appointments) |
 | `Dialog` | AppDialog | confirm / info; focus trap |
 | `SidePanel` | AppSheet | right-hand drawer (patient profile, appointment detail) |
 | `Toast` | – | via one provider; success / info / error; optional action ("View"); announces live updates (§2.9) |
@@ -307,7 +312,7 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `WoundImageFrame` | WoundImageFrame | views Photo / Outline / Tissue map; loading, missing, error; zoom action |
 | `ImageViewer` | FullScreenImageViewer | full-screen zoom |
 | `WoundThumbnail` | WoundThumbnail | sizes; loading / missing |
-| `MetricValue` | MetricValue | "18.4 cm²", approximate "≈", missing "—" |
+| `MetricValue` | MetricValue | "18.4 cm²", approximate "approx. 13.0 cm²" (as §13 and the app; not "≈"), missing "—" |
 | `AreaDeltaChip` | AreaDeltaChip | "↓ 2.1 cm² since 7 Oct"; cm² / px² |
 | `AreaTrendBadge` | AreaTrendBadge | Getting smaller / No clear change / Getting larger / Not enough checks yet; the only trend copy (§2.4) |
 | `TissueCompositionBar` | TissueCompositionBar | full / compact; not-available state; no text inside segments |
@@ -316,7 +321,7 @@ codebases map one to one. "App" column = the Flutter component it mirrors.
 | `CheckListRow` | CheckListRow | thumbnail, date, time, area, review status; optional `delta` and `tissueSummary` ("Granulation 65%", neutral text) so one row serves Checks and Notes; default / compact |
 | `ReviewChip` | ReviewChip | Awaiting review / Note added (+ "Dr. name") |
 | `DoctorNoteCard` | DoctorNoteCard | text, author, edited by, date |
-| `AiRecommendationCard` | (recommendation screen) | dressing categories, reason, sources, disclaimer; no-recommendation state |
+| `AiRecommendationCard` | (recommendation screen) | dressing categories, reason, cautions, sources, disclaimer; states ready / none / blocked (safety check) / failed (optional Try again) / loading; always labelled "AI-generated" |
 
 ### 4.3 Layout (`components/layout/`)
 
@@ -438,7 +443,7 @@ error states.
 | FR_HEA_04 | Filter progress data by wound type | Playwright | wound site chips switch chart, timeline and summary; "Unnamed wound" for "Default Wound" | S1 + S5 (one patient, two sites) |
 | FR_HEA_05 | Progress updates in real time on a new upload | Playwright | the new chart point and timeline item appear within 5 s, no reload; open side panel stays open | dev button |
 | FR_REC_01 | AI dressing recommendation for the latest record | component + Playwright | categories and reason for the latest check; none / safety-blocked / failed states | N3 |
-| FR_REC_02 | AI disclaimer on the recommendation | component | disclaimer present in every state that shows a recommendation | N3 |
+| FR_REC_02 | AI disclaimer on the recommendation | component | the disclaimer shows wherever a recommendation shows (ready); none, blocked, failed and loading show no recommendation and no disclaimer; every state is labelled "AI-generated" | N3 |
 | FR_REC_03 | Write a clinical note | Playwright + access, local Supabase | save → Toast, review chip flips; a live update while typing keeps the text; a patient can't insert a note | N1; plan §8.1 |
 | FR_REC_04 | Note saved and visible on the patient's dashboard and analysis screen | access + Flutter tests | patient reads own notes only; `DoctorNoteCard` on the wound detail's Progress tab (`DashboardScreen`) and Latest tab (`AnalysisResultsScreen`), plan §7 | patient app |
 | FR_REC_05 | Edit a previously written note | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author unchanged | N1, N2 |
