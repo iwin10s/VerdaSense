@@ -241,7 +241,7 @@ verdasense-doctor/
 │  │  ├─ patients/page.tsx
 │  │  ├─ patients/[patientId]/page.tsx    # ?tab=checks|progress|notes&site=…
 │  │  └─ appointments/page.tsx            # ?view=upcoming|past
-│  ├─ dev/gallery/page.tsx                # dev only (§8)
+│  ├─ dev/{page,gallery/page,auth/page}.dev.tsx  # dev server only (§8)
 │  ├─ layout.tsx
 │  └─ globals.css
 ├─ middleware.ts                          # session refresh + route protection
@@ -477,10 +477,16 @@ values, and every access check in plan §8.1 (local Supabase).
 
 ## 8. Dev gallery
 
-`app/dev/gallery/page.tsx` shows every shared component with all variants
-and states, using sample data that lives only in `app/dev/`. It returns
-`notFound()` in production and is never linked from the dashboard. (Same
-idea as the patient app's component gallery.)
+`app/dev/gallery/page.dev.tsx` shows every shared component with all
+variants and states, using sample data that lives only in `app/dev/`;
+`app/dev/page.dev.tsx` redirects to it and `app/dev/auth/page.dev.tsx`
+previews the four auth states full-page. Dev pages are named `page.dev.tsx`:
+`next.config.ts` adds `dev.tsx` to `pageExtensions` only for the dev server,
+so production builds don't compile, list or serve `/dev` (a test fails if a
+plain `page.tsx` appears under `app/dev`; e2e checks the production 404).
+Each page also calls `notFound()` outside development as a second guard.
+The home page links to the gallery only in development; the dashboard never
+does. (Same idea as the patient app's component gallery.)
 
 ---
 
