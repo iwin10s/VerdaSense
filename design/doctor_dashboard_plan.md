@@ -211,6 +211,23 @@ The secret key never goes into the website.
     the text with the notice "Unsaved draft restored." Drafts are cleared on
     save, on Cancel, on Discard and on sign-out; nothing leaves the browser
     tab. Owner rule, 22 Nov 2026.
+38. **Appointments: Upcoming / Past split by Malaysia calendar day**
+    (FR_DAP_03): Upcoming is today (`Asia/Kuala_Lumpur`, from the injected
+    `now`) and later, soonest first; Past is earlier days, latest first. An
+    earlier slot today stays in Upcoming, in the "Today" group (as Stitch
+    shows). Owner decision, 22 Nov 2026.
+39. **Appointment status from the stored value only:** `confirmed` →
+    "Confirmed", `cancelled` → "Cancelled"; any other value → a neutral
+    "Status unknown" chip, never a guessed status. Checked read-only on
+    22 Nov 2026: the app writes only `confirmed` (book-slot; reschedule-slot
+    keeps it) and `cancelled` (cancel-slot; the patient's RLS update may set
+    only `cancelled`). Nothing writes `completed`, so there is no chip for
+    it (decision 28.1). Owner decision, 22 Nov 2026.
+40. **Live appointment Toasts** (FR_DAP_04), with View opening that
+    appointment: a new row → "New appointment: <name> · <date, time>"; an
+    update to `cancelled` → "Appointment cancelled: <name> · <date, time>";
+    any other update → "Appointment updated: <name> · <date, time>". The
+    open panel stays open. Owner decision, 22 Nov 2026.
 
 ## 4. Database changes (draft SQL)
 

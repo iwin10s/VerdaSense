@@ -449,7 +449,7 @@ error states.
 | FR_REC_05 | Edit a previously written note | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author unchanged | N1, N2 |
 | FR_DAP_01 | All clinic patients' appointments | Playwright | every sample appointment listed | A1–A3 |
 | FR_DAP_02 | Name, date, time and status per entry | Playwright | every row shows all four; chips "Confirmed" / "Cancelled" on both tabs; calendar-only row: event title + "Added in Google Calendar"; never "Booked" or "Completed" | A1–A4 |
-| FR_DAP_03 | Upcoming vs past distinguished | Playwright | Upcoming / Past tabs split by injected `now` | A1, A3 |
+| FR_DAP_03 | Upcoming vs past distinguished | Playwright | Upcoming / Past tabs split by the Malaysia calendar day of the injected `now`: today and later in Upcoming (an earlier slot today included), earlier days in Past (plan §3 decision 38) | A1, A3 |
 | FR_DAP_04 | Patient changes reflected in real time | Playwright | a sample change appears in place within 5 s, no reload; open detail panel stays open; Toast | dev button |
 | FR_DAP_05 | Synced Google Calendar data for the clinic | unit + Playwright + access, local Supabase | merge ("Added in Google Calendar", "Not found in Google Calendar"); error state; a patient's call gets 403 | A4–A6 |
 | NFR-02 | Safari and Chrome | Playwright | the whole suite runs on Chromium and WebKit | — |
