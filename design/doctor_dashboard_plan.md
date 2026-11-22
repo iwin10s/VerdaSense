@@ -186,6 +186,31 @@ The secret key never goes into the website.
     <name> · <site>" with View (opens that patient), instead of the plain
     "New check · View" example in architecture §2.9. Unnamed sites show as
     "Unnamed wound"; a patient without a name shows as "Unnamed patient".
+34. **AI recommendation status → card state (Notes tab, FR_REC_01):** the
+    newest `recommendation_snapshots` row for the check's `time_assessments`
+    row decides the `AiRecommendationCard` state: `ready` → the
+    recommendation (dressing names, explanation, cautions); `safety_blocked`
+    → "Suggestion withheld"; `failed` and `interrupted` → "The
+    recommendation service is unavailable" with Try again; `pending`,
+    `stale`, `review_needed` or no snapshot → "No recommendation yet for the
+    latest check." (FR_REC_01 is about the latest check, so an outdated
+    snapshot shows none). Owner approved 22 Nov 2026.
+35. **Note length 1–2000 characters** after trimming (`NOTE_MAX_LENGTH` in
+    the website; the composer shows a counter). The stage 5 SQL keeps the
+    same check: `check (char_length(trim(body)) between 1 and 2000)` (§4.4).
+36. **Unsaved note text is never dropped silently:** while the composer
+    holds unsaved text, switching tab or wound site, editing another note,
+    the live Toast's View, a link that leaves the screen and Sign out first
+    show the Dialog "Discard unsaved note?" (Keep editing / Discard);
+    closing or reloading the browser tab gets the browser's beforeunload
+    prompt. Live updates never touch the composer. Owner rule, 22 Nov 2026.
+37. **Note drafts autosave per check (browser Back/Forward):** the App
+    Router can't cancel Back/Forward, so while typing the composer saves its
+    text to `sessionStorage`, one key per check id, debounced (400 ms) and
+    flushed when the composer goes away. Returning to that check restores
+    the text with the notice "Unsaved draft restored." Drafts are cleared on
+    save, on Cancel, on Discard and on sign-out; nothing leaves the browser
+    tab. Owner rule, 22 Nov 2026.
 
 ## 4. Database changes (draft SQL)
 

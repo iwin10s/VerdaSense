@@ -568,6 +568,7 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | Appointments vs Past / patient header | phone formats differ; "Video call" vs "Teleconsultation" | `lib/format` and one label set from data | open |
 | Patient Detail (all tabs) | selected wound-site chip shows a dot (Wing Teng: tonal fill + dot) | `ChipGroup`: filled primary + semibold, no dot (plan §3 decision 30) | owner decision |
 | Clinician Sign-in (+ error), Clinician Password Reset, Password Reset – Link Sent | illustration panel in the card's left column from md | built `AuthLayout`: owner's illustration fills the whole 896px card from 1024px, form on its white side; below 1024px a one-column card on the tint (plan §3 decision 31) | owner decision |
+| Notes Tab, Note Saved, No AI Recommendation | the three screens disagree: "Submitting will attach this note…", a short composer on No AI Recommendation, a different header on Note Saved ("1 note recorded for this photo", "Attached to wound check: …") | "Saving attaches this note to the <date> check." (matches "Save note"); one composer in every state; one `ClinicalNoteCard` header ("1 note per check" + check-photo strip), Edit top right when saved | owner decision |
 
 ## 12. Hidden Stitch screens: ignore
 
@@ -590,6 +591,12 @@ by running the patient app's own code (`groupWoundSites`, `measuredAreaTrend`,
 1.3× the mask area. "Change since" uses the §2.4 definition built from the
 app's `areaPointOf` (no Flutter equivalent yet), shown only with a real
 trend label. The TS port must reproduce every cell exactly.
+
+The sample data uses these scenarios on per-patient shifted timelines
+(`PATIENT_SHIFT_DAYS` in `data/sample/rows.ts`, 0–31 days) so the roster
+shows varied dates; `tests/fixtures` keep the unshifted timelines; all
+outputs are identical except the since dates, which move by the same days
+(`tests/sampleScenarios.test.ts`). Owner approved 22 Nov 2026.
 
 | Scenario (days before now: area) | Latest area | Delta (since) | Trend | Change since <date> |
 |---|---|---|---|---|
