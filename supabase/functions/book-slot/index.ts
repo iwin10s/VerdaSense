@@ -111,6 +111,7 @@ serve(async (req) => {
       .single()
 
     if (claimError) {
+      console.error('book-slot: slot claim failed', claimError.code, claimError.message)
       if (claimError.code === '23505') return json(SLOT_TAKEN, 409)
       throw new Error(`Database error: ${claimError.message}`)
     }
@@ -144,6 +145,7 @@ serve(async (req) => {
     )
     const eventData = await eventResponse.json()
     if (!eventResponse.ok || !eventData.id) {
+      console.error('book-slot: event insert failed', eventResponse.status, eventData.error?.status, eventData.error?.message)
       throw new Error(`Failed to create calendar event (${eventResponse.status})`)
     }
 
@@ -180,6 +182,7 @@ serve(async (req) => {
       inviteEmail: inviteSent ? guestEmail : null,
     }, 200)
   } catch (error: any) {
+    console.error('book-slot: 400', error?.message)
     // Roll the claim back so the slot is free again.
     if (claimedId) {
       await supabase.from('appointments').delete().eq('id', claimedId)
@@ -208,6 +211,7 @@ async function googleAccessToken(): Promise<string> {
   })
   const tokenData = await tokenResponse.json()
   if (!tokenData.access_token) {
+    console.error('book-slot: token refresh failed', tokenResponse.status, tokenData.error, tokenData.error_description)
     throw new Error('Failed to get Google access token')
   }
   return tokenData.access_token
@@ -226,6 +230,7 @@ async function calendarBusy(accessToken: string, calendarId: string, start: Date
   })
   const data = await response.json()
   if (!response.ok) {
+    console.error('book-slot: freeBusy failed', response.status, data.error?.status, data.error?.message)
     throw new Error(`Failed to check availability (${response.status})`)
   }
   return (data.calendars?.[calendarId]?.busy ?? []).length > 0

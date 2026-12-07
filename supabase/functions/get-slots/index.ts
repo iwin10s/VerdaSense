@@ -76,6 +76,7 @@ serve(async (req) => {
 
     const tokenData = await tokenResponse.json()
     if (!tokenData.access_token) {
+      console.error('get-slots: token refresh failed', tokenResponse.status, tokenData.error, tokenData.error_description)
       throw new Error('Failed to get Google access token')
     }
 
@@ -107,6 +108,7 @@ serve(async (req) => {
     })
 
     const freeBusyData = await freeBusyResponse.json()
+    if (!freeBusyResponse.ok) console.error('get-slots: freeBusy failed', freeBusyResponse.status, freeBusyData.error?.status, freeBusyData.error?.message)
     const busySlots = freeBusyData.calendars[calendarId]?.busy || []
 
     // 3. Generate hourly slots and filter
@@ -128,6 +130,7 @@ serve(async (req) => {
     })
 
   } catch (error: any) {
+    console.error('get-slots: 400', error?.message)
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
