@@ -67,8 +67,12 @@ Feature components (`features/<feature>/components/`) may use the feature's
 hooks, but still pass plain values down to shared components.
 
 **Sample data** (`data/sample/`): sample repositories implement the same
-`data/` repository interfaces and are chosen by `DATA_SOURCE=sample`
-(default `supabase`). A production build **fails** when `DATA_SOURCE=sample`
+`data/` repository interfaces and are chosen by `DATA_SOURCE=sample`.
+Defaults (owner's batch, 22 Nov 2026: "Keep DATA_SOURCE=sample as the
+default everywhere", "Don't switch the default to supabase"): sample when
+`DATA_SOURCE` is unset on the dev server; unset in a production build means
+not connected (every call fails clearly); Supabase only with
+`DATA_SOURCE=supabase`. A production build **fails** when `DATA_SOURCE=sample`
 (checked in `next.config.ts` at build time), and the sample modules are only
 imported behind that switch. Sample rows are database-shaped and go through
 the same Zod parsers and `lib/measurement`; they never store a cm² value.
@@ -449,7 +453,7 @@ error states.
 | FR_REC_05 | Edit a previously written note | Playwright + access, local Supabase | "Edited by Dr. Ben"; `updated_by` stamped; author unchanged | N1, N2 |
 | FR_DAP_01 | All clinic patients' appointments | Playwright | every sample appointment listed | A1–A3 |
 | FR_DAP_02 | Name, date, time and status per entry | Playwright | every row shows all four; chips "Confirmed" / "Cancelled" on both tabs; calendar-only row: event title + "Added in Google Calendar"; never "Booked" or "Completed" | A1–A4 |
-| FR_DAP_03 | Upcoming vs past distinguished | Playwright | Upcoming / Past tabs split by the Malaysia calendar day of the injected `now`: today and later in Upcoming (an earlier slot today included), earlier days in Past (plan §3 decision 38) | A1, A3 |
+| FR_DAP_03 | Upcoming vs past distinguished | Playwright | Upcoming / Past tabs split by the Malaysia calendar day of the injected `now`: today and later in Upcoming (an earlier slot today included), earlier days in Past; cancelled entries never in Upcoming, they show in Past once their day has passed (plan §3 decisions 38, 41) | A1, A3 |
 | FR_DAP_04 | Patient changes reflected in real time | Playwright | a sample change appears in place within 5 s, no reload; open detail panel stays open; Toast | dev button |
 | FR_DAP_05 | Synced Google Calendar data for the clinic | unit + Playwright + access, local Supabase | merge ("Added in Google Calendar", "Not found in Google Calendar"); error state; a patient's call gets 403 | A4–A6 |
 | NFR-02 | Safari and Chrome | Playwright | the whole suite runs on Chromium and WebKit | — |
@@ -512,8 +516,10 @@ does. (Same idea as the patient app's component gallery.)
   has the "Patient profile" button (never a "View only" badge).
 - Appointments: Upcoming / Past only. No search, no filter, no booking, no
   Reschedule / Cancel. "Reason for visit / Clinical notes" hidden.
-- Appointment status: every row, Upcoming and Past, shows the stored
-  status as a chip: "Confirmed" (`confirmed`) or "Cancelled" (`cancelled`).
+- Appointment status: every row shows the stored status as a chip:
+  "Confirmed" (`confirmed`) or "Cancelled" (`cancelled`). Cancelled rows
+  are never in Upcoming; they show in Past once their day has passed (plan
+  §3 decision 41).
   Calendar-only entries show the event title as the name and "Added in
   Google Calendar" as the status. Never "Booked" or "Completed": the
   database can't know whether a visit happened.
@@ -569,6 +575,7 @@ Re-check each screen before building it, as CLAUDE.md requires.
 | Patient Detail (all tabs) | selected wound-site chip shows a dot (Wing Teng: tonal fill + dot) | `ChipGroup`: filled primary + semibold, no dot (plan §3 decision 30) | owner decision |
 | Clinician Sign-in (+ error), Clinician Password Reset, Password Reset – Link Sent | illustration panel in the card's left column from md | built `AuthLayout`: owner's illustration fills the whole 896px card from 1024px, form on its white side; below 1024px a one-column card on the tint (plan §3 decision 31) | owner decision |
 | Notes Tab, Note Saved, No AI Recommendation | the three screens disagree: "Submitting will attach this note…", a short composer on No AI Recommendation, a different header on Note Saved ("1 note recorded for this photo", "Attached to wound check: …") | "Saving attaches this note to the <date> check." (matches "Save note"); one composer in every state; one `ClinicalNoteCard` header ("1 note per check" + check-photo strip), Edit top right when saved | owner decision |
+| Every dashboard screen (sidebar) | "Sign out" to the right of the doctor's name and specialty | "Sign out" on its own line below the name and specialty (long names no longer squeezed) | owner decision, 23 Nov 2026 |
 
 ## 12. Hidden Stitch screens: ignore
 

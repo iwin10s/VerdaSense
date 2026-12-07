@@ -228,6 +228,22 @@ The secret key never goes into the website.
     update to `cancelled` → "Appointment cancelled: <name> · <date, time>";
     any other update → "Appointment updated: <name> · <date, time>". The
     open panel stays open. Owner decision, 22 Nov 2026.
+41. **Cancelled appointments are not in Upcoming** (FR_DAP_03): Upcoming
+    shows only appointments that will happen. A cancelled appointment is
+    hidden until its day has passed, then shows in Past with its
+    "Cancelled" chip. A live cancellation still shows its Toast (decision
+    40), the row leaves Upcoming in place, and an open panel on it stays
+    open. Owner decision, 23 Nov 2026.
+42. **No doctor profile page in v1.** Name and specialty show in the
+    sidebar (from `doctors`, managed in SQL); a password change goes through
+    the reset link and `/update-password`. Owner decision, 23 Nov 2026.
+43. **`/update-password`** (FR_DAU_04, where the reset email lands): built
+    without a Stitch screen, from "Clinician Password Reset" in the same
+    `AuthLayout`. New password + confirm (at least 8 characters, must
+    match), "Save password"; an expired or used link shows "This link has
+    expired" with "Send a new link". The reset address must be in Auth →
+    URL Configuration → Redirect URLs. Owner approved building it,
+    23 Nov 2026; the wording is proposed for review.
 
 ## 4. Database changes (draft SQL)
 
@@ -494,9 +510,14 @@ table and listens for changes (FR_DAP_01–04).
   `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `CLINIC_CALENDAR_ID`);
   `events.list` with `singleEvents=true`, `orderBy=startTime`,
   `timeZone=Asia/Kuala_Lumpur`. Read-only: no inserts, patches or deletes.
-- Output: `[{ eventId, start, end, title, status, meetLink, attendeeEmails,
-  appointmentId | null }]`. `appointmentId` is filled when an
-  `appointments` row has that `google_event_id`.
+- Output: `{ events: [{ eventId, start, end, title, status, meetLink,
+  attendeeEmails, appointmentId | null, appointmentStatus | null }] }`.
+  `appointmentId` and `appointmentStatus` are filled when an `appointments`
+  row has that `google_event_id`; `appointmentStatus` is the stored value
+  ('confirmed' / 'cancelled') passed through unchanged (owner's batch
+  instruction, 22 Nov 2026: "returning stored appointment status").
+  Errors: 401 not signed in, 403 not an active doctor, 400 bad range,
+  502 when Google (`calendar_unavailable`) or the database check fails.
 - No writes to the database; no patient data beyond what the calendar
   event already holds.
 
