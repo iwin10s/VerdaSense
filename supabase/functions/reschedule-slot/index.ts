@@ -116,6 +116,8 @@ serve(async (req) => {
     moved = { id: appointment.id, date: appointment.date, time: appointment.time }
 
     // 4. Patch the existing event's time: same event, Meet link and guests.
+    //    The title is reset too, so events booked with the patient's name
+    //    in the title lose it when moved (PDPA; same title as book-slot).
     const patchResponse = await fetch(
       `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}` +
         `/events/${encodeURIComponent(appointment.google_event_id)}?sendUpdates=all`,
@@ -123,6 +125,7 @@ serve(async (req) => {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          summary: 'VerdaSense appointment',
           start: { dateTime: newStart.toISOString(), timeZone: TIME_ZONE },
           end: { dateTime: newEnd.toISOString(), timeZone: TIME_ZONE },
         }),

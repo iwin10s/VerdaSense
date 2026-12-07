@@ -244,6 +244,13 @@ The secret key never goes into the website.
     expired" with "Send a new link". The reset address must be in Auth →
     URL Configuration → Redirect URLs. Owner approved building it,
     23 Nov 2026; the wording is proposed for review.
+44. **Calendar event title is "VerdaSense appointment"** (PDPA). No patient
+    name is sent to Google: `book-slot` sets that title, `reschedule-slot`
+    resets it when moving an event, neither sets a description, and the only
+    personal data sent is the attendee email (for the invite). The website
+    is unaffected: booked rows take the name from the patient record, and
+    the title is shown only for calendar-only events. Existing test events
+    are not migrated (no rename script). Owner decision, deployed 7 Dec 2026.
 
 ## 4. Database changes (draft SQL)
 

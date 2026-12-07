@@ -30,6 +30,8 @@ const json = (body: unknown, status: number) =>
 const SLOTS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00']
 const TIME_ZONE = 'Asia/Kuala_Lumpur'
 const SLOT_TAKEN = { error: 'Slot is no longer available', code: 'slot_taken' }
+// Calendar event title (PDPA: never the patient's name). Same in reschedule-slot.
+const EVENT_TITLE = 'VerdaSense appointment'
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -119,7 +121,9 @@ serve(async (req) => {
 
     // 3. Calendar event. Guests get Google's invite email (sendUpdates=all).
     const event: Record<string, unknown> = {
-      summary: `Appointment - ${patientName}`,
+      // PDPA: no patient name in the title or description; the attendee
+      // email (the invite) is the only personal data sent to Google.
+      summary: EVENT_TITLE,
       start: { dateTime: slotStart.toISOString(), timeZone: TIME_ZONE },
       end: { dateTime: slotEnd.toISOString(), timeZone: TIME_ZONE },
     }
