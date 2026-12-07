@@ -1665,7 +1665,7 @@ class _DoctorNoteSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _GallerySection('DoctorNoteCard (gallery only until doctor review exists)', [
+    return _GallerySection('DoctorNoteCard', [
       const _Label('Name and date'),
       DoctorNoteCard(
         noteText: 'Healing well. Keep the dressing dry and continue daily photos.',

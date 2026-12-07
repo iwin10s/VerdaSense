@@ -674,6 +674,44 @@ class SupabaseWoundsRepo implements WoundRepository {
   }
 
   @override
+  Stream<List<DoctorNote>> watchDoctorNotes() {
+    final user = _supabase.auth.currentUser;
+    if (user == null) {
+      log('Warning: watchDoctorNotes called with no user logged in.');
+      return Stream.value([]);
+    }
+
+    // RLS ("doctor_notes: patient reads own") limits rows to this patient;
+    // the filter keeps the realtime channel to the same rows.
+    final realtime = _supabase
+        .from('doctor_notes')
+        .stream(primaryKey: ['id'])
+        .eq('patient_id', user.id)
+        .order('created_at', ascending: false);
+
+    return realtime.asyncMap((records) async {
+      final rows = [for (final r in records) Map<String, dynamic>.from(r as Map)];
+      return DoctorNote.fromRecords(rows, await _doctorNames(DoctorNote.doctorIdsOf(rows)));
+    });
+  }
+
+  /// Display names of [ids] (`doctors`, readable by every signed-in user).
+  /// A failed lookup gives no names: the notes still show, without a name.
+  Future<Map<String, String>> _doctorNames(Set<String> ids) async {
+    if (ids.isEmpty) return const {};
+    try {
+      final rows = await _supabase.from('doctors').select('user_id, display_name').inFilter('user_id', ids.toList());
+      return {
+        for (final r in rows)
+          if (r['user_id'] != null && r['display_name'] != null) r['user_id'].toString(): r['display_name'].toString(),
+      };
+    } catch (e, st) {
+      log('Error loading doctor names: $e\n$st');
+      return const {};
+    }
+  }
+
+  @override
   Future<List<WoundImageModel>> getWoundsByImageNames(List<String> imageNames) async {
     try {
       final userId = _supabase.auth.currentUser!.id;

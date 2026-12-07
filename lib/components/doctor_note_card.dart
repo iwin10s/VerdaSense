@@ -11,9 +11,9 @@ import 'package:verdasense/theme/app_typography.dart';
 
 /// A note from the patient's clinic (component_inventory.md C31).
 ///
-/// **Gallery only (decision AM):** used on no screen until doctor review
-/// exists. There is no "no note yet" state, because that would imply a
-/// review service the app doesn't offer yet.
+/// Shown on the check view (Latest: that check's note) and Progress (the
+/// wound's newest check with a note), Stage 8. There is no "no note yet"
+/// state (decision AM): screens show no card without a note.
 class DoctorNoteCard extends StatefulWidget {
   const DoctorNoteCard({super.key, required this.noteText, this.doctorName, this.notedAt});
 

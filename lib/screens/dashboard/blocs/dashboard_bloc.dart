@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,6 +13,12 @@ part 'dashboard_state.dart';
 class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   final WoundRepository _woundRepository;
   StreamSubscription<List<WoundImageModel>>? _woundSubscription;
+  StreamSubscription<List<DoctorNote>>? _notesSubscription;
+
+  /// Bumped by [DashboardCleared] (sign-out). A (re)subscribe that started
+  /// before the clear sees a different value after its awaits and stops, so
+  /// no stream of the previous account is left running.
+  int _session = 0;
 
   DashboardBloc({required WoundRepository woundRepository})
       : _woundRepository = woundRepository,
@@ -23,6 +30,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     on<_DashboardWoundsUpdated>(_onWoundsUpdated);
     on<_DashboardFailed>(_onFailed);
     on<DashboardCheckLayersRequested>(_onCheckLayersRequested);
+    on<_DashboardNotesUpdated>(_onNotesUpdated);
   }
 
   /// Signs one shown check's outline and tissue map (one request). A missing
@@ -50,6 +58,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         selectedWoundType: state.selectedWoundType,
         errorMessage: state.errorMessage,
         checkLayers: layers,
+        notesByCheckId: state.notesByCheckId,
       );
 
   Future<void> _onStarted(
@@ -85,21 +94,54 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         selectedWoundType: state.selectedWoundType,
         errorMessage: errorMessage,
         checkLayers: state.checkLayers,
+        notesByCheckId: state.notesByCheckId,
       );
 
   Future<void> _subscribe(Emitter<DashboardState> emit) async {
+    final session = _session;
     try {
       await _woundSubscription?.cancel();
+      if (session != _session) return; // signed out meanwhile
       _woundSubscription = _woundRepository.getWounds().listen(
         (wounds) => add(_DashboardWoundsUpdated(wounds)),
         onError: (Object e) => add(_DashboardFailed(_humanizeError(e))),
       );
     } catch (e) {
-      emit(DashboardState(
-        status: DashboardStatus.failure,
-        errorMessage: _humanizeError(e),
-      ));
+      // Keeps any loaded wounds and notes (decision AN).
+      emit(_withStatus(DashboardStatus.failure, errorMessage: _humanizeError(e)));
     }
+    await _subscribeNotes(session);
+  }
+
+  /// Doctors' notes, alongside the wounds. A failure only logs and never
+  /// blocks the wounds: before any notes load every check reads "Awaiting
+  /// review"; notes already loaded stay until the next refresh or sign-in
+  /// (pull to refresh resubscribes).
+  Future<void> _subscribeNotes(int session) async {
+    try {
+      await _notesSubscription?.cancel();
+      if (session != _session) return; // signed out meanwhile
+      _notesSubscription = _woundRepository.watchDoctorNotes().listen(
+        (notes) => add(_DashboardNotesUpdated(notes)),
+        onError: (Object e, StackTrace st) => log('Doctor notes failed: $e', stackTrace: st),
+      );
+    } catch (e, st) {
+      _notesSubscription = null;
+      log('Doctor notes failed: $e', stackTrace: st);
+    }
+  }
+
+  void _onNotesUpdated(_DashboardNotesUpdated event, Emitter<DashboardState> emit) {
+    emit(DashboardState(
+      status: state.status,
+      allWounds: state.allWounds,
+      filteredWounds: state.filteredWounds,
+      woundTypes: state.woundTypes,
+      selectedWoundType: state.selectedWoundType,
+      errorMessage: state.errorMessage,
+      checkLayers: state.checkLayers,
+      notesByCheckId: {for (final n in event.notes) n.woundId: n},
+    ));
   }
 
   /// A failed (re)load keeps any loaded wounds (decision AN).
@@ -113,10 +155,14 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   ) async {
     // Reset first, then cancel: until then the next account's start must
     // not see a subscription, and nothing of this account may show.
+    _session++;
     final old = _woundSubscription;
+    final oldNotes = _notesSubscription;
     _woundSubscription = null;
+    _notesSubscription = null;
     emit(const DashboardState());
     await old?.cancel();
+    await oldNotes?.cancel();
   }
 
   void _onWoundTypeSelected(
@@ -130,6 +176,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       selectedWoundType: event.woundType,
       filteredWounds: _filterAndSort(state.allWounds, event.woundType),
       checkLayers: state.checkLayers,
+      notesByCheckId: state.notesByCheckId,
     ));
   }
 
@@ -159,6 +206,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       filteredWounds: _filterAndSort(wounds, selectedType),
       woundTypes: woundTypes,
       selectedWoundType: selectedType,
+      notesByCheckId: state.notesByCheckId,
     ));
   }
 
@@ -197,6 +245,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   @override
   Future<void> close() {
     _woundSubscription?.cancel();
+    _notesSubscription?.cancel();
     return super.close();
   }
 }
@@ -215,4 +264,12 @@ class _DashboardFailed extends DashboardEvent {
 
   @override
   List<Object?> get props => [message];
+}
+
+class _DashboardNotesUpdated extends DashboardEvent {
+  const _DashboardNotesUpdated(this.notes);
+  final List<DoctorNote> notes;
+
+  @override
+  List<Object?> get props => [notes];
 }

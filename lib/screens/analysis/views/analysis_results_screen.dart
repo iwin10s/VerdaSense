@@ -8,6 +8,7 @@ import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart';
 import 'package:verdasense/screens/shared/optional_provider.dart';
+import 'package:verdasense/screens/shared/review_mapping.dart';
 import 'package:verdasense/theme/app_spacing.dart';
 import 'package:wound_repository/wound_repository.dart';
 
@@ -117,6 +118,7 @@ class _CheckViewState extends State<_CheckView> {
       orElse: () => widget.check,
     );
     final at = check.createdAt;
+    final note = dashboard.noteFor(check);
 
     // Change since the previous check measured the same way (shared rule).
     final rows = checkRowsOf(dashboard.checksForSite(woundSiteOf(check)));
@@ -183,10 +185,10 @@ class _CheckViewState extends State<_CheckView> {
     final children = <Widget>[
       metricValueFor(check, trailing: delta),
       const SizedBox(height: AppSpacing.sm),
-      // Until doctor review exists (CLAUDE.md).
-      const Align(
+      // Reviewed once a doctor has written a note on this check (Stage 8).
+      Align(
         alignment: Alignment.centerLeft,
-        child: ReviewChip(status: ReviewStatus.awaitingReview),
+        child: ReviewChip(status: reviewStatusOf(note), doctorName: reviewerNameOf(note)),
       ),
       const SizedBox(height: AppSpacing.md),
       AppCard(
@@ -251,6 +253,17 @@ class _CheckViewState extends State<_CheckView> {
       // checks saved without an assessment.
       if (check.id != null && readOptional<CvAnalysisClient>(context) != null)
         TimeAssessmentCard(key: ValueKey('time-${check.id}'), woundId: check.id!),
+      // The doctor's note on this check, just above the AI caption (Stitch
+      // "Analysis Result — Left Leg"). No card without a note (decision AM).
+      if (note != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        DoctorNoteCard(
+          key: ValueKey('note-${note.id}'),
+          noteText: note.body,
+          doctorName: reviewerNameOf(note),
+          notedAt: noteDateOf(note),
+        ),
+      ],
       const SizedBox(height: AppSpacing.smd),
       const InfoBanner(message: kAiMeasuredCaption, layout: InfoBannerLayout.caption),
     ];

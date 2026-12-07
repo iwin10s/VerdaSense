@@ -4,7 +4,7 @@ import 'package:verdasense/components/formatters.dart';
 import 'package:verdasense/components/status_chip.dart';
 
 /// Whether a clinician has reviewed a check (component_inventory.md C16).
-/// Until doctor review exists in the backend, screens pass [awaitingReview].
+/// Screens pass [reviewed] when the check has a doctor's note (Stage 8).
 enum ReviewStatus { reviewed, awaitingReview }
 
 /// Review state of a check (C16). Replaces Stitch's colour-only amber dot.

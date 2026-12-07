@@ -544,6 +544,10 @@ list-clinic-events`), with "Verify JWT" on.
 
 ## 7. Patient app changes (after the backend)
 
+**Built 7 Dec 2026 (Stage 8; patient-app inventory decision AW).** Owner
+decisions: the patient sees the note's **author** (not the editor) and the
+last-edit date; Progress shows the note of the newest check that has one.
+
 These touch `packages/wound_repository` (ask-first in CLAUDE.md):
 
 1. `DoctorNote` model + `Stream<List<DoctorNote>> watchDoctorNotes()` (own

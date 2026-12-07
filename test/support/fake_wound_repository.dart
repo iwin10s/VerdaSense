@@ -113,12 +113,44 @@ class FakeWoundRepository implements WoundRepository {
     ];
   }
 
+  final _notes = StreamController<List<DoctorNote>>.broadcast();
+  List<DoctorNote>? _lastNotes;
+
+  /// How many times watchDoctorNotes() was called (re-subscriptions).
+  int watchDoctorNotesCalls = 0;
+
+  /// Pushes [notes] to every watchDoctorNotes() stream.
+  void emitNotes(List<DoctorNote> notes) {
+    _lastNotes = notes;
+    _notes.add(notes);
+  }
+
+  /// Fails the notes stream.
+  void failNotes(Object error) => _notes.addError(error);
+
+  /// Like getWounds(): a plain controller, replaying the last notes.
+  @override
+  Stream<List<DoctorNote>> watchDoctorNotes() {
+    late final StreamController<List<DoctorNote>> out;
+    StreamSubscription<List<DoctorNote>>? source;
+    out = StreamController<List<DoctorNote>>(
+      onListen: () {
+        watchDoctorNotesCalls++;
+        if (_lastNotes != null) out.add(_lastNotes!);
+        source = _notes.stream.listen(out.add, onError: out.addError, onDone: out.close);
+      },
+      onCancel: () => source?.cancel(),
+    );
+    return out.stream;
+  }
+
   /// Ends every stream. ComparisonBloc listens with a plain `await for`,
   /// and Bloc.close waits for running handlers, so close this first.
   Future<void> close() async {
     if (!_released.isCompleted) _released.complete();
     await _wounds.close();
     await _comparisons.close();
+    await _notes.close();
   }
 
   List<String> categories = const ['Leg'];
@@ -149,8 +181,10 @@ WoundImageModel fakeCheck(
   DateTime? at,
   double? ppc,
   String? overlayUrl,
+  String? id,
 }) =>
     WoundImageModel(
+      id: id,
       userId: 'u',
       imageUrl: 'https://x/$name',
       overlayUrl: overlayUrl,
@@ -159,4 +193,27 @@ WoundImageModel fakeCheck(
       createdAt: at,
       woundType: site,
       pixelsPerCm: ppc,
+    );
+
+/// A doctor's note on check [woundId], by [author] (display name).
+DoctorNote fakeNote(
+  String woundId, {
+  String body = 'Keep the dressing dry.',
+  String doctorId = 'd1',
+  String? author = 'Tan Mei Ling',
+  String? editedBy,
+  String? editor,
+  DateTime? created,
+  DateTime? updated,
+}) =>
+    DoctorNote(
+      id: 'note-$woundId',
+      woundId: woundId,
+      body: body,
+      doctorId: doctorId,
+      authorName: author,
+      updatedBy: editedBy,
+      editorName: editor,
+      createdAt: created ?? DateTime(2026, 11, 10, 9),
+      updatedAt: updated ?? created ?? DateTime(2026, 11, 10, 9),
     );

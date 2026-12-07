@@ -14,8 +14,9 @@ import 'package:wound_repository/wound_repository.dart';
 import '../../support/fake_wound_repository.dart';
 
 WoundImageModel _check(String name, DateTime at,
-        {int? pixels, double side = 50, double? ppc = 10, String? overlay, String? tissue}) =>
+        {int? pixels, double side = 50, double? ppc = 10, String? overlay, String? tissue, String? id}) =>
     WoundImageModel(
+      id: id ?? name,
       userId: 'u1',
       imageUrl: '',
       overlayUrl: overlay,
@@ -124,6 +125,65 @@ void main() {
     final chart = tester.widget<WoundSizeChart>(find.byType(WoundSizeChart));
     final dates = chart.points.map((p) => p.date).toList();
     expect(dates, [...dates]..sort(), reason: 'chart oldest → newest');
+  });
+
+  group('doctor note (Stage 8)', () {
+    testWidgets('the newest check with a note: card after the trend card, before the chart; rows reviewed',
+        (tester) async {
+      wounds.emit(mixed());
+      wounds.emitNotes([
+        fakeNote('box1', body: 'Older note, written last.', created: DateTime(2026, 11, 12)),
+        fakeNote('mask1', body: 'Healing well.', created: DateTime(2026, 10, 15)),
+      ]);
+      await pumpProgress(tester);
+
+      final card = tester.widget<DoctorNoteCard>(find.byType(DoctorNoteCard));
+      expect(card.noteText, 'Healing well.', reason: 'mask1 is newer than box1');
+      expect(card.doctorName, 'Tan Mei Ling');
+
+      final trendY = tester.getTopLeft(find.text(DashboardScreen.trendHeading)).dy;
+      final cardY = tester.getTopLeft(find.byType(DoctorNoteCard)).dy;
+      final chartY = tester.getTopLeft(find.byType(WoundSizeChart)).dy;
+      expect(trendY, lessThan(cardY));
+      expect(cardY, lessThan(chartY));
+
+      final rows = tester.widgetList<CheckListRow>(find.byType(CheckListRow)).toList();
+      expect(rows.map((r) => r.review), [
+        ReviewStatus.awaitingReview, // mask2
+        ReviewStatus.reviewed, // mask1
+        ReviewStatus.awaitingReview, // box2
+        ReviewStatus.reviewed, // box1
+      ]);
+    });
+
+    testWidgets('no notes: no card, every row awaiting review', (tester) async {
+      wounds.emit(mixed());
+      await pumpProgress(tester);
+      expect(find.byType(DoctorNoteCard), findsNothing);
+      final rows = tester.widgetList<CheckListRow>(find.byType(CheckListRow));
+      expect(rows.every((r) => r.review == ReviewStatus.awaitingReview), isTrue);
+    });
+
+    testWidgets('edited note: author and last-edit date', (tester) async {
+      wounds.emit(mixed());
+      wounds.emitNotes([
+        fakeNote('mask2', editedBy: 'd2', editor: 'Nurul Aina', updated: DateTime(2026, 11, 14)),
+      ]);
+      await pumpProgress(tester);
+      final card = tester.widget<DoctorNoteCard>(find.byType(DoctorNoteCard));
+      expect(card.doctorName, 'Tan Mei Ling');
+      expect(card.notedAt, DateTime(2026, 11, 14));
+      expect(find.textContaining('Nurul'), findsNothing);
+    });
+
+    testWidgets('a note written while Progress is open appears in place', (tester) async {
+      wounds.emit(mixed());
+      await pumpProgress(tester);
+      expect(find.byType(DoctorNoteCard), findsNothing);
+      wounds.emitNotes([fakeNote('mask2', body: 'New note.')]);
+      await settle(tester);
+      expect(find.text('New note.'), findsOneWidget);
+    });
   });
 
   testWidgets('each history row is one button, read once', (tester) async {

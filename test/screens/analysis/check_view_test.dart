@@ -13,8 +13,9 @@ import 'package:wound_repository/wound_repository.dart';
 import '../../support/fake_wound_repository.dart';
 
 WoundImageModel _check(String name, DateTime at,
-        {int? pixels, String? overlay, String? tissue, double side = 50, double ppc = 10}) =>
+        {int? pixels, String? overlay, String? tissue, double side = 50, double ppc = 10, String? id}) =>
     WoundImageModel(
+      id: id,
       userId: 'u1',
       imageUrl: 'https://x/$name-photo',
       overlayUrl: overlay,
@@ -195,6 +196,84 @@ void main() {
     expect(find.textContaining('Dressing'), findsNothing);
     expect(find.textContaining("Doctor's"), findsNothing);
     expect(find.byType(DoctorNoteCard), findsNothing);
+  });
+
+  group('doctor note (Stage 8)', () {
+    const caption = "Measured by AI. Ask your clinic if you're unsure.";
+
+    testWidgets('a note on this check: Reviewed · Dr. <author>, and the card above the AI caption',
+        (tester) async {
+      final c = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/o', id: '7');
+      wounds.emit([c]);
+      wounds.emitNotes([fakeNote('7', body: 'Healing well. Keep it dry.')]);
+      await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
+
+      final chip = tester.widget<ReviewChip>(find.byType(ReviewChip).first);
+      expect(chip.status, ReviewStatus.reviewed);
+      expect(chip.label, 'Reviewed · Dr. Tan Mei Ling');
+
+      final card = tester.widget<DoctorNoteCard>(find.byType(DoctorNoteCard));
+      expect(card.noteText, 'Healing well. Keep it dry.');
+      expect(card.doctorName, 'Tan Mei Ling');
+      expect(find.text('Healing well. Keep it dry.'), findsOneWidget);
+
+      await toEnd(tester);
+      expect(
+        tester.getTopLeft(find.byType(DoctorNoteCard)).dy,
+        lessThan(tester.getTopLeft(find.text(caption)).dy),
+      );
+    });
+
+    testWidgets('edited by another doctor: still the author, dated by the last edit', (tester) async {
+      final c = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/o', id: '7');
+      wounds.emit([c]);
+      wounds.emitNotes([
+        fakeNote('7',
+            editedBy: 'd2',
+            editor: 'Nurul Aina',
+            created: DateTime(2026, 11, 3),
+            updated: DateTime(2026, 11, 9)),
+      ]);
+      await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
+
+      final card = tester.widget<DoctorNoteCard>(find.byType(DoctorNoteCard));
+      expect(card.doctorName, 'Tan Mei Ling');
+      expect(card.notedAt, DateTime(2026, 11, 9));
+      expect(find.textContaining('Nurul'), findsNothing);
+      expect(tester.widget<ReviewChip>(find.byType(ReviewChip).first).label, 'Reviewed · Dr. Tan Mei Ling');
+    });
+
+    testWidgets('a note without a readable doctor name: "Reviewed", byline date only', (tester) async {
+      final c = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/o', id: '7');
+      wounds.emit([c]);
+      wounds.emitNotes([fakeNote('7', author: null)]);
+      await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
+
+      expect(tester.widget<ReviewChip>(find.byType(ReviewChip).first).label, 'Reviewed');
+      expect(find.textContaining('Dr.'), findsNothing);
+      expect(find.byType(DoctorNoteCard), findsOneWidget);
+    });
+
+    testWidgets('a note on another check only: Awaiting review, no card', (tester) async {
+      final c = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/o', id: '7');
+      final other = _check('b', DateTime(2026, 10, 2), overlay: 'https://x/o2', id: '8');
+      wounds.emit([other, c]);
+      wounds.emitNotes([fakeNote('8')]);
+      await pump(tester, AnalysisResultsScreen(check: c, clock: () => now));
+
+      expect(tester.widget<ReviewChip>(find.byType(ReviewChip)).status, ReviewStatus.awaitingReview);
+      expect(find.byType(DoctorNoteCard), findsNothing);
+    });
+
+    testWidgets('no overflow with a long note at 360pt, text scale 2.0', (tester) async {
+      final c = _check('a', DateTime(2026, 11, 2), overlay: 'https://x/o', id: '7');
+      wounds.emit([c]);
+      wounds.emitNotes([fakeNote('7', body: List.filled(40, 'Keep the dressing dry and clean.').join(' '))]);
+      await pump(tester, AnalysisResultsScreen(check: c, clock: () => now), width: 360, textScale: 2.0);
+      await toEnd(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Show more'), findsOneWidget);
+    });
   });
 
   testWidgets('"Try again" reloads both lists (fresh signed links)', (tester) async {

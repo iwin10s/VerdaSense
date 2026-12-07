@@ -89,6 +89,11 @@ abstract class WoundRepository {
   /// Stream of comparison records for the current user, ordered by most recent.
   Stream<List<WoundComparisonModel>> getComparisons();
 
+  /// Stream of the doctors' notes on the current user's checks, newest
+  /// first, with author and editor display names. Updates when a doctor
+  /// writes or edits a note (realtime on `doctor_notes`).
+  Stream<List<DoctorNote>> watchDoctorNotes();
+
   /// Get wounds by their image names (for loading saved comparisons)
   Future<List<WoundImageModel>> getWoundsByImageNames(List<String> imageNames);
 

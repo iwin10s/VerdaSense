@@ -6,6 +6,7 @@ import 'package:verdasense/screens/analysis/views/analysis_results_screen.dart';
 import 'package:verdasense/screens/dashboard/blocs/dashboard_bloc.dart';
 import 'package:verdasense/screens/home/refresh_feedback.dart';
 import 'package:verdasense/screens/shared/area_mapping.dart';
+import 'package:verdasense/screens/shared/review_mapping.dart';
 import 'package:verdasense/screens/home/wound_sites.dart';
 import 'package:verdasense/theme/app_colors.dart';
 import 'package:verdasense/theme/app_radii.dart';
@@ -121,7 +122,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         } else if (_view == 1) {
           body = _tissueSlivers(wounds);
         } else {
-          body = _woundSizeSlivers(wounds);
+          body = _woundSizeSlivers(wounds, state);
         }
 
         return RefreshIndicator(
@@ -246,8 +247,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
   }
 
-  List<Widget> _woundSizeSlivers(List<WoundImageModel> wounds) {
+  List<Widget> _woundSizeSlivers(List<WoundImageModel> wounds, DashboardState state) {
     final site = groupWoundSites(wounds).first;
+    // The note on this wound's newest check that has one (owner decision B).
+    final note = state.latestNoteForSite(site.site);
     final area = site.latestArea;
     final since = site.previousComparableCheck?.createdAt;
     final trend = areaTrendFor(site.trend);
@@ -296,6 +299,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return [
       _box(trendCard),
       _box(const SizedBox(height: AppSpacing.md)),
+      // Right after the trend card (Stitch "Left Leg — Progress (Wound
+      // Size)"); no card without a note (decision AM).
+      if (note != null) ...[
+        _box(DoctorNoteCard(
+          key: ValueKey('note-${note.id}'),
+          noteText: note.body,
+          doctorName: reviewerNameOf(note),
+          notedAt: noteDateOf(note),
+        )),
+        _box(const SizedBox(height: AppSpacing.md)),
+      ],
       _box(AppCard(
         padding: AppCardPadding.lg,
         child: WoundSizeChart(points: chartPointsFor(site), state: measurementStateOf(area)),
@@ -345,8 +359,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       delta: row.delta,
                       deltaApproximate: row.deltaApproximate,
                       isBaseline: row.isBaseline,
-                      // Until doctor review exists (CLAUDE.md).
-                      review: ReviewStatus.awaitingReview,
+                      review: reviewStatusOf(state.noteFor(row.check)),
                       onTap: () => _openCheck(row.check),
                     ),
                   ],

@@ -19,9 +19,8 @@
 - Needs: where suggestions come from (Space output or a rules table), a field on the wound record (e.g. `dressing_suggestion`), and clinic approval tied to doctor review. Touches the wound repository interface.
 
 ## Doctor review (human-in-the-loop)
-- The UI already supports optional review fields: ReviewChip ("Reviewed · Dr. <surname>" / "Awaiting review"), DoctorNoteCard (Latest = that check's note; Progress = the wound's most recent note).
-- Needs: fields such as `review_status`, `reviewer_name`, `note`, `noted_at` on the wound record, plus a clinician dashboard to write them. Touches the wound repository interface.
-- Until it's live, the UI shows "Awaiting review" and the line "Measured by AI. Ask your clinic if you're unsure."; the phrase "Your clinic reviews every check" must not appear.
+- **Done (Stage 8, decision AW, 7 Dec 2026):** notes come from `doctor_notes` (written on the VerdaSense Clinic website); a check with a note shows "Reviewed · Dr. <author>" and the `DoctorNoteCard` on Latest and Progress; others "Awaiting review".
+- Still true: the line "Measured by AI. Ask your clinic if you're unsure." stays, and the phrase "Your clinic reviews every check" must not appear (not every check is reviewed).
 
 ## Mask-area backfill for older checks
 - Wound area now uses the mask (`total_pixels / pixelsPerCm²`) when `tissue_stats` exists and a scale is set; otherwise box area, labelled "approx.". Deltas and healing trend only compare checks measured the same way.
@@ -59,7 +58,7 @@
 - **Terminal sign-in check.** A password sign-in with curl (`/auth/v1/token`) returned "Invalid login credentials" for an account that signs in fine in the app. First check that `echo $URL` matches the app's `SUPABASE_URL`, and that the password has no character that breaks the shell quoting. Needed for the two-account RLS test (`supabase/rls_test_plan.md`).
 
 ## Database
-- **Realtime is not enabled.** No table is in the `supabase_realtime` publication, so the app's `.stream()` lists (wounds, comparisons, appointments) load once and never update live; new data appears only when the stream is re-created (e.g. restart). Decide whether to enable realtime (RLS applies to it) or switch to explicit re-fetches.
+- **Realtime: confirmed on (7 Dec 2026).** The hosted `pg_publication_tables` query for `supabase_realtime` lists `wounds`, `appointments` and `doctor_notes` (doctor-site migration 0004, applied 22 Nov 2026). The item below is out of date except for `wound_comparisons`, which is still not in the publication. Original note: **Realtime is not enabled.** No table is in the `supabase_realtime` publication, so the app's `.stream()` lists (wounds, comparisons, appointments) load once and never update live; new data appears only when the stream is re-created (e.g. restart). Decide whether to enable realtime (RLS applies to it) or switch to explicit re-fetches.
 - **Revoke table-level INSERT and DELETE on `appointments` from `anon` and `authenticated`.** Both roles still hold them (seen 17 Nov 2026). No INSERT/DELETE policy exists, so RLS refuses them today, but the grants shouldn't be there: booking and cancelling go through `book-slot` / `cancel-slot` with the service role. Check what else still has the same leftover grants.
 - **Owner columns are nullable.** `wounds.user_id` and `appointments.user_id` allow NULL (0 such rows on 15 Nov 2026). Under RLS a NULL-owner row is invisible to every app user. Make both `NOT NULL`.
 - **Unused `wounds` columns (for T-c).** `granulation_pct`, `slough_pct`, `necrotic_pct`, `wound_area_cm2`, `wound_area_px`, `ime_results` exist but the app neither writes nor reads them (it uses `tissue_composition` and computes area). Decide in T-c whether to use them for mask area / tissue %, or drop them.

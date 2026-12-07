@@ -113,6 +113,7 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     expect(find.byType(SignInScreen), findsNothing);
     expect(wounds.getWoundsCalls, 4, reason: 'Analysis, Dashboard, Home, Wounds');
+    expect(wounds.watchDoctorNotesCalls, 1, reason: 'Dashboard only');
     expect(appointments.subscriptions, 2, reason: 'HomeBloc + AppointmentBloc, one shell');
   });
 

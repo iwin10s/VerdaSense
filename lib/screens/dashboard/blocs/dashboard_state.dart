@@ -33,6 +33,11 @@ class DashboardState extends Equatable {
   /// Cleared when the list reloads, so links stay fresh.
   final Map<String, CheckLayers> checkLayers;
 
+  /// Check id (`WoundImageModel.id`) → the doctor's note on that check.
+  /// Empty until notes load, or when they can't (every check then reads
+  /// "Awaiting review").
+  final Map<String, DoctorNote> notesByCheckId;
+
   const DashboardState({
     this.status = DashboardStatus.initial,
     this.allWounds = const [],
@@ -41,7 +46,24 @@ class DashboardState extends Equatable {
     this.selectedWoundType,
     this.errorMessage,
     this.checkLayers = const {},
+    this.notesByCheckId = const {},
   });
+
+  /// The doctor's note on [check], or null (no note, or an unsaved check).
+  DoctorNote? noteFor(WoundImageModel check) {
+    final id = check.id;
+    return id == null ? null : notesByCheckId[id];
+  }
+
+  /// The note on [site]'s newest check that has one (Progress; owner
+  /// decision B, 7 Dec 2026). Undated checks come last, as in the history.
+  DoctorNote? latestNoteForSite(String site) {
+    for (final check in checksForSite(site)) {
+      final note = noteFor(check);
+      if (note != null) return note;
+    }
+    return null;
+  }
 
   /// imageName -> estimated tissue composition, for filtered wounds that have one.
   Map<String, TissueComposition> get filteredTissueCompositions => {
@@ -80,5 +102,6 @@ class DashboardState extends Equatable {
         selectedWoundType,
         errorMessage,
         checkLayers,
+        notesByCheckId,
       ];
 }
