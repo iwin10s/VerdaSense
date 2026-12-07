@@ -11,7 +11,7 @@ In this order:
 - [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `8c644ee`.
 
 ## Pending
-- [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: <date>.
+- [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: 7 Dec 2026; Web client; clinic calendar = dedicated 'VerdaSense Clinic' calendar on leiwingteng for now, switch before demo.
 - [ ] **Replace placeholder clinic_settings row with real clinic details; fix `location` on test appointments booked with the placeholder.** The row was set to "VerdaSense Demo Clinic" (Universiti Malaya address, phone +60 3-0000 0000, placeholder maps_url) on 17 Nov 2026 so 8b could deploy. `book-slot` copies the address into both `appointments.location` and the Google Calendar event, so fix both on test bookings. Swap it via the Part 2 upsert in `supabase/batch8b_appointments.sql`.
 
 ## Final full-flow test
@@ -77,5 +77,5 @@ For each run:
 
 ## Security
 - [ ] **Two-account RLS test** (`supabase/rls_test_plan.md`, all checks incl. sign-up trigger, edge functions and `cancel-slot`). **Must pass before merging `fix/rls` (or `redesign`, which contains it) into `phase2`.** RLS has been live in the database since 14 Nov 2026.
-- [ ] **Remove `GOOGLE_PLACES_API_KEY`** from `.env` and delete the key in Google Cloud (it ships in the app via `.env`, so anyone can extract it). No code uses it since the Profile restyle (decision AT); replaces the old "restrict the key" item. See backlog → Cleanup.
+- [ ] **Remove `GOOGLE_PLACES_API_KEY`** from `.env` and delete the key in Google Cloud (it ships in the app via `.env`, so anyone can extract it). No code uses it since the Profile restyle (decision AT); replaces the old "restrict the key" item. See backlog → Cleanup. *7 Dec 2026: already gone from `.env`; no `.env.example` exists, no code reads it, and `.env` was never committed. Left: delete the key in Google Cloud (older installed builds still carry it).*
 - [x] **Batch 6 check history must land before release.** Since R3 the Wounds tab no longer lists every past check photo; Progress gets the check list in Batch 6 (decision AJ). ✅ Closed by the Progress — Wound size rebuild (decision AN): every past check is listed on Progress and opens on tap.
