@@ -10,6 +10,15 @@ In this order:
 - [ ] **Privacy page + publish the Google OAuth app.** The OAuth item under Pending: GitHub Pages homepage + privacy notice (PDPA wording), Branding URLs, publish, new refresh token.
 - [x] **Performance: image signing, step 1** (timing log + baseline). ✅ Done 17–18 Nov 2026; steps 2–5 committed in `8c644ee`.
 
+## TestFlight (14 Dec 2026)
+Decision: TestFlight instead of a public App Store release. Bundle ID `com.win10.verdasense` (iOS only; Android stays `com.bp.verdasense`, see backlog → Android cleanup). Done in code: bundle ID, iOS icons without alpha (`remove_alpha_ios`), `ITSAppUsesNonExemptEncryption = NO`; unsigned release build passes.
+- [ ] Enrol in the Apple Developer Program (paid, approval can take 1–2 days).
+- [ ] Xcode → Settings → Accounts: sign in; open `ios/Runner.xcworkspace` → Runner → Signing & Capabilities → pick the Team (Automatic signing).
+- [ ] App Store Connect → Apps → + New App: iOS, name VerdaSense, bundle ID `com.win10.verdasense`, SKU e.g. `verdasense-ios`.
+- [ ] `flutter build ipa --release` → upload `build/ios/ipa/*.ipa` with Transporter (or Xcode Organizer → Distribute → TestFlight). Bump the build number (`version: x.y.z+N`) for every upload.
+- [ ] TestFlight → Internal Testing group → add testers (must be App Store Connect users; no beta review). External testers need Test Information + a beta review with a demo login.
+- [ ] Before sharing: renew `GOOGLE_REFRESH_TOKEN` (expires 7 days in Testing mode), real `clinic_settings` row, two-account RLS test, wake the Hugging Face Space.
+
 ## Pending
 - [ ] **Google OAuth is still in Testing → refresh token expires 7 days after issue.** Before demo: create public GitHub Pages site (homepage + privacy notice incl. PDPA wording about sharing patient email with Google Calendar), add URLs on Google Auth Platform → Branding, publish app, generate a new refresh token, update `GOOGLE_REFRESH_TOKEN`. Token last regenerated: 7 Dec 2026; Web client; clinic calendar = dedicated 'VerdaSense Clinic' calendar on leiwingteng for now, switch before demo.
 - [ ] **Replace placeholder clinic_settings row with real clinic details; fix `location` on test appointments booked with the placeholder.** The row was set to "VerdaSense Demo Clinic" (Universiti Malaya address, phone +60 3-0000 0000, placeholder maps_url) on 17 Nov 2026 so 8b could deploy. `book-slot` copies the address into both `appointments.location` and the Google Calendar event, so fix both on test bookings. Swap it via the Part 2 upsert in `supabase/batch8b_appointments.sql`.
