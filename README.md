@@ -1,187 +1,133 @@
 # VerdaSense
 
-VerdaSense is a Flutter application for wound tracking and analysis using Supabase as the backend and several internal repositories (`user_repository`, `home_repository`, `wound_repository`).
+**A mobile app that lets patients track a chronic wound at home with AI, with a doctor reviewing every result.**
 
-This guide is written for the next maintainer so you can set up and run the project locally.
+My final year project using Flutter, Supabase and Computer vision.
 
-## 1. Prerequisites
+---
 
-- Flutter SDK installed (stable channel, any version compatible with Dart `^3.9.2`)
-  - Follow the official guide: `https://docs.flutter.dev/get-started/install`
-- Xcode (for iOS) and/or Android Studio + Android SDK (for Android)
-- A device or emulator (iOS Simulator or Android Emulator)
-- Access to the existing **Supabase** project credentials (from the previous maintainer)
+## The problem
 
-Check your Flutter installation:
+Patients with chronic wounds, such as diabetic foot ulcers and pressure injuries, often have to
+travel to a clinic just so someone can look at the wound and judge whether it is healing.
+Between visits nobody measures it, and "it looks a bit better" is not a measurement.
+
+## What VerdaSense does
+
+1. **Measure.** The patient photographs the wound next to a reference object. The app works out
+   the scale, so the wound's area is reported in cm² and not in pixels.
+2. **Analyse.** An RAG AI model outlines the wound and classifies its tissue into granulation,
+   slough and necrotic. The app pre-fills a clinical **T.I.M.E.** assessment (Tissue,
+   Infection, Moisture, Edge), and the patient confirms each field.
+3. **Track.** Every check is saved. The app shows the area over time and compares any two
+   checks. Fixed, tested rules decide whether the wound is *getting smaller*, showing *no
+   clear change* or *getting larger*.
+4. **Review.** Doctors see each check on a companion website, **VerdaSense Clinic**, and write
+   a note. The note appears in the patient's app within seconds.
+5. **Book.** Patients book, reschedule and cancel clinic appointments. These sync to the
+   clinic's Google Calendar.
+
+> VerdaSense is a research prototype, not a medical device. The AI's output is always marked
+> as needing a clinician's review.
+
+
+## Architecture
+
+```
+                 ┌──────────────────────────┐
+                 │   VerdaSense (Flutter)   │  patient app — this repo
+                 └────────────┬─────────────┘
+       ┌──────────────────────┼────────────────────────────┐
+       ▼                      ▼                            ▼
+┌──────────────┐   ┌──────────────────────┐   ┌────────────────────────┐
+│   Supabase   │   │ CV service           │   │ Research backend       │
+│ Auth         │   │ (Hugging Face Space) │   │ (optional)             │
+│ Postgres+RLS │   │ detect → segment →   │   │ evidence retrieval,    │
+│ Storage      │   │ classify tissue      │   │ dressing suggestions   │
+│ Edge Funcs ──┼─► Google Calendar        │   └────────────────────────┘
+└──────▲───────┘   └──────────────────────┘
+       │
+┌──────┴───────────────────┐
+│ VerdaSense Clinic (web)  │  doctor website — Next.js
+└──────────────────────────┘
+```
+
+The app and the doctor website are both clients of the same Supabase project and never call
+each other.
+
+**Inside the app:** BLoC state management. The data layer is split into repository packages
+(`user`, `home`, `wound`, `appointment`). The shared widgets are presentational only: they
+take plain values and callbacks and never touch data or the network. All widgets are built
+from one set of design tokens, and a debug-only gallery shows every one of them in every
+state.
+
+**Accessibility:** the app is tested at the largest system text size and with VoiceOver. Body
+text is at least 14 px, and status is never shown by colour alone.
+
+| Layer | Tech |
+|---|---|
+| Mobile | Flutter (Dart 3.9), `flutter_bloc`, `fl_chart` |
+| Backend | Supabase: Auth, Postgres + RLS, Storage, Edge Functions (Deno/TypeScript) |
+| AI | Wound detection, segmentation and tissue classification on Hugging Face Spaces |
+| Doctor website | Next.js, TypeScript, Vitest, Playwright |
+| Design | Google Stitch design system, Inter typeface |
+
+---
+
+## Running it locally
+
+<details>
+<summary>Setup instructions</summary>
+
+**Prerequisites:** Flutter (stable, Dart `^3.9.2`), Xcode and/or Android Studio, and a Supabase
+project.
 
 ```bash
-flutter --version
-flutter doctor
+git clone https://github.com/iwin10s/VerdaSense.git
+cd VerdaSense
 ```
 
-## 2. Clone the project
-
-```bash
-git clone <REPO_URL>
-cd verdasense
-```
-
-> Replace `<REPO_URL>` with the actual Git repository URL if it is not already cloned.
-
-## 3. Environment variables (`.env`)
-
-This project uses `flutter_dotenv` and includes `.env` as an asset (see `pubspec.yaml`), so a valid `.env` file **must** exist in the project root.
-
-Because `.env` is git-ignored, it is **not** stored in the repository.
-
-- **Step 1**: Ask the previous maintainer for the current `.env` file (or values).
-- **Step 2**: Place the file at the project root as:
-
-```text
-verdasense/
-  .env
-  pubspec.yaml
-  lib/
-  packages/
-  ...
-```
-
-The `.env` file will typically contain at least your Supabase configuration (for example, URL and anon/public key) and any other secrets required by the app.
-
-Do **not** commit the `.env` file to git.
-
-### 3.1 Required keys
-
-At minimum, the app expects:
-
-- `SUPABASE_URL` – Your Supabase project URL.
-- `SUPABASE_KEY` – Supabase **anon/public** API key.
-- `WOUND_SEGMENTATION_BASE_URL` – Base URL of the external wound segmentation service (e.g. Hugging Face / Gradio Space).
-
-Example:
+Create `.env` in the project root. It must exist or the build fails, and git ignores it.
 
 ```env
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_KEY=your-anon-key
-WOUND_SEGMENTATION_BASE_URL=https://your-hf-space-url
+SUPABASE_URL=https://<project-id>.supabase.co
+SUPABASE_KEY=<anon / publishable key>
+# Optional
+WOUND_SEGMENTATION_BASE_URL=      # legacy segmentation Space
+VERDASENSE_CV_API_BASE_URL=       # unified CV API; unset = legacy flow
+VERDASENSE_RETRIEVAL_API_BASE_URL= # evidence and recommendations; unset = hidden
 ```
-
-> If `WOUND_SEGMENTATION_BASE_URL` is not set, the app falls back to the original default URL used during development.
-
-## 4. Install dependencies
-
-From the project root:
 
 ```bash
 flutter pub get
+flutter run                               # the app
+flutter run -t lib/dev/main_gallery.dart  # component gallery (debug only)
+flutter analyze && flutter test           # checks
 ```
 
-This will install:
+**Backend:** run the SQL files in `supabase/` by hand in the SQL editor: preflight, then the
+change, then verification. Deploy the Edge Functions with
+`supabase functions deploy <get-slots|book-slot|reschedule-slot|cancel-slot>` and set the
+Google Calendar credentials as function secrets.
 
-- Flutter dependencies (e.g. `bloc`, `flutter_bloc`, `camera`, `image_picker`, `supabase_flutter`, etc.)
-- Local packages:
-  - `packages/user_repository`
-  - `packages/home_repository`
-  - `packages/wound_repository`
+**SQL tests:** see the header of each file in `supabase/test/` for the PGlite command.
 
-## 5. Running the app
+**Troubleshooting:** if analysis is slow at first, the Hugging Face Space is waking up. If you
+get dependency errors, run `flutter clean && flutter pub get`.
 
-### 5.1 Start an emulator or connect a device
+</details>
 
-- For Android:
-  - Open Android Studio → Device Manager → Start an Android Virtual Device (AVD), **or**
-  - Connect an Android phone with USB debugging enabled.
-- For iOS:
-  - Open Xcode → `Xcode > Settings > Platforms` to install the iOS simulator if needed.
-  - Start an iOS Simulator from Xcode or `open -a Simulator`.
+## Repository guide
 
-Verify that Flutter sees your devices:
+| Path | What's there |
+|---|---|
+| `lib/screens/` | One folder per feature (upload, analysis, comparison, appointment, …) |
+| `lib/measurement/` | Pure-Dart measurement maths and trend rules |
+| `lib/components/`, `lib/theme/` | Shared widgets and design tokens |
+| `packages/*_repository` | Data layer: Supabase, CV and research clients |
+| `supabase/` | Migrations, RLS policies, Edge Functions, SQL tests |
+| `design/architecture.md` | Full architecture and data flows |
+| `docs/` | API contracts for the CV and research backends |
 
-```bash
-flutter devices
-```
-
-### 5.2 Run in debug mode
-
-From the project root:
-
-```bash
-flutter run
-```
-
-If you have multiple devices/emulators, you can select the target device in your IDE (VS Code / Android Studio) or specify the `-d` flag:
-
-```bash
-flutter run -d <device_id>
-```
-
-## 6. Project structure (high level)
-
-Some key locations to be aware of:
-
-- `lib/main.dart` – Flutter entry point.
-- `lib/screens/home` – Home screen and app shell.
-- `lib/screens/upload` – Upload flows, including image capture and bounding boxes.
-- `lib/screens/analysis` – Analysis screen and related BLoC.
-- `lib/screens/comparison` – Comparison screen and related BLoC.
-- `packages/user_repository` – User-related data/repository logic.
-- `packages/home_repository` – Home/dashboard related data/repository logic.
-- `packages/wound_repository` – Wound data and Supabase integration.
-
-The app uses the BLoC pattern (`bloc` / `flutter_bloc`) and `equatable` for state management.
-
-For a deeper explanation of the architecture and data flow (including BLoCs, repositories, and how Supabase + the segmentation service fit together), see:
-
-- `docs/architecture.md`
-
-## 7. Backend and data model overview
-
-The app relies on:
-
-- **Supabase** for:
-  - Authentication (`auth` / email-password sign in & sign up).
-  - Postgres database tables:
-    - `users` – user profile data (user ID, email, name).
-    - `wounds` – per-wound metadata (image name, bounding boxes, pixels-per-cm, created_at).
-    - `wound_comparisons` – comparison results between two wounds (size change %, dates, overlay path).
-  - Storage bucket:
-    - `wound-images` – holds original wound images, segmentation overlays, masks, tissue overlays, and comparison overlays.
-
-- **External segmentation service** (Hugging Face / Gradio):
-  - Receives an image + bounding boxes from the app.
-  - Returns:
-    - Confidence scores for each box.
-    - URLs for the segmentation overlay, mask, and tissue classification images.
-  - The base URL is configured via `WOUND_SEGMENTATION_BASE_URL` and injected into `SupabaseWoundsRepo`.
-
-Key places in the code that interact with the backend:
-
-- `lib/main.dart` – loads `.env`, initializes Supabase, and reads `WOUND_SEGMENTATION_BASE_URL`.
-- `packages/user_repository/lib/src/supabase_users_repo.dart` – handles auth and user profile data in the `users` table.
-- `packages/wound_repository/lib/src/supabase_wounds_repo.dart` – handles:
-  - Uploading wound images and inference results to the `wound-images` bucket.
-  - Reading/writing `wounds` and `wound_comparisons` tables.
-  - Calling the external segmentation service.
-- `packages/home_repository/lib/src/supabase_home_repo.dart` – exposes wound streams for the home dashboard.
-
-If you change the database schema, storage paths, or external service URL, update both:
-
-- The relevant repository code, and  
-- This section (and `docs/architecture.md`) so future maintainers know the expected backend setup.
-
-## 8. Common issues & tips
-
-- **Missing `.env` / Supabase errors**: If the app fails early or Supabase calls fail, confirm that `.env` exists at the root, is loaded via `flutter_dotenv`, and contains valid Supabase keys.
-- **Dependencies not found**: Run `flutter clean` followed by `flutter pub get` if you have dependency issues.
-- **iOS build issues**: Ensure you have accepted Xcode licenses and run `pod install` inside the `ios` directory if prompted.
-
-## 9. Next steps for the new maintainer
-
-- Review the BLoC implementations in the `lib/screens/**/blocs` directories to understand the state management flow.
-- Review the repositories in `packages/*_repository` to understand how data is fetched and stored (especially `wound_repository` for Supabase usage).
-- Coordinate with the previous maintainer for:
-  - Supabase project access
-  - `.env` contents
-  - Any API keys or external services used by the app.
-
-Once the above setup is done, you should be able to run and continue development on VerdaSense without issues.
+## Authors
+**&lt;Lei Wing Teng&gt;**, &lt;Universiti Malaya&gt;
