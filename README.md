@@ -4,6 +4,10 @@
 
 My final year project using Flutter, Supabase and Computer vision.
 
+<img width="100" alt="healingVision_icon" src="https://github.com/user-attachments/assets/2c5fba7a-6a33-4b76-abce-74067e16062d" />
+
+Send me an email if you would like to test my app on testflight @ leiwingteng@gmail.com ^^
+
 ---
 
 ## The problem
@@ -128,6 +132,3 @@ get dependency errors, run `flutter clean && flutter pub get`.
 | `supabase/` | Migrations, RLS policies, Edge Functions, SQL tests |
 | `design/architecture.md` | Full architecture and data flows |
 | `docs/` | API contracts for the CV and research backends |
-
-## Authors
-**&lt;Lei Wing Teng&gt;**, &lt;Universiti Malaya&gt;
